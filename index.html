@@ -4796,10 +4796,16 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
       const to = Math.min(from + 9, TT_CONFIG.h2hMaxDays);
       await loadDays(from, to);
       h2hDays = to;
+      /* Safeguard, no change in results: older meetings fill newest first and nothing past h2hMaxDays is kept. This held
+         before through dedupeMatches (returns newest first) and ttHistoryH2HRows (window filter); it is now explicit here
+         so it does not depend on either, whatever order the day files or result pages finish loading in. */
       const extra = ttHistoryH2HRows(older, nameA, nameB, "", "", lg.name, bo, cutoff, h2hDays)
-        .filter((m) => Number(m.t) < cutoff - days * 86400000);
+        .filter((m) => Number(m.t) < cutoff - days * 86400000)
+        .sort((x, y) => Number(y.t) - Number(x.t));
       if (h2hRows.length + extra.length >= TT_CONFIG.h2hTarget || to >= TT_CONFIG.h2hMaxDays) {
-        h2hRows = dedupeMatches(h2hRows.concat(extra.slice(0, Math.max(0, TT_CONFIG.h2hTarget - h2hRows.length))));
+        const oldest = cutoff - TT_CONFIG.h2hMaxDays * 86400000; /* re-checked after the merge: nothing past h2hMaxDays */
+        h2hRows = dedupeMatches(h2hRows.concat(extra.slice(0, Math.max(0, TT_CONFIG.h2hTarget - h2hRows.length))))
+          .filter((m) => Number(m.t) >= oldest && Number(m.t) <= cutoff);
         break;
       }
     }
