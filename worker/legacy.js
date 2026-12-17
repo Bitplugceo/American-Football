@@ -144,8 +144,11 @@ export async function ingestResults(env, body) {
 /* ---------- the cron: one SportyBet request at most ---------- */
 const freshState = () => ({ v: 1, caps: {}, snap: { cycleAt: 0, page: 1 }, streams: {}, jobs: [] });
 export function streamsFor(state) {
-  /* one stream for all Setka leagues when SportyBet honours several tournament ids in one request, else one each */
-  return state.caps.resultsMulti === true ? [{ id: "setka", tids: SETKA.map((l) => l.tid) }] : SETKA.map((l) => ({ id: l.key, tids: [l.tid] }));
+  /* one stream for all Setka leagues when SportyBet honours several tournament ids in one request; else one per league;
+     if SportyBet refuses a tournamentId on the results list altogether, one unfiltered stream (Setka rows kept on ingest) */
+  if (state.caps.resultsMulti === true) return [{ id: "setka", tids: SETKA.map((l) => l.tid) }];
+  if (state.caps.resultsSingle === false) return [{ id: "all", tids: [] }];
+  return SETKA.map((l) => ({ id: l.key, tids: [l.tid] }));
 }
 export function upcomingTids(state) { return state.caps.upcomingMulti === true ? LEAGUES.map((l) => l.tid) : state.caps.upcomingMulti === false ? [] : LEAGUES.map((l) => l.tid); }
 const todayStart = (now) => Date.parse(dayOf(now) + "T00:00:00Z");
@@ -162,7 +165,7 @@ export function nextJob(state, now) {
   const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY;
   for (const s of streams) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
   const due = streams.map((s) => {
-    const st = state.streams[s.id] || {}, every = s.tids.length > 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
+    const st = state.streams[s.id] || {}, every = s.tids.length !== 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
     /* from 30 min before the last window's end (late finals are caught again); the first window starts at today 00:00 UTC,
        where the backfill (yesterday and older) takes over, so no day is left out */
     return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - 30 * 60e3 : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / every };
@@ -207,7 +210,12 @@ async function runJob(env, state, job, now) {
   /* recent / backfill: one page of a results window */
   const st = state.streams[job.stream.id] = state.streams[job.stream.id] || {};
   const r = await sbJson(env, resultsPath(job.stream.tids, job.win[0], job.win[1], job.page), opt);
-  if (!r.body) return { ok: false, stream: job.stream.id, page: job.page, error: r.error, reason: r.reason };
+  if (!r.body) {
+    /* "Invalid" (bizCode 19000) for a single tournament id: SportyBet does not take the filter here; read unfiltered */
+    if (job.stream.tids.length === 1 && /^sportybet_bizcode_19000/.test(String(r.error))) { state.caps.resultsSingle = false; state.caps.resultsSingleAt = now; }
+    return { ok: false, stream: job.stream.id, page: job.page, error: r.error, reason: r.reason };
+  }
+  if (job.stream.tids.length === 1) state.caps.resultsSingle = true;
   const total = Number(r.body.data && r.body.data.totalNum) || 0, nPages = Math.min(MAX_WINDOW_PAGES, Math.ceil(total / 100));
   const ing = await ingestResults(env, r.body), more = job.page < nPages;
   if (Object.keys(ing.other).length) st.filterIgnored = { at: now, other: ing.other };

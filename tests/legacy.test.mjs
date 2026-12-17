@@ -29,7 +29,7 @@ const mk = (id, spec, a, b) => ({ id, specifier: spec, status: 0, outcomes: [{ i
 const upcoming = L.LEAGUES.map((l, i) => ({ l, ev: { eventId: "sr:match:" + (8000 + i), gameId: String(9000 + i), estimateStartTime: now + (i + 1) * 1800e3, status: 0, matchStatus: "Not start", homeTeamId: "sr:competitor:1", homeTeamName: "Up, Home" + i, awayTeamId: "sr:competitor:2", awayTeamName: "Up, Away" + i, sport: sport(l), markets: [mk("186", "", "Home", "Away"), mk("238", "total=75.5", "Over 75.5", "Under 75.5"), mk("247", "gamenr=1|total=18.5", "Over 18.5", "Under 18.5")], fixtureVenue: { name: "x" } } }))
   .concat([{ l: T.ukraine_setka_cup, ev: { eventId: "sr:match:started", estimateStartTime: now - 60e3, status: 0, matchStatus: "Not start", homeTeamName: "Gone, A", awayTeamName: "Gone, B", sport: sport(T.ukraine_setka_cup), markets: [] } }, { l: otherL, ev: { eventId: "sr:match:o9", estimateStartTime: now + 3600e3, status: 0, homeTeamName: "O, 9", awayTeamName: "P, 9", sport: sport(otherL), markets: [] } }]);
 
-function fakeSportyBet(honourMulti) {
+function fakeSportyBet(honourMulti, refuse) {
   const calls = [];
   const reply = (obj) => ({ ok: true, status: 200, text: async () => JSON.stringify(obj), json: async () => obj });
   const group = (rows) => { const by = new Map(); rows.forEach(({ l, ev }) => { if (!by.has(l.tid)) by.set(l.tid, Object.assign(tourOf(l), { events: [] })); by.get(l.tid).events.push(ev); }); return [...by.values()]; };
@@ -37,6 +37,7 @@ function fakeSportyBet(honourMulti) {
     const u = new URL(String(url)), q = (k) => u.searchParams.get(k); calls.push(String(url));
     if (u.hostname !== "www.sportybet.com") return { ok: false, status: 404, text: async () => "nf" };
     const tids = String(q("tournamentId") || "").split(",").filter(Boolean);
+    if (refuse && tids.length && (refuse === "all" || tids.length > 1)) return { ok: false, status: 422, text: async () => JSON.stringify({ bizCode: 19000, message: "Invalid" }) };
     const want = (l) => !tids.length || !honourMulti && tids.length > 1 || tids.includes(l.tid);
     if (u.pathname.endsWith("eventResultList")) {
       const s = Number(q("startTime")), e = Number(q("endTime")), pg = Number(q("pageNum"));
@@ -64,9 +65,9 @@ ok(L.resultsPath([T.ukraine_setka_cup.tid], 1, 2, 3).includes("tournamentId=sr%3
 ok(L.nextJob({ caps: {}, snap: {}, streams: {} }, now).kind === "probe-results", "probes first");
 
 /* ---------- run the cron to completion with SportyBet honouring several ids ---------- */
-async function runAll(honour, maxRuns) {
+async function runAll(honour, maxRuns, refuse) {
   _resetLocalGate();
-  const env = { TT_BUCKET: memBucket() }, sb = fakeSportyBet(honour); globalThis.fetch = sb.fetch;
+  const env = { TT_BUCKET: memBucket() }, sb = fakeSportyBet(honour, refuse); globalThis.fetch = sb.fetch;
   const kinds = [];
   for (let i = 0; i < maxRuns; i++) { const r = await L.legacyCron(env, now + i * 1000); kinds.push(r.job); if (r.res && r.res.ok === false) console.log("job failed", r); }
   return { env, sb, kinds };
@@ -138,6 +139,19 @@ async function runAll(honour, maxRuns) {
   ok(h.snapshot.otherTournaments["International - Challenger Series"] === 1, "other tournaments counted for diagnosis");
   const rs = (await call("/sporty/tt/results?start=" + (now - DAY) + "&end=" + now + "&page=1&tids=" + encodeURIComponent(T.moldova_setka_cup.tid))).body.data.tournaments.flatMap((t) => t.events);
   ok(rs.length > 0 && rs.every((r) => r.sport.category.name === "Moldova"), "per-league results stored under the right league");
+}
+/* ---------- SportyBet answering "Invalid" (bizCode 19000) to tournamentId, as it did on 17 Dec for a list of ids ---------- */
+{
+  const { env, sb } = await runAll(false, 6, "multi");
+  const st = JSON.parse(env.TT_BUCKET.m.get("tt/v3/sb/state.json").body);
+  ok(st.caps.resultsMulti === false && st.caps.upcomingMulti === false && st.caps.resultsSingle === true, "a refused list of ids: one league per request, which works: " + JSON.stringify(st.caps));
+}
+{
+  const { env, sb } = await runAll(false, 10, "all");
+  const st = JSON.parse(env.TT_BUCKET.m.get("tt/v3/sb/state.json").body);
+  ok(st.caps.resultsSingle === false && Object.keys(st.streams).includes("all"), "tournamentId refused altogether: one unfiltered stream: " + JSON.stringify(st.caps) + " " + Object.keys(st.streams));
+  const rs = (await callOf(env)("/sporty/tt/results?start=" + (now - DAY) + "&end=" + now + "&page=1&tids=" + encodeURIComponent(T.ukraine_setka_cup.tid))).body.data.tournaments.flatMap((t) => t.events);
+  ok(rs.length > 0 && !JSON.stringify(rs).includes("Challenger"), "unfiltered reads still store only Setka rows, under the right league (" + rs.length + ")");
 }
 /* ---------- gate: a busy or paused gate means no request ---------- */
 {
