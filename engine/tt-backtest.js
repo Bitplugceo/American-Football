@@ -6,24 +6,29 @@
    prediction is the league's format profile from earlier matches only, never the match's own result.
    Parameters are fitted on the training window only; evidence comes from the later test window only. */
 import { RatingUniverse, DEFAULT_PARAMS, MODEL_VERSION, predictMatch, makeFormat } from "./tt-model.js";
-import { resolvePlayer } from "./tt-data.js";
+import { knownAt } from "./tt-data.js";
+import { IdentityBook, learnKey, predictKey } from "./tt-identity.js";
+export { knownAt };
 
-const LIVE_LAG_MAX = 6 * 3600e3, BACKFILL_LAG = 2 * 3600e3;
-export const knownAt = (r) => (r.finalAt && r.finalAt - r.t >= 0 && r.finalAt - r.t < LIVE_LAG_MAX ? r.finalAt : r.t + BACKFILL_LAG);
+/* Who is who comes from every row's ids (identity, never outcomes), as in the worker's rating rebuild. */
+export function bookFromRows(rows) { const b = new IdentityBook(); (rows || []).forEach((r) => r && b.learnRow(r)); return b; }
 const usable = (r) => r && (r.ok || (r.partial && r.games && r.games.length)) && r.h && r.a;
 
 /* ------------------------------------------------------------------ replay */
 /* rows: archive rows of ONE league. Returns per-match predictions (with outcomes) inside [evalFrom, evalTo). */
 export function replay(rows, params, opt) {
-  const o = Object.assign({ evalFrom: -Infinity, evalTo: Infinity, predict: true, nodes: 16 }, opt || {});
+  const o = Object.assign({ evalFrom: -Infinity, evalTo: Infinity, predict: true, nodes: 16 }, opt || {}), book = o.book || bookFromRows(rows);
   const P = Object.assign({}, DEFAULT_PARAMS, params || {}), u = new RatingUniverse(P);
   const ev = [];
   rows.forEach((r) => { if (!usable(r)) return; ev.push({ time: knownAt(r), kind: 1, r }); if (r.ok && o.predict && r.t >= o.evalFrom && r.t < o.evalTo) ev.push({ time: r.t, kind: 0, r }); });
   ev.sort((x, y) => x.time - y.time || x.kind - y.kind || String(x.r.id).localeCompare(String(y.r.id)));
-  const formats = {}; let nFmt = 0; const out = []; let logPred = 0, nLL = 0;
+  const formats = {}; let nFmt = 0; const out = []; let logPred = 0, nLL = 0; const skipped = { learn: 0, predict: 0 };
   for (const e of ev) {
-    const r = e.r, a = resolvePlayer(r.h, r.league, u, e.kind === 1), b = resolvePlayer(r.a, r.league, u, e.kind === 1);
+    const r = e.r;
     if (e.kind === 0) {
+      const has = (k) => u.has(k), ka = predictKey(r.h, r.league, book, has), kb = predictKey(r.a, r.league, book, has);
+      if (ka.blocked || kb.blocked) { skipped.predict++; continue; }
+      const a = ka.key, b = kb.key;
       const top = Object.entries(formats).sort((x, y) => y[1] - x[1])[0];
       const prof = top && nFmt >= 200 && top[1] / nFmt >= 0.995 ? Number(top[0]) : null;
       const prior = u.matchup(a, b, r.t), fmtP = prof ? makeFormat({ gamesToWin: (prof + 1) / 2 }) : makeFormat({ gamesToWin: 3 });
@@ -32,14 +37,16 @@ export function replay(rows, params, opt) {
       out.push({ id: r.id, t: r.t, day: Math.floor(r.t / 864e5), pA: p.winner.pA, yA: aWon ? 1 : 0, sdDiff: Math.sqrt(prior.V), nA: prior.n.A, nB: prior.n.B,
         formatKnown: !!prof, formatMatches: prof === r.bestOf, first: { dist: p.firstGame.dist, y: T1 }, total: prof === r.bestOf ? { dist: p.total.dist, y: T } : null });
     } else {
+      if (r.ok) { formats[r.bestOf] = (formats[r.bestOf] || 0) + 1; nFmt++; }
+      const a = learnKey(r.h, r.league, book), b = learnKey(r.a, r.league, book);
+      if (a === null || b === null) { skipped.learn++; continue; }
       const gtw = r.gamesToWin || (r.partial ? (() => { const top = Object.entries(formats).sort((x, y) => y[1] - x[1])[0]; return top ? (Number(top[0]) + 1) / 2 : null; })() : null);
       if (!gtw) continue;
       const res = u.observe(a, b, r.t, r.games, makeFormat({ gamesToWin: gtw }));
       if (r.t >= o.evalFrom && r.t < o.evalTo) { logPred += res.logPred; nLL++; }
-      if (r.ok) { formats[r.bestOf] = (formats[r.bestOf] || 0) + 1; nFmt++; }
     }
   }
-  return { predictions: out, logPred, nLL, universe: u };
+  return { predictions: out, logPred, nLL, universe: u, skipped };
 }
 
 /* Prequential log-likelihood of the game scores on [from, to): the fitting objective. */
@@ -88,12 +95,12 @@ function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5
 /* ------------------------------------------------------------------ baselines (as-of, same replay order) */
 /* Winner: match-level Elo (K 24 on a 400 scale). Totals: the league's empirical distribution so far (add-0.5 smoothing over the seen support). */
 export function baselines(rows, evalFrom, evalTo) {
-  const elo = new Map(), ids = { has: (k) => elo.has(k), alias: {} }, emp1 = new Map(), empT = new Map(); let n1 = 0, nT = 0; const out = new Map();
+  const elo = new Map(), book = bookFromRows(rows), emp1 = new Map(), empT = new Map(); let n1 = 0, nT = 0; const out = new Map();
   const ev = []; rows.forEach((r) => { if (!r || !r.ok) return; ev.push({ time: knownAt(r), kind: 1, r }); if (r.t >= evalFrom && r.t < evalTo) ev.push({ time: r.t, kind: 0, r }); });
   ev.sort((x, y) => x.time - y.time || x.kind - y.kind || String(x.r.id).localeCompare(String(y.r.id)));
   const emp = (m, n, y) => { const keys = [...m.keys()]; const lo = Math.min(10, ...keys), hi = Math.max(60, ...keys, y); const tot = n + 0.5 * (hi - lo + 1); return { p: ((m.get(y) || 0) + 0.5) / tot, dist: (() => { const d = []; for (let i = 0; i <= hi; i++) d[i] = i >= lo ? ((m.get(i) || 0) + 0.5) / tot : 0; return d; })() }; };
   for (const e of ev) {
-    const r = e.r, a = resolvePlayer(r.h, r.league, ids, e.kind === 1), b = resolvePlayer(r.a, r.league, ids, e.kind === 1), ra = elo.get(a) || 1500, rb = elo.get(b) || 1500, T1 = r.games[0][0] + r.games[0][1], T = r.games.reduce((s, g) => s + g[0] + g[1], 0);
+    const r = e.r, a = learnKey(r.h, r.league, book), b = learnKey(r.a, r.league, book); if (a === null || b === null) continue; const ra = elo.get(a) || 1500, rb = elo.get(b) || 1500, T1 = r.games[0][0] + r.games[0][1], T = r.games.reduce((s, g) => s + g[0] + g[1], 0);
     if (e.kind === 0) out.set(r.id, { pA: 1 / (1 + Math.pow(10, (rb - ra) / 400)), first: emp(emp1, n1, T1).dist, total: emp(empT.get(r.bestOf) || new Map(), [...(empT.get(r.bestOf) || new Map()).values()].reduce((s, x) => s + x, 0), T).dist });
     else { const ea = 1 / (1 + Math.pow(10, (rb - ra) / 400)), s = r.sa > r.sb ? 1 : 0; elo.set(a, ra + 24 * (s - ea)); elo.set(b, rb - 24 * (s - ea)); emp1.set(T1, (emp1.get(T1) || 0) + 1); n1++; if (!empT.has(r.bestOf)) empT.set(r.bestOf, new Map()); empT.get(r.bestOf).set(T, (empT.get(r.bestOf).get(T) || 0) + 1); nT++; }
   }

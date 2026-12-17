@@ -35,3 +35,4 @@ export async function list(env, prefix) {
   do { const r = await env.TT_BUCKET.list({ prefix: PREFIX + prefix, cursor }); (r.objects || []).forEach((o) => out.push(o.key.slice(PREFIX.length))); cursor = r.truncated ? r.cursor : undefined; } while (cursor);
   return out;
 }
+export async function del(env, key) { if (hasStore(env) && typeof env.TT_BUCKET.delete === "function") await env.TT_BUCKET.delete(PREFIX + key); }

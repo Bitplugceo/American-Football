@@ -157,24 +157,10 @@ export function reconcile(x, y) {
 
 /* Player key inside a rating universe: the competitor id when the source gives one, else the name. */
 export const playerKey = (p, league) => (p && p.id ? p.id : "name:" + normName(league) + ":" + normName(p && p.name));
-/* Identity across sources, inside one league's rating universe (uni: has(key), alias: { nameKey: id | null }).
-   Gismo rows and SportyBet fixtures carry Sportradar competitor ids; SportyBet result rows carry names only,
-   and Setka Cup fixtures carry SportyBet-internal ids that no result row ever repeats. So:
-   - a row with an id records nameKey -> id (learn = true); a name seen with two different ids becomes
-     ambiguous (null) and is never merged;
-   - a row without an id uses the id its name is aliased to, else the name key;
-   - an id the universe has never rated, whose name key IS rated and was never aliased, is that name-rated
-     player (e.g. Setka: ratings learned from names, fixture carries a hashed id). */
-export function nameKey(p, league) { return "name:" + normName(league) + ":" + normName(p && p.name); }
-export function resolvePlayer(p, league, uni, learn) {
-  const nk = nameKey(p, league), al = uni.alias || (uni.alias = {}), id = p && p.id ? String(p.id) : null;
-  if (id) {
-    if (!uni.has(id) && uni.has(nk) && al[nk] === undefined) return nk;
-    if (learn) { if (al[nk] === undefined) al[nk] = id; else if (al[nk] !== id) al[nk] = null; }
-    return id;
-  }
-  return al[nk] || nk;
-}
+/* When a result became known. Live-ingested (within 6 h of the start): its finalAt. Backfilled: start + 2 h.
+   Ratings are learned in this order, in the worker and in the backtest alike. */
+export const LIVE_LAG_MAX = 6 * 3600e3, BACKFILL_LAG = 2 * 3600e3;
+export const knownAt = (r) => (r.finalAt && r.finalAt - r.t >= 0 && r.finalAt - r.t < LIVE_LAG_MAX ? r.finalAt : r.t + BACKFILL_LAG);
 /* A row the rating engine may learn from: ended and valid, or a retirement / abandonment with at least one completed game. */
 /* leagueGamesToWin: the league's verified usual format, used only for an unfinished match whose source
    gave no best-of (with kappa = 0 the likelihood of completed games does not depend on it). */

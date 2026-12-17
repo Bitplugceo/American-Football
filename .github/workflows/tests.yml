@@ -15,6 +15,8 @@ jobs:
         run: node tests/model.test.mjs
       - name: Data tests
         run: node tests/data.test.mjs
+      - name: Identity tests
+        run: node tests/identity.test.mjs
       - name: Live feed shape tests (captured real responses)
         run: node tests/live-shapes.test.mjs
       - name: Worker tests

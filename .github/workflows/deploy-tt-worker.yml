@@ -23,6 +23,7 @@ jobs:
         run: |
           node tests/model.test.mjs
           node tests/data.test.mjs
+          node tests/identity.test.mjs
           node tests/live-shapes.test.mjs
           node tests/worker.test.mjs
 

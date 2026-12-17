@@ -1,54 +1,176 @@
-/* Runs the v3 model inside the worker: incremental rating updates from the archive, predictions for
-   fixtures, and the prediction ledger (every prediction is stored with its as-of time and versions). */
-import { getJson, putJson, update } from "./store.js";
-import { loadDay, dayCoverage, leagueFormatProfile, dayOf } from "./archive.js";
+/* Runs the v3 model inside the worker: rating updates from the archive in knowledge-time order, predictions
+   for fixtures, and the prediction ledger (every prediction is stored with its as-of time and versions).
+
+   Ratings are a Kalman-style filter, so the order of updates matters. Results are learned in the order they
+   became known (knownAt, the same rule as the backtest). Incremental passes learn what arrived since the last
+   pass; a result that arrives more than 6 h out of order, or a corrected score, or new identity links, marks
+   the ratings for a REBUILD: every archived day is replayed in order into a new generation (several cron
+   passes), and the new generation replaces the old one only when it is complete. Predictions always read the
+   active, complete generation. Before the first backfill is complete no ratings are built at all. */
+import { getJson, putJson, update, list, del } from "./store.js";
+import { loadDay, listDays, dayCoverage, leagueFormatProfile, dayOf } from "./archive.js";
 import { RatingUniverse, DEFAULT_PARAMS, MODEL_VERSION, predictMatch, formatFromBestOf, overUnder, fairLine } from "../engine/tt-model.js";
-import { engineMatch, resolvePlayer, normName, DATA_VERSION } from "../engine/tt-data.js";
+import { engineMatch, normName, knownAt, DATA_VERSION } from "../engine/tt-data.js";
+import { IdentityBook, learnKey, predictKey } from "../engine/tt-identity.js";
 
 export const slug = (league) => normName(league).replace(/ /g, "-") || "unknown";
-const ratingKey = (league) => "ratings/" + slug(league) + ".json";
+const ratingKey = (gen, league) => "ratings/g" + gen + "/" + slug(league) + ".json";
+const doneKey = (gen, d) => "ratings/g" + gen + "/done/" + d + ".json"; /* match id -> signature of the row as learned */
+async function mergeDone(env, gen, buf) { for (const [d, m] of Object.entries(buf)) await update(env, doneKey(gen, d), {}, (cur) => Object.assign(cur, m)); }
+const LATE_TOL = 6 * 3600e3, REBUILD_MIN_GAP = 20 * 3600e3;
+const sig = (r) => { const s = [r.st, r.ok ? 1 : 0, (r.games || []).map((g) => g.join("-")).join(","), r.h.id || r.h.name, r.a.id || r.a.name].join("|"); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const blankState = () => ({ v: 2, active: null, through: null, builtAt: null, late: 0, lateReasons: {}, build: null, gens: 0, nameKeys: {} });
+
+export async function loadBook(env) { return IdentityBook.fromJSON((await getJson(env, "identity.json", null)).value); }
+export async function ratingState(env) { const s = (await getJson(env, "ratings/state.json", null)).value; return s && s.v === 2 ? s : blankState(); }
 
 export async function paramsFor(env, league) {
   const p = (await getJson(env, "params.json", null)).value;
   const fitted = p && p.byLeague && p.byLeague[league];
   return fitted ? Object.assign({}, DEFAULT_PARAMS, fitted, { fitted: true, fittedAt: p.fittedAt || null }) : Object.assign({}, DEFAULT_PARAMS);
 }
-export async function loadUniverse(env, league) {
-  const s = (await getJson(env, ratingKey(league), null)).value;
+async function loadGen(env, gen, league) {
+  const s = gen == null ? null : (await getJson(env, ratingKey(gen, league), null)).value;
   if (s && s.model === MODEL_VERSION) return RatingUniverse.fromJSON(s);
   return new RatingUniverse(await paramsFor(env, league), league);
 }
+/* The active (complete) ratings of a league. */
+export async function loadUniverse(env, league) { return loadGen(env, (await ratingState(env)).active, league); }
 
 /* Queue of days whose rows changed since the last rating pass. */
 export async function queueDays(env, days) { if (!days.length) return; await update(env, "ratings/queue.json", { days: {} }, (q) => { days.forEach((d) => (q.days[d] = true)); return q; }); }
 
-/* Learn from every newly finalised match, in order of match time within each batch. Bounded per pass. */
+/* Usable rows of one archived day as rating items. */
+function dayItems(day, d, profiles) {
+  const out = [];
+  Object.values(day.rows || {}).forEach((e) => {
+    const r = e.best; if (!r || !r.h || !r.a) return;
+    const prof = profiles[r.league], m = engineMatch(r, prof && prof.bestOf ? (prof.bestOf + 1) / 2 : null);
+    if (!m || !(r.ok || r.partial)) return;
+    out.push({ d, id: r.id, k: knownAt({ t: r.t, finalAt: e.finalAt || null }), sig: sig(r), m });
+  });
+  return out;
+}
+/* Learn a list of items (already in order) into in-memory universes. */
+async function learnItems(env, gen, items, book, uni, tally) {
+  for (const it of items) {
+    const lg = it.m.league;
+    if (!uni.has(lg)) uni.set(lg, await loadGen(env, gen, lg));
+    const u = uni.get(lg), a = learnKey(it.m.ph, lg, book), b = learnKey(it.m.pa, lg, book);
+    if (a === null || b === null) { tally.ambiguous++; continue; }
+    try { const r = u.observe(a, b, it.m.t, it.m.games, it.m.fmt); tally.logPred += r.logPred; tally.processed++; } catch (e) { tally.failed++; console.log("rating update failed", it.id, String(e && e.message || e)); }
+  }
+}
+async function saveGen(env, gen, uni, pruneAt) { for (const [league, u] of uni) { u.prune(pruneAt); await putJson(env, ratingKey(gen, league), u.toJSON()); } }
+
+/* Players rated under a name key whose name now links to exactly one id: rename in place (exact, same person).
+   If that id is already rated separately, or the name became ambiguous, the two histories cannot be split
+   or joined exactly: that league needs a rebuild. */
+async function rekey(env, st, book, uni) {
+  let renamed = 0, conflicts = 0;
+  for (const [league, keys] of Object.entries(st.nameKeys || {})) {
+    if (!keys.length) continue;
+    const pre = "name:" + normName(league) + ":";
+    for (const nk of keys) {
+      const linked = book.idFor(league, nk.slice(pre.length)); if (linked === undefined) continue;
+      if (!uni.has(league)) uni.set(league, await loadGen(env, st.active, league));
+      const u = uni.get(league); if (!u.has(nk)) continue;
+      if (linked && u.rename(nk, linked)) renamed++; else conflicts++;
+    }
+  }
+  if (conflicts) { st.late += conflicts; st.lateReasons.identity = (st.lateReasons.identity || 0) + conflicts; }
+  return { renamed, conflicts };
+}
+const noteNameKeys = (st, uni) => { st.nameKeys = st.nameKeys || {}; for (const [league, u] of uni) st.nameKeys[league] = u.ids.filter((k) => k.startsWith("name:")); };
+
+/* One rating pass: continue a rebuild if one is running, and always keep the active ratings current.
+   opt: { maxMatches, backfillDays, now, forceRebuild } */
 export async function ratingPass(env, opt) {
-  const o = Object.assign({ maxMatches: 400 }, opt || {});
-  const q = (await getJson(env, "ratings/queue.json", { days: {} })).value, days = Object.keys(q.days || {}).sort();
-  if (!days.length) return { processed: 0, days: 0 };
-  const done = (await getJson(env, "ratings/done.json", { days: {} })).value; done.days = done.days || {};
+  const o = Object.assign({ maxMatches: Number(env && env.TT_RATE_BATCH) || 4000, backfillDays: Number(env && env.TT_BACKFILL_DAYS) || 90, now: Date.now() }, opt || {});
+  const bf = (await getJson(env, "backfill.json", { back: 1 })).value;
+  if (bf.back <= o.backfillDays) return { waiting: "backfill", detail: "ratings start once " + o.backfillDays + " days of history are archived; now at day " + (bf.back - 1) };
+  const st = await ratingState(env), book = await loadBook(env);
   const profiles = (await getJson(env, "profiles.json", { leagues: {} })).value.leagues || {};
-  const todo = [], finishedDays = [];
-  for (const d of days) {
-    const day = await loadDay(env, d); if (!day) { finishedDays.push(d); continue; }
-    const seen = new Set(done.days[d] || []);
-    Object.values(day.rows).forEach((e) => { if (e.best && !seen.has(e.best.id)) { const m = engineMatch(e.best, profiles[e.best.league] && profiles[e.best.league].bestOf ? (profiles[e.best.league].bestOf + 1) / 2 : null); if (m && (e.best.ok || e.best.partial)) todo.push({ d, m, finalAt: e.finalAt || e.seenAt }); } });
-    finishedDays.push(d);
+  const out = {};
+
+  if (!st.build && (o.forceRebuild || st.active == null || (st.late > 0 && (!st.builtAt || o.now - st.builtAt >= REBUILD_MIN_GAP)))) {
+    st.gens = (st.gens || 0) + 1;
+    st.build = { gen: st.gens, days: await listDays(env), i: 0, through: null, carry: [], startedAt: o.now,
+      reason: o.forceRebuild ? "forced" : st.active == null ? "first build" : Object.entries(st.lateReasons).map(([k, v]) => v + " " + k).join(", ") };
+    st.late = 0; st.lateReasons = {};
   }
-  todo.sort((x, y) => x.m.t - y.m.t || String(x.m.id).localeCompare(String(y.m.id)));
-  const batch = todo.slice(0, o.maxMatches), uni = new Map(); let processed = 0, logPred = 0;
-  for (const it of batch) {
-    if (!uni.has(it.m.league)) uni.set(it.m.league, await loadUniverse(env, it.m.league));
-    const u = uni.get(it.m.league);
-    try { const r = u.observe(resolvePlayer(it.m.ph, it.m.league, u, true), resolvePlayer(it.m.pa, it.m.league, u, true), it.m.t, it.m.games, it.m.fmt); logPred += r.logPred; processed++; } catch (e) { console.log("rating update failed", it.m.id, String(e && e.message || e)); }
-    (done.days[it.d] = done.days[it.d] || []).push(it.m.id);
+
+  if (st.build) {
+    /* Replay archived days in order. Window of day d = items KNOWN during day d (day d-1's carry + day d). */
+    const B = st.build, uni = new Map(), tally = { processed: 0, ambiguous: 0, failed: 0, logPred: 0 }, buf = {};
+    const mark = (x) => { (buf[x.d] = buf[x.d] || {})[x.id] = x.sig; if (B.through == null || x.k > B.through) B.through = x.k; };
+    while (B.i < B.days.length && tally.processed + tally.ambiguous < o.maxMatches) {
+      const d = B.days[B.i], next = Date.parse(d + "T00:00:00Z") + 864e5, day = await loadDay(env, d);
+      const items = (day ? dayItems(day, d, profiles) : []).concat(B.carry.splice(0));
+      const win = items.filter((x) => x.k < next).sort((x, y) => x.k - y.k || String(x.id).localeCompare(String(y.id)));
+      B.carry = items.filter((x) => x.k >= next);
+      await learnItems(env, B.gen, win, book, uni, tally); win.forEach(mark); B.i++;
+    }
+    if (B.i >= B.days.length && B.carry.length) { const rest = B.carry.splice(0).sort((x, y) => x.k - y.k); await learnItems(env, B.gen, rest, book, uni, tally); rest.forEach(mark); }
+    await saveGen(env, B.gen, uni, B.through || o.now); await mergeDone(env, B.gen, buf);
+    out.rebuild = { gen: B.gen, reason: B.reason, daysDone: B.i, days: B.days.length, processed: tally.processed, skippedAmbiguousIdentity: tally.ambiguous, finished: false };
+    if (B.i >= B.days.length) {
+      const old = st.active; st.active = B.gen; st.through = B.through; st.builtAt = o.now; st.build = null; out.rebuild.finished = true;
+      st.nameKeys = {};
+      for (const k of await list(env, "ratings/g" + st.active + "/")) { if (k.includes("/done/")) continue; const s = (await getJson(env, k, null)).value; if (s && s.key) st.nameKeys[s.key] = (s.ids || []).filter((x) => x.startsWith("name:")); }
+      /* days that changed while the rebuild ran stay queued; the last day of the replay is re-scanned */
+      const recent = (await listDays(env)).filter((d) => d >= dayOf((st.through || o.now) - 864e5));
+      await update(env, "ratings/queue.json", { days: {} }, (qq) => { recent.forEach((d) => (qq.days[d] = true)); return qq; });
+      if (old != null) for (const k of await list(env, "ratings/g" + old + "/")) await del(env, k);
+    }
   }
-  for (const [league, u] of uni) { u.prune(Date.now()); await putJson(env, ratingKey(league), u.toJSON()); }
-  const cutoff = dayOf(Date.now() - 120 * 864e5); Object.keys(done.days).forEach((d) => { if (d < cutoff) delete done.days[d]; });
-  await putJson(env, "ratings/done.json", done);
-  if (todo.length <= o.maxMatches) await update(env, "ratings/queue.json", { days: {} }, (qq) => { finishedDays.forEach((d) => delete qq.days[d]); return qq; });
-  return { processed, remaining: Math.max(0, todo.length - batch.length), days: days.length, leagues: [...uni.keys()], meanLogPred: processed ? logPred / processed : null };
+
+  if (st.active != null) {
+    /* Incremental on the active generation: identity renames, then what became known since the last pass. */
+    const uni = new Map(), tally = { processed: 0, ambiguous: 0, failed: 0, logPred: 0 };
+    const rk = await rekey(env, st, book, uni);
+    const q = (await getJson(env, "ratings/queue.json", { days: {} })).value, days = Object.keys(q.days || {}).sort(), todo = [], scanned = [], done = {};
+    for (const d of days) {
+      const day = await loadDay(env, d); scanned.push(d); if (!day) continue;
+      const seen = done[d] = (await getJson(env, doneKey(st.active, d), {})).value;
+      for (const it of dayItems(day, d, profiles)) {
+        if (seen[it.id] === it.sig) continue;
+        if (seen[it.id]) { st.late++; st.lateReasons.corrected = (st.lateReasons.corrected || 0) + 1; seen[it.id] = it.sig; continue; }
+        if (st.through != null && it.k < st.through - LATE_TOL) { st.late++; st.lateReasons.late = (st.lateReasons.late || 0) + 1; seen[it.id] = it.sig; continue; }
+        todo.push(it);
+      }
+    }
+    todo.sort((x, y) => x.k - y.k || String(x.id).localeCompare(String(y.id)));
+    const batch = todo.slice(0, o.maxMatches), pendingDays = new Set(todo.slice(o.maxMatches).map((x) => x.d));
+    await learnItems(env, st.active, batch, book, uni, tally);
+    batch.forEach((x) => { done[x.d][x.id] = x.sig; if (st.through == null || x.k > st.through) st.through = x.k; });
+    await saveGen(env, st.active, uni, o.now); noteNameKeys(st, uni);
+    for (const d of scanned) if (done[d]) await putJson(env, doneKey(st.active, d), done[d]);
+    await update(env, "ratings/queue.json", { days: {} }, (qq) => { scanned.forEach((d) => { if (!pendingDays.has(d)) delete qq.days[d]; }); return qq; });
+    out.incremental = { gen: st.active, processed: tally.processed, remaining: todo.length - batch.length, renamed: rk.renamed, skippedAmbiguousIdentity: tally.ambiguous, lateOrCorrectedPending: st.late, lateReasons: st.lateReasons, meanLogPred: tally.processed ? tally.logPred / tally.processed : null };
+  }
+  await putJson(env, "ratings/state.json", st);
+  out.processed = ((out.rebuild && out.rebuild.processed) || 0) + ((out.incremental && out.incremental.processed) || 0);
+  return out;
+}
+
+/* ---------------- identity upkeep (called by the fetch steps) ---------------- */
+/* Fixtures: learn their name-id links and remember their ids for the result rows that follow. */
+export async function learnFixtures(env, fixtures, now) {
+  let links = 0;
+  await update(env, "identity.json", null, (o) => { const b = IdentityBook.fromJSON(o); fixtures.forEach((fx) => { if (/\//.test(fx.h.name + fx.a.name)) return; links += b.learnRow({ league: fx.league, t: fx.t, h: fx.h, a: fx.a }); b.rememberEvent(fx); }); b.prune(now || Date.now()); return b.toJSON(); });
+  return links;
+}
+/* Result rows: give names-only SportyBet rows the ids of the fixture seen earlier, then learn rows with ids. */
+export async function enrichAndLearn(env, src, rows) {
+  let out = rows, links = 0, enriched = 0;
+  await update(env, "identity.json", null, (o) => {
+    const b = IdentityBook.fromJSON(o); links = 0; enriched = 0;
+    out = rows.map((r) => { const x = src === "sporty" ? b.enrichRow(r) : r; if (x !== r && x.h.id && !r.h.id) enriched++; return x; });
+    out.forEach((r) => { if (r && r.st !== "cancelled") links += b.learnRow(r); });
+    return b.toJSON();
+  });
+  return { rows: out, links, enriched };
 }
 
 /* League format profiles from the last 14 days of the archive. */
@@ -82,21 +204,28 @@ function priceTotal(dist, ln) {
 }
 export async function predictFixture(env, fx, opt) {
   const now = (opt && opt.now) || Date.now(), league = fx.league;
-  const [u, profiles, evidence] = await Promise.all([loadUniverse(env, league), getJson(env, "profiles.json", { leagues: {} }), getJson(env, "evidence.json", null)]);
+  const [st, profiles, evidence, book] = await Promise.all([ratingState(env), getJson(env, "profiles.json", { leagues: {} }), getJson(env, "evidence.json", null), loadBook(env)]);
+  const u = await loadGen(env, st.active, league), has = (k) => u.has(k);
+  const head = { eventId: fx.eventId, league, start: fx.t, home: fx.h, away: fx.a, asOf: now, model: MODEL_VERSION, data: DATA_VERSION };
+  const refuse = (reason, extra) => Object.assign(head, extra || {}, { markets: Object.fromEntries(["winner", "firstGame", "total"].map((k) => [k, { status: "ineligible", reason }])) });
+  /* Identity first: a player whose name is shared by two ids, or whose id contradicts the name's link, gets no numbers. */
+  const kA = predictKey(fx.h, league, book, has), kB = predictKey(fx.a, league, book, has);
+  if (kA.blocked || kB.blocked) return refuse("identity: " + [kA.blocked, kB.blocked].filter(Boolean).join("; "), { identity: { home: kA, away: kB } });
+  if (st.active == null) return refuse(st.build ? "ratings are being built for the first time" : "ratings not built yet (waiting for the history backfill)", { ratingsState: st.build ? "building" : "waiting" });
   const prof = profiles.value.leagues && profiles.value.leagues[league];
   let bo = fx.bo && fx.bo.bestOf, boSource = bo ? "sportybet" : null;
   if (!bo && !(fx.bo && fx.bo.conflict) && prof && prof.bestOf) { bo = prof.bestOf; boSource = "league-profile (" + prof.n + " finals, " + (100 * prof.share).toFixed(1) + "% one format)"; }
   const fmt = bo ? formatFromBestOf(bo) : null;
-  const idA = resolvePlayer(fx.h, league, u, false), idB = resolvePlayer(fx.a, league, u, false), prior = u.matchup(idA, idB, now);
+  const idA = kA.key, idB = kB.key, prior = u.matchup(idA, idB, now);
   const ev = evidence.value && evidence.value.leagues && evidence.value.leagues[league] || {};
   const passes = (mk) => !!(ev[mk] && ev[mk].pass === true && ev[mk].model === MODEL_VERSION);
   const p = predictMatch(prior, fmt || formatFromBestOf(5), u.params);
-  const out = {
-    eventId: fx.eventId, league, start: fx.t, home: fx.h, away: fx.a, asOf: now, model: MODEL_VERSION, data: DATA_VERSION,
+  const out = Object.assign(head, {
+    identity: { home: { key: idA, via: kA.via }, away: { key: idB, via: kB.via } }, ratingsGen: st.active, ratingsRebuilding: !!st.build,
     params: { fitted: !!u.params.fitted, fittedAt: u.params.fittedAt || null }, format: { bestOf: bo || null, source: boSource || (fx.bo && fx.bo.conflict ? "conflicting provider values" : "unresolved") },
     ratings: { home: u.rating(idA), away: u.rating(idB), diff: { mean: prior.m, sd: Math.sqrt(prior.V) } },
     markets: {},
-  };
+  });
   const status = (mk, needsFormat) => needsFormat && !fmt ? { status: "ineligible", reason: "best-of unresolved" } : passes(mk) ? { status: "validated" } : { status: "unvalidated", reason: "no out-of-sample evidence for " + league + " / " + mk };
   out.markets.winner = Object.assign(status("winner", true), { pHome: p.winner.pA, pAway: p.winner.pB, intervalHome: p.winner.intervalA, reliability: reliability(prior, fx, passes("winner"), [idA, idB]) });
   if (fx.lines && fx.lines.winner && fx.lines.winner.home && fx.lines.winner.away) { const w = fx.lines.winner, nv = w.home.odds && w.away.odds ? noVig(w.home.odds, w.away.odds) : null; out.markets.winner.book = { home: w.home.odds, away: w.away.odds, homeId: w.home.outcomeId, awayId: w.away.outcomeId, noVigHome: nv ? nv.a : null, margin: nv ? nv.margin : null }; out.markets.winner.ev = { home: w.home.odds ? p.winner.pA * w.home.odds - 1 : null, away: w.away.odds ? p.winner.pB * w.away.odds - 1 : null }; }

@@ -1,8 +1,8 @@
 /* Parsers against real responses captured from the live feeds (tests/fixtures/live-shapes.json, 16-17 Dec 2026).
    These pin the field names and value formats the worker depends on, so a provider change shows up here. */
 import fs from "fs";
-import { fromGismo, fromSporty, reconcile, resolvePlayer, classifyStatus, leagueName } from "../engine/tt-data.js";
-import { RatingUniverse } from "../engine/tt-model.js";
+import { fromGismo, fromSporty, reconcile, classifyStatus, leagueName } from "../engine/tt-data.js";
+import { IdentityBook, learnKey, predictKey, nameKeyOf } from "../engine/tt-identity.js";
 import { fixtureOf } from "../worker/lines.js";
 
 const F = JSON.parse(fs.readFileSync(new URL("./fixtures/live-shapes.json", import.meta.url)));
@@ -44,16 +44,18 @@ for (const [id, { r: g }] of G) if (S.has(id)) { const x = reconcile(g, S.get(id
   if (g.ok) ok(x.row.h.id && x.row.h.id === g.h.id, "reconciled row keeps the gismo competitor id " + id); }
 ok(both >= 5, "captured overlap " + both);
 
-/* identity: gismo learns name -> id, a names-only SportyBet row then resolves to the same player */
-const u = new RatingUniverse(), lg = "Czechia - Czech Liga Pro", g1 = G.get("sr:match:77832174").r;
-const idH = resolvePlayer(g1.h, lg, u, true); u.observe(idH, resolvePlayer(g1.a, lg, u, true), g1.t, g1.games, { gamesToWin: 3, target: 11, serveBlock: 2 });
-ok(idH === g1.h.id && resolvePlayer({ id: null, name: g1.h.name }, lg, u, false) === g1.h.id, "names-only row resolves to the gismo id");
-const us = new RatingUniverse(), ls = "Moldova - Setka Cup";
-us.observe(resolvePlayer({ id: null, name: "Stanciu, Dinu" }, ls, us, true), resolvePlayer({ id: null, name: "Someone, Else" }, ls, us, true), 1, [[11, 5], [11, 5], [11, 5]], { gamesToWin: 3, target: 11, serveBlock: 2 });
-ok(resolvePlayer({ id: "sr:competitor:Bt8xO|rXBTAa9nB-vIyjSaQ", name: "Stanciu, Dinu" }, ls, us, false) === "name:moldova setka cup:stanciu dinu", "Setka fixture's internal id resolves to the name-rated player");
-const amb = { has: () => false, alias: {} };
-resolvePlayer({ id: "sr:competitor:1", name: "Novak, Jan" }, lg, amb, true); resolvePlayer({ id: "sr:competitor:2", name: "Novak, Jan" }, lg, amb, true);
-ok(resolvePlayer({ id: null, name: "Novak, Jan" }, lg, amb, false).startsWith("name:"), "a name used by two ids is never merged");
+/* identity on real rows: gismo links name -> id; a names-only SportyBet row resolves to that id */
+const book = new IdentityBook(); for (const { r } of G.values()) book.learnRow(r);
+const g1 = G.get("sr:match:77832174").r, s1 = S.get("sr:match:77832174").r;
+ok(s1.h.id === null && learnKey(s1.h, s1.league, book) === g1.h.id && learnKey(s1.a, s1.league, book) === g1.a.id, "names-only SportyBet row resolves to the gismo ids");
+/* Setka: the fixture's SportyBet-internal ids are linked by the snapshot; a later names-only row resolves to them */
+const setkaUp = F.sportyUpcoming.map(({ tournament, event }) => fixtureOf(event, tournament, 1)).find((f) => f.league === "Moldova - Setka Cup");
+book.learnRow(setkaUp); book.rememberEvent(setkaUp);
+ok(learnKey({ id: null, name: setkaUp.h.name }, setkaUp.league, book) === setkaUp.h.id, "Setka names-only row resolves to the fixture's id");
+const enr = book.enrichRow({ id: setkaUp.eventId, t: setkaUp.t, league: setkaUp.league, h: { id: null, name: setkaUp.h.name }, a: { id: null, name: setkaUp.a.name }, flags: [] });
+ok(enr.h.id === setkaUp.h.id && enr.a.id === setkaUp.a.id, "Setka result of a remembered fixture gets both ids");
+const nk = nameKeyOf(setkaUp.league, setkaUp.h.name);
+ok(predictKey(setkaUp.h, setkaUp.league, new IdentityBook(), (k) => k === nk).key === nk, "fixture id unknown to the ratings but the name is rated -> name-rated player");
 
 /* SportyBet fixtures and markets */
 ok(classifyStatus("Not start") === "scheduled", "'Not start' is scheduled");
