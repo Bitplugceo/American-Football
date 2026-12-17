@@ -194,6 +194,24 @@ function reliability(prior, fx, evidence, keys) {
   const worst = parts.reduce((m, p) => Math.max(m, p[1]), 0);
   return { grade: GRADE[worst], weakest: parts.filter((p) => p[1] === worst).map((p) => p[0]), parts: parts.map(([k, lvl, v]) => ({ k, grade: GRADE[lvl], v })) };
 }
+/* One verdict per market, never more than one pick. PLAY needs ALL of: the market passed out-of-sample evidence
+   (status validated), reliability grade A or B, a live price, and expected value >= minEdge. minEdge is a
+   setting (evidence.json per league and market, default 2 %), not an estimate. Positive value that misses any
+   condition is a LEAN with the reason; anything else is NO PLAY. */
+export const DEFAULT_MIN_EDGE = 0.02;
+const pct = (x) => (100 * x).toFixed(1) + "%";
+export function verdict(M, options, minEdge) {
+  if (!M || M.status === "ineligible") return { call: "NO PLAY", reason: (M && M.reason) || "ineligible" };
+  const live = (options || []).filter((o) => o.odds > 1 && Number.isFinite(o.ev) && Number.isFinite(o.p));
+  if (!live.length) return { call: "NO PLAY", reason: "no live price" };
+  const best = live.slice().sort((a, b) => b.ev - a.ev)[0], base = { pick: best.label, side: best.side, line: best.line == null ? null : best.line, odds: best.odds, p: best.p, ev: best.ev, minEdge };
+  if (!(best.ev >= minEdge)) return Object.assign(base, { call: "NO PLAY", reason: "best edge " + pct(best.ev) + " is below " + pct(minEdge) });
+  const g = M.reliability && M.reliability.grade, missing = [];
+  if (M.status !== "validated") missing.push("not yet validated on out-of-sample results");
+  if (g !== "A" && g !== "B") missing.push("reliability " + (g || "?") + (M.reliability && M.reliability.weakest ? " (weakest: " + M.reliability.weakest.join(", ") + ")" : ""));
+  if (missing.length) return Object.assign(base, { call: "LEAN", reason: missing.join("; ") });
+  return Object.assign(base, { call: "PLAY", reason: "validated, reliability " + g + ", edge " + pct(best.ev) + " >= " + pct(minEdge) });
+}
 const noVig = (a, b) => { const x = 1 / a, y = 1 / b; return a > 1 && b > 1 ? { a: x / (x + y), b: y / (x + y), margin: x + y - 1 } : null; };
 function priceTotal(dist, ln) {
   const ou = overUnder(dist, ln.line), nv = ln.over && ln.under && ln.over.odds && ln.under.odds ? noVig(ln.over.odds, ln.under.odds) : null;
@@ -207,7 +225,7 @@ export async function predictFixture(env, fx, opt) {
   const [st, profiles, evidence, book] = await Promise.all([ratingState(env), getJson(env, "profiles.json", { leagues: {} }), getJson(env, "evidence.json", null), loadBook(env)]);
   const u = await loadGen(env, st.active, league), has = (k) => u.has(k);
   const head = { eventId: fx.eventId, league, start: fx.t, home: fx.h, away: fx.a, asOf: now, model: MODEL_VERSION, data: DATA_VERSION };
-  const refuse = (reason, extra) => Object.assign(head, extra || {}, { markets: Object.fromEntries(["winner", "firstGame", "total"].map((k) => [k, { status: "ineligible", reason }])) });
+  const refuse = (reason, extra) => Object.assign(head, extra || {}, { markets: Object.fromEntries(["winner", "firstGame", "total"].map((k) => [k, { status: "ineligible", reason, verdict: { call: "NO PLAY", reason } }])) });
   /* Identity first: a player whose name is shared by two ids, or whose id contradicts the name's link, gets no numbers. */
   const kA = predictKey(fx.h, league, book, has), kB = predictKey(fx.a, league, book, has);
   if (kA.blocked || kB.blocked) return refuse("identity: " + [kA.blocked, kB.blocked].filter(Boolean).join("; "), { identity: { home: kA, away: kB } });
@@ -231,6 +249,10 @@ export async function predictFixture(env, fx, opt) {
   if (fx.lines && fx.lines.winner && fx.lines.winner.home && fx.lines.winner.away) { const w = fx.lines.winner, nv = w.home.odds && w.away.odds ? noVig(w.home.odds, w.away.odds) : null; out.markets.winner.book = { home: w.home.odds, away: w.away.odds, homeId: w.home.outcomeId, awayId: w.away.outcomeId, noVigHome: nv ? nv.a : null, margin: nv ? nv.margin : null }; out.markets.winner.ev = { home: w.home.odds ? p.winner.pA * w.home.odds - 1 : null, away: w.away.odds ? p.winner.pB * w.away.odds - 1 : null }; }
   out.markets.firstGame = Object.assign(status("firstGame", false), { mean: p.firstGame.mean, median: p.firstGame.median, sd: p.firstGame.sd, fair: fairLine(p.firstGame.dist), pmf: p.firstGame.pmf, lines: (fx.lines && fx.lines.first || []).map((l) => priceTotal(p.firstGame.dist, l)), reliability: reliability(prior, fx, passes("firstGame"), [idA, idB]) });
   out.markets.total = Object.assign(status("total", true), fmt ? { mean: p.total.mean, median: p.total.median, sd: p.total.sd, fair: fairLine(p.total.dist), games: p.total.games, pmf: p.total.pmf, lines: (fx.lines && fx.lines.total || []).map((l) => priceTotal(p.total.dist, l)) } : {}, { reliability: reliability(prior, fx, passes("total"), [idA, idB]) });
+  const minEdge = (mk) => (ev[mk] && Number.isFinite(Number(ev[mk].minEdge)) ? Number(ev[mk].minEdge) : DEFAULT_MIN_EDGE);
+  const W = out.markets.winner;
+  W.verdict = verdict(W, W.book ? [{ label: "Home: " + fx.h.name, side: "home", p: W.pHome, odds: W.book.home, ev: W.ev.home }, { label: "Away: " + fx.a.name, side: "away", p: W.pAway, odds: W.book.away, ev: W.ev.away }] : [], minEdge("winner"));
+  for (const mk of ["firstGame", "total"]) { const M = out.markets[mk]; M.verdict = verdict(M, (M.lines || []).flatMap((l) => [{ label: "Over " + l.line, side: "over", line: l.line, p: l.model.over, odds: l.book.over, ev: l.ev.over }, { label: "Under " + l.line, side: "under", line: l.line, p: l.model.under, odds: l.book.under, ev: l.ev.under }]), minEdge(mk)); }
   return out;
 }
 

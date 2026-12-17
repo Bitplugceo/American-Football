@@ -98,6 +98,18 @@ r = await call("/tt/archive?from=" + day + "&to=" + day); ok(r.body.n === finals
 r = await call("/tt/admin/params", Object.assign({ body: JSON.stringify({ model: "old" }) }, admin)); ok(r.status === 409, "params from another model version refused");
 ok(calls.filter((u) => u.includes("sportybet")).every((u) => u.includes("sr%3Asport%3A20") || u.includes("sr:sport:20")), "SportyBet calls ask for table tennis only");
 r = await call("/tt/predict?eventId=nope"); ok(r.status === 404, "unknown fixture");
+ok(["winner", "firstGame", "total"].every((k) => P.markets[k].verdict && ["PLAY", "LEAN", "NO PLAY"].includes(P.markets[k].verdict.call)) && P.markets.firstGame.verdict.call !== "PLAY", "every market has one verdict; nothing is PLAY without evidence: " + JSON.stringify(P.markets.firstGame.verdict));
+{
+  const { verdict } = await import("../worker/engine-run.js");
+  const M = (status, grade) => ({ status, reliability: { grade, weakest: ["history"] } });
+  const opts = [{ label: "Over 18.5", side: "over", line: 18.5, p: 0.6, odds: 1.9, ev: 0.14 }, { label: "Under 18.5", side: "under", line: 18.5, p: 0.4, odds: 1.9, ev: -0.24 }];
+  ok(verdict(M("validated", "B"), opts, 0.02).call === "PLAY" && verdict(M("validated", "B"), opts, 0.02).pick === "Over 18.5", "validated + grade B + edge -> PLAY on the best side");
+  ok(verdict(M("unvalidated", "A"), opts, 0.02).call === "LEAN" && /not yet validated/.test(verdict(M("unvalidated", "A"), opts, 0.02).reason), "unvalidated -> LEAN with the reason");
+  ok(verdict(M("validated", "C"), opts, 0.02).call === "LEAN", "grade C -> LEAN");
+  ok(verdict(M("validated", "A"), opts, 0.2).call === "NO PLAY", "edge below the minimum -> NO PLAY");
+  ok(verdict(M("validated", "A"), [Object.assign({}, opts[0], { odds: null })], 0.02).call === "NO PLAY", "no live price -> NO PLAY");
+  ok(verdict({ status: "ineligible", reason: "x" }, opts, 0.02).call === "NO PLAY", "ineligible -> NO PLAY");
+}
 ok(P.identity.home.via === "id" && P.identity.away.via === "id" && P.ratingsGen === 1, "prediction says how each player was identified");
 
 /* ---- matching a match from another site ---- */
@@ -142,7 +154,7 @@ r = await call("/tt/admin/cron?step=ratings", admin); ok(r.body.result.increment
 upcoming.push({ eventId: "sr:match:7002", estimateStartTime: now + 7200e3, homeTeamName: players[0].name, awayTeamName: players[3].name, homeTeamId: "sr:competitor:555", awayTeamId: players[3].id, matchStatus: "Not start", sport: { category: { name: "Czech Republic", tournament: { id: tour.id, name: tour.name } } }, markets: [] });
 await call("/tt/admin/cron?step=snapshot", admin);
 r = await call("/tt/identity"); ok(r.body.ambiguous.length === 1 && r.body.ambiguous[0].ids.length === 2, "shared name detected: " + JSON.stringify(r.body.ambiguous));
-r = await call("/tt/predict?eventId=sr:match:7002"); ok(r.body.markets.winner.status === "ineligible" && /identity/.test(r.body.markets.winner.reason) && r.body.markets.winner.pHome === undefined, "no numbers for an ambiguous player");
+r = await call("/tt/predict?eventId=sr:match:7002"); ok(r.body.markets.winner.verdict.call === "NO PLAY" && r.body.markets.winner.status === "ineligible" && /identity/.test(r.body.markets.winner.reason) && r.body.markets.winner.pHome === undefined, "no numbers for an ambiguous player");
 r = await call("/tt/predict?eventId=sr:match:7001"); ok(r.body.markets.winner.status === "ineligible" && /identity/.test(r.body.markets.winner.reason), "the same name in another fixture is blocked too");
 
 console.log(`worker tests: ${pass} passed, ${fail} failed`);
