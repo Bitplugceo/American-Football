@@ -25,7 +25,7 @@ ok(D.fromSporty(Object.assign({}, sbEnded, { matchStatus: "Walkover", gameScore:
 
 /* gismo row */
 const gm = { _id: 123, _dt: { uts: 1765000000 }, status: { name: "Ended" }, bestofsets: 5, result: { home: 3, away: 1 },
-  teams: { home: { _id: 1, name: "Novak Jiri" }, away: { _id: 2, name: "Pilat Tomas" } },
+  teams: { home: { _id: 90001, uid: 1, name: "Novak Jiri" }, away: { _id: 90002, uid: 2, name: "Pilat Tomas" } },
   periods: { p1: { home: 11, away: 8 }, p2: { home: 9, away: 11 }, p3: { home: 11, away: 6 }, p4: { home: 13, away: 11 } } };
 const g1 = D.fromGismo(gm, { name: "Czech Republic" }, { name: "Czech Liga Pro", _utid: 36349 });
 ok(g1.ok && g1.id === "sr:match:123" && g1.h.id === "sr:competitor:1" && g1.boSource === "source", "valid gismo final");

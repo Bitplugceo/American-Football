@@ -16,6 +16,7 @@ export const SPORT_ID = "sr:sport:20";
 export const KNOWN_LEAGUES = Object.freeze({
   "Czechia - Czech Liga Pro": { gismo: true, utid: "36349" },
   "International - TT Elite Series": { gismo: true, utid: "36377" },
+  "International - TT Cup": { gismo: true, utid: "32129" },
   "Czechia - Setka Cup": { gismo: false },
   "Moldova - Setka Cup": { gismo: false },
   "Ukraine - Setka Cup": { gismo: false },
@@ -38,7 +39,7 @@ export function classifyStatus(text, flags) {
   if (f.abandoned || /abandon|interrupt/.test(s)) return "abandoned";
   if (f.postponed || /postpon|delay/.test(s)) return "postponed";
   if (/^ended$|^finished$|^ft$|after|^full ?time$/.test(s)) return "ended";
-  if (/not ?started|scheduled|upcoming|^$/.test(s)) return "scheduled";
+  if (/not ?start(ed)?\b|scheduled|upcoming|^$/.test(s)) return "scheduled";
   if (/game ?\d|set ?\d|\d(st|nd|rd|th) (game|set)|break|pause|live|in ?progress|started/.test(s)) return "live";
   return "unknown";
 }
@@ -114,7 +115,9 @@ export function fromSporty(e, tour) {
   return finish(row, games || [], ss.length === 2 && ss.every(Number.isFinite) ? ss : null, null);
 }
 
-/* Sportradar gismo match (sport_matches/20/<date>/0 -> realcategories[].tournaments[].matches[]). */
+/* Sportradar gismo match (sport_matches/20/<date>/0 -> realcategories[].tournaments[].matches[]).
+   teams.*.uid is the Sportradar competitor id (equal to SportyBet's homeTeamId, checked on live data);
+   teams.*._id is a gismo-internal record id and must not be used for identity. */
 export function fromGismo(m, cat, tour) {
   const flags = { walkover: !!(m && m.walkover), retired: !!(m && m.retired), cancelled: !!(m && (m.canceled || m.cancelled)), postponed: !!(m && m.postponed) };
   const statusName = m && m.status && m.status.name;
@@ -128,8 +131,8 @@ export function fromGismo(m, cat, tour) {
   const catName = String((cat && cat.name) || ""), tn = String((tour && tour.name) || "");
   const row = {
     id: "sr:match:" + String(m && m._id || ""), t: (Number(m && m._dt && m._dt.uts) || 0) * 1000, cat: catName, tn, league: leagueName(catName, tn), tid: String(tour && (tour._utid || tour._id) || ""),
-    h: { id: competitorId(m && m.teams && m.teams.home && (m.teams.home._id || m.teams.home.uid)), name: String(m && m.teams && m.teams.home && m.teams.home.name || "").trim() },
-    a: { id: competitorId(m && m.teams && m.teams.away && (m.teams.away._id || m.teams.away.uid)), name: String(m && m.teams && m.teams.away && m.teams.away.name || "").trim() },
+    h: { id: competitorId(m && m.teams && m.teams.home && m.teams.home.uid), name: String(m && m.teams && m.teams.home && m.teams.home.name || "").trim() },
+    a: { id: competitorId(m && m.teams && m.teams.away && m.teams.away.uid), name: String(m && m.teams && m.teams.away && m.teams.away.name || "").trim() },
     st, rawSt: String(statusName || ""), src: "gismo", flags: [],
   };
   if (broken) { row.flags.push("broken_period_list"); if (st === "ended") { row.ok = false; row.reason = "broken_period_list"; row.games = []; return row; } }
@@ -147,12 +150,31 @@ export function reconcile(x, y) {
   if (!yg) return { row: x.ok ? x : y, agreement: "conflict", detail: "participants_differ" };
   const eq = x.games.length === yg.length && x.games.every((g, i) => g[0] === yg[i][0] && g[1] === yg[i][1]);
   if (x.ok && y.ok && eq && x.st === y.st) return { row: Object.assign({}, x, { h: { id: x.h.id || (sameOrient ? y.h.id : y.a.id), name: x.h.name }, a: { id: x.a.id || (sameOrient ? y.a.id : y.h.id), name: x.a.name } }), agreement: "both" };
+  if (!x.ok && !y.ok && eq && x.st === y.st) return { row: x, agreement: "both" };
   if (x.ok !== y.ok || x.st !== y.st) return { row: x.ok ? x : y.ok ? y : x, agreement: "conflict", detail: "status_or_validity_differs: " + x.src + "=" + x.st + "/" + x.ok + " " + y.src + "=" + y.st + "/" + y.ok };
   return { row: x, agreement: "conflict", detail: "game_scores_differ" };
 }
 
 /* Player key inside a rating universe: the competitor id when the source gives one, else the name. */
 export const playerKey = (p, league) => (p && p.id ? p.id : "name:" + normName(league) + ":" + normName(p && p.name));
+/* Identity across sources, inside one league's rating universe (uni: has(key), alias: { nameKey: id | null }).
+   Gismo rows and SportyBet fixtures carry Sportradar competitor ids; SportyBet result rows carry names only,
+   and Setka Cup fixtures carry SportyBet-internal ids that no result row ever repeats. So:
+   - a row with an id records nameKey -> id (learn = true); a name seen with two different ids becomes
+     ambiguous (null) and is never merged;
+   - a row without an id uses the id its name is aliased to, else the name key;
+   - an id the universe has never rated, whose name key IS rated and was never aliased, is that name-rated
+     player (e.g. Setka: ratings learned from names, fixture carries a hashed id). */
+export function nameKey(p, league) { return "name:" + normName(league) + ":" + normName(p && p.name); }
+export function resolvePlayer(p, league, uni, learn) {
+  const nk = nameKey(p, league), al = uni.alias || (uni.alias = {}), id = p && p.id ? String(p.id) : null;
+  if (id) {
+    if (!uni.has(id) && uni.has(nk) && al[nk] === undefined) return nk;
+    if (learn) { if (al[nk] === undefined) al[nk] = id; else if (al[nk] !== id) al[nk] = null; }
+    return id;
+  }
+  return al[nk] || nk;
+}
 /* A row the rating engine may learn from: ended and valid, or a retirement / abandonment with at least one completed game. */
 /* leagueGamesToWin: the league's verified usual format, used only for an unfinished match whose source
    gave no best-of (with kappa = 0 the likelihood of completed games does not depend on it). */
@@ -161,5 +183,5 @@ export function engineMatch(row, leagueGamesToWin) {
   const partial = (row.st === "retired" || row.st === "abandoned") && row.games && row.games.length > 0;
   const gtw = row.gamesToWin || (partial ? leagueGamesToWin : null);
   if (!(row.ok || (partial && gtw))) return null;
-  return { id: row.id, t: row.t, league: row.league, a: playerKey(row.h, row.league), b: playerKey(row.a, row.league), games: row.games, fmt: makeFormat({ gamesToWin: gtw, target: row.target || 11 }), complete: !!row.ok };
+  return { id: row.id, t: row.t, league: row.league, a: playerKey(row.h, row.league), b: playerKey(row.a, row.league), ph: row.h, pa: row.a, games: row.games, fmt: makeFormat({ gamesToWin: gtw, target: row.target || 11 }), complete: !!row.ok };
 }

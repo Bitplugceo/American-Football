@@ -3,7 +3,7 @@
 import { getJson, putJson, update } from "./store.js";
 import { loadDay, dayCoverage, leagueFormatProfile, dayOf } from "./archive.js";
 import { RatingUniverse, DEFAULT_PARAMS, MODEL_VERSION, predictMatch, formatFromBestOf, overUnder, fairLine } from "../engine/tt-model.js";
-import { engineMatch, playerKey, normName, DATA_VERSION } from "../engine/tt-data.js";
+import { engineMatch, resolvePlayer, normName, DATA_VERSION } from "../engine/tt-data.js";
 
 export const slug = (league) => normName(league).replace(/ /g, "-") || "unknown";
 const ratingKey = (league) => "ratings/" + slug(league) + ".json";
@@ -41,7 +41,7 @@ export async function ratingPass(env, opt) {
   for (const it of batch) {
     if (!uni.has(it.m.league)) uni.set(it.m.league, await loadUniverse(env, it.m.league));
     const u = uni.get(it.m.league);
-    try { const r = u.observe(it.m.a, it.m.b, it.m.t, it.m.games, it.m.fmt); logPred += r.logPred; processed++; } catch (e) { console.log("rating update failed", it.m.id, String(e && e.message || e)); }
+    try { const r = u.observe(resolvePlayer(it.m.ph, it.m.league, u, true), resolvePlayer(it.m.pa, it.m.league, u, true), it.m.t, it.m.games, it.m.fmt); logPred += r.logPred; processed++; } catch (e) { console.log("rating update failed", it.m.id, String(e && e.message || e)); }
     (done.days[it.d] = done.days[it.d] || []).push(it.m.id);
   }
   for (const [league, u] of uni) { u.prune(Date.now()); await putJson(env, ratingKey(league), u.toJSON()); }
@@ -62,11 +62,12 @@ export async function rebuildProfiles(env) {
 
 /* ---------------- prediction ---------------- */
 const GRADE = ["A", "B", "C", "D"];
-function reliability(prior, fx, evidence) {
+function reliability(prior, fx, evidence, keys) {
   const parts = [];
   const sd = Math.sqrt(prior.V); parts.push(["rating_sd", sd < 0.10 ? 0 : sd < 0.15 ? 1 : sd < 0.20 ? 2 : 3, +sd.toFixed(3)]);
   const n = Math.min(prior.n.A, prior.n.B); parts.push(["history", n >= 30 ? 0 : n >= 10 ? 1 : n >= 3 ? 2 : 3, n]);
-  parts.push(["identity", fx.h.id && fx.a.id ? 0 : 2, fx.h.id && fx.a.id ? "competitor ids" : "names only"]);
+  const byName = (keys || []).filter((k) => String(k).startsWith("name:")).length;
+  parts.push(["identity", byName ? 2 : 0, byName ? "matched by name (" + byName + " of 2 players)" : "competitor ids"]);
   parts.push(["evidence", evidence ? 0 : 3, evidence ? "out-of-sample evidence passed" : "no out-of-sample evidence yet"]);
   const worst = parts.reduce((m, p) => Math.max(m, p[1]), 0);
   return { grade: GRADE[worst], weakest: parts.filter((p) => p[1] === worst).map((p) => p[0]), parts: parts.map(([k, lvl, v]) => ({ k, grade: GRADE[lvl], v })) };
@@ -86,7 +87,7 @@ export async function predictFixture(env, fx, opt) {
   let bo = fx.bo && fx.bo.bestOf, boSource = bo ? "sportybet" : null;
   if (!bo && !(fx.bo && fx.bo.conflict) && prof && prof.bestOf) { bo = prof.bestOf; boSource = "league-profile (" + prof.n + " finals, " + (100 * prof.share).toFixed(1) + "% one format)"; }
   const fmt = bo ? formatFromBestOf(bo) : null;
-  const idA = playerKey(fx.h, league), idB = playerKey(fx.a, league), prior = u.matchup(idA, idB, now);
+  const idA = resolvePlayer(fx.h, league, u, false), idB = resolvePlayer(fx.a, league, u, false), prior = u.matchup(idA, idB, now);
   const ev = evidence.value && evidence.value.leagues && evidence.value.leagues[league] || {};
   const passes = (mk) => !!(ev[mk] && ev[mk].pass === true && ev[mk].model === MODEL_VERSION);
   const p = predictMatch(prior, fmt || formatFromBestOf(5), u.params);
@@ -97,10 +98,10 @@ export async function predictFixture(env, fx, opt) {
     markets: {},
   };
   const status = (mk, needsFormat) => needsFormat && !fmt ? { status: "ineligible", reason: "best-of unresolved" } : passes(mk) ? { status: "validated" } : { status: "unvalidated", reason: "no out-of-sample evidence for " + league + " / " + mk };
-  out.markets.winner = Object.assign(status("winner", true), { pHome: p.winner.pA, pAway: p.winner.pB, intervalHome: p.winner.intervalA, reliability: reliability(prior, fx, passes("winner")) });
+  out.markets.winner = Object.assign(status("winner", true), { pHome: p.winner.pA, pAway: p.winner.pB, intervalHome: p.winner.intervalA, reliability: reliability(prior, fx, passes("winner"), [idA, idB]) });
   if (fx.lines && fx.lines.winner && fx.lines.winner.home && fx.lines.winner.away) { const w = fx.lines.winner, nv = w.home.odds && w.away.odds ? noVig(w.home.odds, w.away.odds) : null; out.markets.winner.book = { home: w.home.odds, away: w.away.odds, homeId: w.home.outcomeId, awayId: w.away.outcomeId, noVigHome: nv ? nv.a : null, margin: nv ? nv.margin : null }; out.markets.winner.ev = { home: w.home.odds ? p.winner.pA * w.home.odds - 1 : null, away: w.away.odds ? p.winner.pB * w.away.odds - 1 : null }; }
-  out.markets.firstGame = Object.assign(status("firstGame", false), { mean: p.firstGame.mean, median: p.firstGame.median, sd: p.firstGame.sd, fair: fairLine(p.firstGame.dist), pmf: p.firstGame.pmf, lines: (fx.lines && fx.lines.first || []).map((l) => priceTotal(p.firstGame.dist, l)), reliability: reliability(prior, fx, passes("firstGame")) });
-  out.markets.total = Object.assign(status("total", true), fmt ? { mean: p.total.mean, median: p.total.median, sd: p.total.sd, fair: fairLine(p.total.dist), games: p.total.games, pmf: p.total.pmf, lines: (fx.lines && fx.lines.total || []).map((l) => priceTotal(p.total.dist, l)) } : {}, { reliability: reliability(prior, fx, passes("total")) });
+  out.markets.firstGame = Object.assign(status("firstGame", false), { mean: p.firstGame.mean, median: p.firstGame.median, sd: p.firstGame.sd, fair: fairLine(p.firstGame.dist), pmf: p.firstGame.pmf, lines: (fx.lines && fx.lines.first || []).map((l) => priceTotal(p.firstGame.dist, l)), reliability: reliability(prior, fx, passes("firstGame"), [idA, idB]) });
+  out.markets.total = Object.assign(status("total", true), fmt ? { mean: p.total.mean, median: p.total.median, sd: p.total.sd, fair: fairLine(p.total.dist), games: p.total.games, pmf: p.total.pmf, lines: (fx.lines && fx.lines.total || []).map((l) => priceTotal(p.total.dist, l)) } : {}, { reliability: reliability(prior, fx, passes("total"), [idA, idB]) });
   return out;
 }
 

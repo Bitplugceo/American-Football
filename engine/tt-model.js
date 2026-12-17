@@ -227,7 +227,7 @@ export class RatingUniverse {
   constructor(params, key) {
     this.params = Object.assign({}, DEFAULT_PARAMS, params || {}); this.key = key || "";
     this.ids = []; this.idx = new Map(); this.mu = []; this.lastT = []; this.n = []; this.cap = 0; this.S = new Float64Array(0);
-    this.updated = 0; this.matches = 0;
+    this.updated = 0; this.matches = 0; this.alias = {};
   }
   size() { return this.ids.length; }
   has(id) { return this.idx.has(id); }
@@ -285,13 +285,13 @@ export class RatingUniverse {
   toJSON() {
     const P = this.ids.length, S = new Float64Array(P * P);
     for (let i = 0; i < P; i++) for (let j = 0; j < P; j++) S[i * P + j] = this.S[i * this.cap + j];
-    return { v: 1, model: MODEL_VERSION, key: this.key, params: this.params, ids: this.ids, mu: this.mu, lastT: this.lastT, n: this.n, updated: this.updated, matches: this.matches, S: f64ToB64(S) };
+    return { v: 1, model: MODEL_VERSION, key: this.key, params: this.params, ids: this.ids, mu: this.mu, lastT: this.lastT, n: this.n, updated: this.updated, matches: this.matches, alias: this.alias || {}, S: f64ToB64(S) };
   }
   static fromJSON(o) {
     const u = new RatingUniverse(o.params, o.key), P = o.ids.length, S = b64ToF64(o.S);
     u.ids = o.ids.slice(); u.idx = new Map(u.ids.map((id, k) => [id, k])); u.mu = o.mu.slice(); u.lastT = o.lastT.slice(); u.n = o.n.slice();
     u.cap = Math.max(16, P); u.S = new Float64Array(u.cap * u.cap); for (let i = 0; i < P; i++) for (let j = 0; j < P; j++) u.S[i * u.cap + j] = S[i * P + j];
-    u.updated = o.updated || 0; u.matches = o.matches || 0; return u;
+    u.updated = o.updated || 0; u.matches = o.matches || 0; u.alias = Object.assign({}, o.alias || {}); return u;
   }
 }
 function f64ToB64(f) {

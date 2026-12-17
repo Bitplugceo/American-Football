@@ -23,6 +23,7 @@ jobs:
         run: |
           node tests/model.test.mjs
           node tests/data.test.mjs
+          node tests/live-shapes.test.mjs
           node tests/worker.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:

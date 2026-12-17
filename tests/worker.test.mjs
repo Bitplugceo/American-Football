@@ -38,7 +38,7 @@ const upcoming = [{ eventId: "sr:match:7001", estimateStartTime: now + 3600e3, h
   sport: { category: { name: "Czech Republic", tournament: { id: tour.id, name: tour.name } } },
   markets: [market("186", "", "Home", "Away", ["4", "5"]), market("238", "total=74.5", "Over 74.5", "Under 74.5", ["12", "13"]), market("247", "gamenr=1|total=18.5", "Over 18.5", "Under 18.5", ["12", "13"]), market("247", "gamenr=2|total=18.5", "Over 18.5", "Under 18.5", ["12", "13"])] }];
 const gismoMatches = finals.slice(0, 10).map((f) => ({ _id: Number(f.eventId.split(":")[2]), _dt: { uts: Math.floor(f.estimateStartTime / 1000) }, status: { name: "Ended" }, bestofsets: 5,
-  teams: { home: { _id: Number(f.homeTeamId.split(":")[2]), name: f.homeTeamName }, away: { _id: Number(f.awayTeamId.split(":")[2]), name: f.awayTeamName } },
+  teams: { home: { _id: 7e7 + Number(f.homeTeamId.split(":")[2]), uid: Number(f.homeTeamId.split(":")[2]), name: f.homeTeamName }, away: { _id: 7e7 + Number(f.awayTeamId.split(":")[2]), uid: Number(f.awayTeamId.split(":")[2]), name: f.awayTeamName } },
   result: { home: Number(f.setScore[0]), away: Number(f.setScore[2]) }, periods: Object.fromEntries(f.gameScore.map((g, i) => [ "p" + (i + 1), { home: Number(g.split(":")[0]), away: Number(g.split(":")[1]) }])) }));
 gismoMatches[1].periods.p2 = { home: 13, away: 11 }; /* one deliberate disagreement */
 const calls = [];
