@@ -10343,6 +10343,134 @@ document.addEventListener("click", function (ev) {
   }
 });
 </script>
+<style id="ttSettleStyle">
+/* Manual settle popup: basketball's exact styles (same markup and ids). */
+#manualSettleOverlay, #manualSettleOverlay * { box-sizing: border-box; }
+.manual-settle-overlay {
+display: none;
+position: fixed;
+inset: 0;
+width: 100%;
+height: 100vh;
+height: 100dvh;
+z-index: 10050;
+background: rgba(0, 0, 0, .56);
+align-items: center;
+justify-content: center;
+padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+}
+.manual-settle-overlay.open { display: flex; }
+.manual-settle-card {
+width: min(640px, calc(100vw - 24px));
+max-width: 640px;
+max-height: calc(100vh - 24px);
+max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+overflow-y: auto;
+overscroll-behavior: contain;
+background: #ffffff;
+color: #171717;
+border: 1px solid #c8cdd4;
+border-top: 2px solid #d4d7dc;
+border-radius: 0;
+box-shadow: 0 12px 36px rgba(0,0,0,.28);
+padding: 18px 16px 14px;
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+}
+.manual-settle-title { font-size: 18px; line-height: 1.35; font-weight: 900; color: #171717; margin: 0 0 8px; }
+.manual-settle-match { font-size: 16px; font-weight: 850; color: #171717; margin: 0 0 4px; overflow-wrap: anywhere; }
+.manual-settle-market { display: block; font-size: 13px; font-weight: 700; color: #666a70; margin: 0 0 12px; overflow-wrap: anywhere; }
+.manual-settle-card input,
+#manualSettleOverlay .manual-settle-card input,
+#manualSettleInputA, #manualSettleInputB, #manualSettleInput {
+display: block;
+width: 100%;
+min-width: 0;
+max-width: 100%;
+min-height: 44px;
+margin: 0 0 12px;
+font-family: inherit;
+font-size: 16px !important;
+line-height: 1.4;
+padding: 10px 8px;
+background: #ffffff;
+color: #171717;
+border: 1px solid #cbd0d7 !important;
+border-radius: 0;
+outline: none;
+box-shadow: none !important;
+-webkit-appearance: none;
+appearance: none;
+-webkit-text-size-adjust: 100%;
+text-size-adjust: 100%;
+touch-action: manipulation;
+transform: none;
+}
+.manual-settle-card input:focus,
+#manualSettleOverlay .manual-settle-card input:focus {
+outline: 1px solid #73777e !important;
+outline-offset: 0;
+border-color: #73777e !important;
+box-shadow: none !important;
+}
+.manual-settle-card button { border-radius: 0 !important; box-shadow: none !important; font-size: 14px; }
+.manual-settle-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.manual-settle-teams label { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; font-weight: 800; color: #30343a; overflow-wrap: anywhere; }
+.manual-settle-teams label span { display: block; margin: 0 0 5px; overflow-wrap: anywhere; white-space: normal; color: #242424; line-height: 1.35; }
+.manual-settle-actions { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px auto 0; width: 100%; }
+.manual-settle-actions button { margin: 0; min-width: 92px; min-height: 44px; padding: 9px 16px; border: 1px solid #303030; border-radius: 0; font-weight: 850; }
+.manual-settle-actions #manualSettleCancelBtn { background: #222222; color: #ffffff; border-color: #222222; }
+.manual-settle-actions #manualSettleOkBtn { background: #c83b35; color: #ffffff; border-color: #c83b35; }
+@media (max-width: 480px) {
+.manual-settle-card { width: calc(100vw - 24px); padding: 16px 12px 12px; }
+.manual-settle-teams { gap: 8px; }
+.manual-settle-teams label { font-size: 12px; }
+.manual-settle-actions button { min-width: 90px; }
+}</style>
+<style id="ttPhoneChromeStyle">
+/* Same as basketball: phone home-screen app chrome (red strip under the status bar, tracker fills the screen
+   down to the home bar) and no double-tap zoom. --bb-bottom-gap / --bb-top-red are measured by the script below. */
+* { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.app-header { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+html.bb-at-top { background-color: #e41827 !important; }
+html body { background-image: linear-gradient(#e41827, #e41827) !important; background-repeat: no-repeat !important; background-position: 0 0 !important; background-size: 100% var(--bb-top-red, 0px) !important; }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #e41827; z-index: 60; pointer-events: none; }
+html:has(body.tracker-open) { background-color: var(--panel) !important; }
+body.tracker-open { background-color: var(--panel) !important; min-height: calc(100% + var(--bb-bottom-gap, 0px)); }
+.tracker-modal { top: 0; left: 0; right: 0; bottom: auto; height: calc(100% + var(--bb-bottom-gap, 0px)); background: var(--panel); padding-top: 0; padding-bottom: 0; }
+.tracker-panel { padding-top: env(safe-area-inset-top, 0px); }
+.tracker-body-scroll { padding-bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--bb-bottom-gap, 0px)); background: var(--panel); }
+</style>
+<script>
+/* Same as basketball's bbViewportFill: measure the home-screen app's bottom gap and the red top strip. */
+(function () {
+  var doc = document, root = doc.documentElement;
+  function isStandalone() { try { return !!(window.navigator.standalone || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)); } catch (_e) { return false; } }
+  function measureBottomGap() {
+    var gap = 0;
+    try { if (isStandalone()) { var portrait = window.innerHeight >= window.innerWidth, sw = window.screen.width, sh = window.screen.height, full = portrait ? Math.max(sw, sh) : Math.min(sw, sh); gap = Math.round(full - window.innerHeight); if (!(gap > 0 && gap <= 80)) gap = 0; } } catch (_e) { gap = 0; }
+    root.style.setProperty("--bb-bottom-gap", gap + "px");
+  }
+  function measureTopRed() { try { if (!doc.body || doc.body.classList.contains("tracker-open")) return; var h = doc.querySelector(".app-header"); if (!h) return; var top = Math.max(0, Math.round(h.getBoundingClientRect().top + (window.pageYOffset || 0))); root.style.setProperty("--bb-top-red", top + 1 + "px"); } catch (_e) {} }
+  function toggleTop() { try { var y = window.pageYOffset || (doc.scrollingElement && doc.scrollingElement.scrollTop) || 0; root.classList.toggle("bb-at-top", y <= 0); } catch (_e) {} }
+  function all() { measureBottomGap(); measureTopRed(); toggleTop(); }
+  function init() {
+    all();
+    window.addEventListener("resize", all); window.addEventListener("orientationchange", function () { setTimeout(all, 250); });
+    window.addEventListener("pageshow", all); window.addEventListener("load", all); window.addEventListener("scroll", toggleTop, { passive: true });
+    try { if (window.visualViewport) window.visualViewport.addEventListener("resize", all); } catch (_e) {}
+    try { if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(all); } catch (_e) {}
+    try {
+      var tm = doc.getElementById("trackerModal");
+      if (tm && typeof MutationObserver !== "undefined") new MutationObserver(measureBottomGap).observe(tm, { attributes: true, attributeFilter: ["class"] });
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(measureTopRed).observe(doc.body);
+    } catch (_e) {}
+  }
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();
+})();
+</script>
 </body>
 <!-- TN-BLK-001 END -->
 </html>
