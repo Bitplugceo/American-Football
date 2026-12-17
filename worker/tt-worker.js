@@ -118,7 +118,7 @@ async function route(request, env) {
   if (p === "/tt/status") {
     const [days, params, evidence, bf, rs] = await Promise.all([listDays(env), getJson(env, "params.json", null), getJson(env, "evidence.json", null), getJson(env, "backfill.json", null), ratingState(env)]);
     const ratings = { activeGeneration: rs.active, through: rs.through, builtAt: rs.builtAt, lateOrCorrectedPending: rs.late, lateReasons: rs.lateReasons, rebuilding: rs.build ? { gen: rs.build.gen, reason: rs.build.reason, daysDone: rs.build.i, days: rs.build.days.length } : null };
-    return json({ ok: true, build: BUILD, ratings, gate: await gateStatus(env), archive: { days: days.length, first: days[0] || null, last: days[days.length - 1] || null, backfill: bf.value }, params: params.value ? { fittedAt: params.value.fittedAt, leagues: Object.keys(params.value.byLeague || {}) } : null, evidence: evidence.value ? { at: evidence.value.at, leagues: evidence.value.leagues } : null });
+    return json({ ok: true, build: BUILD, ratings, gate: await gateStatus(env), backfillTarget: Number(env && env.TT_BACKFILL_DAYS) || 90, archive: { days: days.length, first: days[0] || null, last: days[days.length - 1] || null, backfill: bf.value }, params: params.value ? { fittedAt: params.value.fittedAt, leagues: Object.keys(params.value.byLeague || {}) } : null, evidence: evidence.value ? { at: evidence.value.at, leagues: evidence.value.leagues } : null });
   }
   if (p === "/tt/coverage") {
     const to = isDay(q("to")) ? q("to") : dayOf(Date.now()), from = isDay(q("from")) ? q("from") : dayOf(Date.parse(to) - 6 * 864e5), ds = daysBetween(from, to).slice(-31), out = [];
