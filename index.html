@@ -3148,6 +3148,35 @@ body.dark-mode .tracker-analytics-section-head {
 
 <!-- TN-HTML-0004 END -->
 <!-- TN-HTML-0005 START | RANGE=3186-3220 | CODE_LINES=25 | SHARE=0.32% | NAME=sportsbook-market-line-inputs | CLASS=MARKET-INPUT-UI -->
+  <!-- ENGINE V3 PANEL: predictions from the table tennis worker (worker/tt-worker.js). Everything shown here comes from the worker. -->
+  <div class="v3-section" data-v3-root>
+    <h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">🧠 Engine v3
+      <span data-v3="v3Status" class="v3-chip">checking…</span>
+      <button type="button" data-v3="v3SettingsBtn" class="v3-link" title="Worker address">⚙︎</button>
+    </h3>
+    <div data-v3="v3Settings" style="display:none" class="v3-box">
+      <label style="font-size:12px">Worker address</label>
+      <input data-v3="v3Url" placeholder="https://thebetceo-tabletennis.&lt;account&gt;.workers.dev" />
+      <div style="display:flex;gap:6px;margin-top:6px"><button type="button" data-v3="v3UrlSave" class="v3-btn">Save</button><button type="button" data-v3="v3UrlReset" class="v3-btn v3-btn-ghost">Default</button></div>
+      <div data-v3="v3StatusDetail" class="v3-muted" style="margin-top:6px"></div>
+    </div>
+    <div data-v3="v3Body"><div class="v3-muted">Select a match above. The v3 prediction appears here.</div></div>
+    <details data-v3="v3Lookup" class="v3-box" style="margin-top:8px">
+      <summary>Match from another site</summary>
+      <div class="v3-muted" style="margin:4px 0">Both players and the start time must point to exactly one fixture. Spelling variants are only suggested, never used until confirmed.</div>
+      <input data-v3="v3qHome" placeholder="Home player (as the other site writes it)" />
+      <input data-v3="v3qAway" placeholder="Away player" style="margin-top:4px" />
+      <input data-v3="v3qStart" type="datetime-local" style="margin-top:4px" aria-label="Start time (your local time)" />
+      <button type="button" data-v3="v3qBtn" class="v3-btn" style="margin-top:6px">Find and predict</button>
+    </details>
+    <details data-v3="v3Review" class="v3-box" style="margin-top:8px">
+      <summary>Name review <span data-v3="v3ReviewCount" class="v3-chip">–</span></summary>
+      <div class="v3-muted" style="margin:4px 0">Matches the engine refused to guess. Confirm a name once and it matches exactly from then on. Needs the admin key (kept for this browser session only).</div>
+      <input data-v3="v3AdminKey" type="password" autocomplete="off" placeholder="Admin key (TT_ADMIN_KEY)" />
+      <div data-v3="v3ReviewBody" style="margin-top:6px"></div>
+    </details>
+  </div>
+  <!-- ENGINE V3 PANEL END -->
   <div class="section" id="marketSection">
     <h3>Market Lines <span class="autofill-indicator" id="mAutoTag">✅ Auto-filled</span></h3>
     <div id="marketAutoStatus" style="font-size: 10px; min-height: 12px; margin: -4px 0 6px"></div>
@@ -3326,6 +3355,7 @@ body.dark-mode .tracker-analytics-section-head {
   </button>
 </div>
 
+<div class="v3-muted" style="font-size:11px;color:var(--muted);margin:6px 0 2px">Below: the legacy (v2) calculation from the inputs above, kept for reference. The engine's prediction is the Engine v3 panel.</div>
 <div class="table-wrap">
   <table id="results" style="display: none">
     <tr>
@@ -6512,7 +6542,7 @@ function boot() {
   scheduleLiveClockPoll(0); /* BB: live poll starts at boot and re-arms itself every 28 s */
   document.addEventListener("visibilitychange", () => { if (!document.hidden && g_tracker.picks.some((p) => p.resultStatus === "pending")) scheduleLiveClockPoll(0); });
   window.__BETCEO_ENGINE_BOOT_SEEN = true;
-  window.TT = { clearInputs, runEngine, fetchStats, fetchLines, loadFixtures, AppState, TT_LEAGUES, TT_CONFIG, computeModel, loadHistory, g_tracker: () => g_tracker, pullWorkerPicks, g_liveGameStatus, pollLiveGameClocks, renderTracker, triggerTrackerMilitaryRaid };
+  window.TT = { clearInputs, runEngine, fetchStats, fetchLines, loadFixtures, AppState, TT_LEAGUES, TT_CONFIG, computeModel, g_tracker: () => g_tracker, pullWorkerPicks, g_liveGameStatus, pollLiveGameClocks, renderTracker, triggerTrackerMilitaryRaid };
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
@@ -9769,6 +9799,207 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 /* TN-BLK-004 END */
 </script>
 <!-- TN-HTML-0020 END -->
+
+<style>
+[data-v3-root] { border: 1px solid var(--panel-border); background: var(--panel); margin: 8px 0; width: 100%; box-sizing: border-box; box-shadow: var(--shadow); color: var(--text); padding: 10px; }
+[data-v3-root] h3 { margin: 0 0 8px; font-size: 15px; }
+[data-v3-root] .v3-chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border: 1px solid var(--panel-border); background: var(--panel-soft); color: var(--chip-text); }
+[data-v3-root] .v3-chip.ok { border-color: #2e7d32; color: #2e7d32; }
+[data-v3-root] .v3-chip.warn { border-color: #b7791f; color: #b7791f; }
+[data-v3-root] .v3-chip.bad { border-color: #c62828; color: #c62828; }
+[data-v3-root] .v3-link { background: none !important; border: none !important; color: var(--muted) !important; cursor: pointer; width: auto !important; padding: 0 4px !important; font-size: 14px !important; box-shadow: none !important; }
+[data-v3-root] .v3-box { border: 1px solid var(--panel-border); background: var(--panel-soft); padding: 8px; }
+[data-v3-root] .v3-box summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+[data-v3-root] .v3-muted { color: var(--muted); font-size: 11px; line-height: 1.4; }
+[data-v3-root] .v3-btn { width: auto !important; padding: 5px 12px !important; font-size: 12px !important; }
+[data-v3-root] .v3-btn-ghost { background: transparent !important; color: var(--text) !important; border: 1px solid var(--panel-border) !important; }
+[data-v3-root] .v3-head { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+[data-v3-root] .v3-mkt { border: 1px solid var(--panel-border); background: var(--panel); margin-top: 8px; }
+[data-v3-root] .v3-mkt-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-soft-2); font-size: 12px; font-weight: 700; }
+[data-v3-root] .v3-mkt-b { padding: 6px 8px; font-size: 12px; }
+[data-v3-root] .v3-verdict { font-size: 11px; font-weight: 800; padding: 2px 8px; letter-spacing: .3px; white-space: nowrap; }
+[data-v3-root] .v3-verdict.PLAY { background: #2e7d32; color: #fff; }
+[data-v3-root] .v3-verdict.LEAN { background: #b7791f; color: #fff; }
+[data-v3-root] .v3-verdict.NO { background: var(--panel-soft); color: var(--muted); border: 1px solid var(--panel-border); }
+[data-v3-root] table.v3-t { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11px; }
+[data-v3-root] table.v3-t th, [data-v3-root] table.v3-t td { border: 1px solid var(--table-border); padding: 3px 4px; text-align: right; }
+[data-v3-root] table.v3-t th:first-child, [data-v3-root] table.v3-t td:first-child { text-align: left; }
+[data-v3-root] table.v3-t th { background: var(--table-head); color: #fff; font-weight: 600; }
+[data-v3-root] .v3-pos { color: #2e7d32; font-weight: 700; }
+[data-v3-root] .v3-neg { color: var(--muted); }
+[data-v3-root] .v3-rev { border-top: 1px solid var(--panel-border); padding: 6px 0; font-size: 12px; }
+[data-v3-root] input { box-sizing: border-box; width: 100%; }
+</style>
+<script>
+/* Engine v3 panel. Reads the table tennis worker only (GET /tt/status, /tt/predict, /tt/match, /tt/identity;
+   POST /tt/admin/alias with the admin key). The worker decides PLAY / LEAN / NO PLAY; this panel only shows it.
+   The legacy calculation further down the page is kept for reference. */
+(function () {
+  "use strict";
+  var DEFAULT_URL = "https://thebetceo-tabletennis.ridwantunde636.workers.dev";
+  var LS_URL = "ttV3WorkerUrl", SS_KEY = "ttV3AdminKey";
+  /* The panel uses data-v3 attributes, never ids, and not the "section" class: the page's wipe routine snapshots and
+     restores every [id] element and collapses every .section, which would erase this panel on each match change. */
+  var root = null;
+  var $ = function (k) { return root ? root.querySelector('[data-v3="' + k + '"]') : null; };
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var pct = function (p, d) { return Number.isFinite(p) ? (100 * p).toFixed(d == null ? 1 : d) + "%" : "–"; };
+  var num = function (x, d) { return Number.isFinite(x) ? x.toFixed(d == null ? 2 : d) : "–"; };
+  var odds = function (p) { return p > 0 ? (1 / p).toFixed(2) : "–"; };
+  var evCell = function (e) { return Number.isFinite(e) ? '<span class="' + (e > 0 ? "v3-pos" : "v3-neg") + '">' + (e > 0 ? "+" : "") + (100 * e).toFixed(1) + "%</span>" : "–"; };
+  var when = function (ms) { try { return new Date(ms).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" }); } catch (_e) { return String(ms); } };
+  function base() { var u = ""; try { u = localStorage.getItem(LS_URL) || ""; } catch (_e) {} return (u || DEFAULT_URL).replace(/\/+$/, ""); }
+  var gen = 0;
+
+  async function api(path, init) {
+    var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 20000);
+    try {
+      var r = await fetch(base() + path, Object.assign({ cache: "no-store", signal: ctl.signal }, init || {}));
+      var body = null; try { body = await r.json(); } catch (_e) {}
+      return { status: r.status, body: body };
+    } catch (e) { return { status: 0, body: null, error: String(e && e.name === "AbortError" ? "timeout" : (e && e.message) || e) }; }
+    finally { clearTimeout(to); }
+  }
+  function chip(id, text, cls) { var el = $(id); if (!el) return; el.textContent = text; el.className = "v3-chip" + (cls ? " " + cls : ""); }
+
+  /* ---------- worker status ---------- */
+  async function loadStatus() {
+    var r = await api("/tt/status");
+    if (!r.body || !r.body.ok) { chip("v3Status", r.status === 0 ? "worker not reachable" : "worker error " + r.status, "bad"); $("v3StatusDetail").textContent = "Address: " + base() + (r.error ? " — " + r.error : "") + ". If the worker is not deployed yet, this panel stays empty."; return null; }
+    var s = r.body, R = s.ratings || {}, a = s.archive || {}, bf = a.backfill || {};
+    var txt, cls;
+    if (R.activeGeneration == null) { txt = R.rebuilding ? "building ratings " + R.rebuilding.daysDone + "/" + R.rebuilding.days + " days" : "collecting history (day " + Math.max(0, (bf.back || 1) - 1) + ")"; cls = "warn"; }
+    else if (R.rebuilding) { txt = "live · rebuilding " + R.rebuilding.daysDone + "/" + R.rebuilding.days; cls = "ok"; }
+    else { txt = "live"; cls = "ok"; }
+    chip("v3Status", txt, cls);
+    var ev = s.evidence && s.evidence.leagues ? Object.keys(s.evidence.leagues).length : 0;
+    $("v3StatusDetail").textContent = "Address: " + base() + " · archive " + (a.days || 0) + " days (" + (a.first || "–") + " → " + (a.last || "–") + ") · ratings generation " + (R.activeGeneration == null ? "none" : R.activeGeneration) +
+      (R.lateOrCorrectedPending ? " · " + R.lateOrCorrectedPending + " late/corrected results wait for the next rebuild" : "") + " · validated leagues: " + ev + (s.params ? " · fitted parameters" : " · starting parameters (not fitted yet)");
+    return s;
+  }
+
+  /* ---------- prediction ---------- */
+  function verdictBadge(v) { var c = v && v.call || "NO PLAY"; return '<span class="v3-verdict ' + (c === "NO PLAY" ? "NO" : c) + '">' + esc(c) + "</span>"; }
+  function verdictLine(v) {
+    if (!v) return "";
+    var pick = v.pick ? "<b>" + esc(v.pick) + "</b> @ " + num(v.odds) + " · model " + pct(v.p) + " · edge " + evCell(v.ev) + " · " : "";
+    if (v.call === "LEAN") pick = "<b>Not a bet.</b> Value seen on " + pick;
+    return '<div class="v3-muted" style="margin-top:4px">' + pick + esc(v.reason || "") + "</div>";
+  }
+  function relLine(M) {
+    var R = M && M.reliability; if (!R) return "";
+    return '<div class="v3-muted">Reliability <b>' + esc(R.grade) + "</b> — " + R.parts.map(function (p) { return esc(p.k) + " " + esc(p.grade) + " (" + esc(p.v) + ")"; }).join(" · ") + "</div>";
+  }
+  function statusLine(M) { return '<div class="v3-muted">Status: <b>' + esc(M.status) + "</b>" + (M.reason ? " — " + esc(M.reason) : "") + "</div>"; }
+  function linesTable(M) {
+    if (!M.lines || !M.lines.length) return '<div class="v3-muted">No SportyBet line for this market right now.</div>';
+    var rows = M.lines.map(function (l) {
+      return "<tr><td>" + esc(l.line) + (l.main ? " ★" : "") + (l.book.suspended ? " (susp.)" : "") + "</td><td>" + pct(l.model.over) + "</td><td>" + pct(l.model.under) + "</td><td>" + num(l.book.over) + " / " + num(l.book.under) + "</td><td>" + (l.book.noVigOver != null ? pct(l.book.noVigOver) : "–") + "</td><td>" + evCell(l.ev.over) + " / " + evCell(l.ev.under) + "</td></tr>";
+    }).join("");
+    return '<table class="v3-t"><tr><th>Line</th><th>P over</th><th>P under</th><th>Odds O / U</th><th>Book P over</th><th>Edge O / U</th></tr>' + rows + "</table>";
+  }
+  function card(title, M, inner) {
+    return '<div class="v3-mkt"><div class="v3-mkt-h"><span>' + esc(title) + "</span>" + verdictBadge(M.verdict) + '</div><div class="v3-mkt-b">' + (inner || "") + verdictLine(M.verdict) + statusLine(M) + relLine(M) + "</div></div>";
+  }
+  function render(pred, match) {
+    var P = pred, h = P.home || {}, a = P.away || {}, m = P.markets || {}, W = m.winner || {}, G = m.firstGame || {}, T = m.total || {};
+    var swapped = match && match.swapped;
+    var head = '<div class="v3-head">' + esc(h.name) + " v " + esc(a.name) + "</div>" +
+      '<div class="v3-muted">' + esc(P.league) + " · " + when(P.start) + " · " + esc(P.eventId) + (P.format ? " · best of " + esc(P.format.bestOf || "?") + " (" + esc(P.format.source) + ")" : "") + "</div>" +
+      (P.identity && P.identity.home && P.identity.home.via ? '<div class="v3-muted">Identified by: home ' + esc(P.identity.home.via) + ", away " + esc(P.identity.away.via) + (P.ratingsGen != null ? " · ratings generation " + esc(P.ratingsGen) : "") + "</div>" : "") +
+      (swapped ? '<div class="v3-muted"><b>Note:</b> the other site lists these players the other way round; the table below uses SportyBet\'s home/away.</div>' : "") +
+      (match && match.level && match.level !== "exact" ? '<div class="v3-muted">Matched via ' + esc(match.level) + "</div>" : "");
+    var win = Number.isFinite(W.pHome) ? '<table class="v3-t"><tr><th></th><th>Model</th><th>Fair odds</th><th>Book odds</th><th>Book (no margin)</th><th>Edge</th></tr>' +
+      "<tr><td>" + esc(h.name) + "</td><td>" + pct(W.pHome) + "</td><td>" + odds(W.pHome) + "</td><td>" + num(W.book && W.book.home) + "</td><td>" + (W.book && W.book.noVigHome != null ? pct(W.book.noVigHome) : "–") + "</td><td>" + evCell(W.ev && W.ev.home) + "</td></tr>" +
+      "<tr><td>" + esc(a.name) + "</td><td>" + pct(W.pAway) + "</td><td>" + odds(W.pAway) + "</td><td>" + num(W.book && W.book.away) + "</td><td>" + (W.book && W.book.noVigHome != null ? pct(1 - W.book.noVigHome) : "–") + "</td><td>" + evCell(W.ev && W.ev.away) + "</td></tr></table>" +
+      (W.intervalHome ? '<div class="v3-muted">Home win range from rating uncertainty: ' + pct(W.intervalHome[0], 0) + " – " + pct(W.intervalHome[1], 0) + "</div>" : "") : "";
+    var dist = function (M) { return Number.isFinite(M.mean) ? '<div class="v3-muted">Expected ' + num(M.mean, 1) + " points · median " + esc(M.median) + " · sd " + num(M.sd, 1) + (M.fair != null ? " · fair line " + esc(M.fair) : "") + "</div>" : ""; };
+    $("v3Body").innerHTML = head + card("Match Winner", W, win) + card("First Game Total Points", G, dist(G) + (Number.isFinite(G.mean) ? linesTable(G) : "")) + card("Full Match Total Points", T, dist(T) + (Number.isFinite(T.mean) ? linesTable(T) : "")) +
+      '<div class="v3-muted" style="margin-top:6px">PLAY only when the market passed out-of-sample testing for this league, reliability is A or B, the price is live and the edge is at least the minimum. LEAN means the model sees value but something is not proven yet: it is not a bet. As-of ' + when(P.asOf) + " · " + esc(P.model) + "</div>";
+  }
+  function showMessage(html) { $("v3Body").innerHTML = html; }
+  function matchProblem(M) {
+    var c = (M.candidates || []).map(function (x) { return "<li>" + esc(x.home) + " v " + esc(x.away) + " · " + esc(x.league) + " · " + when(x.start) + " (" + esc(x.level) + (x.swapped ? ", sides swapped" : "") + ")</li>"; }).join("");
+    var s = (M.suggest || []).map(function (x) { return "<li>“" + esc(x.name) + "” might be <b>" + esc(x.as) + "</b> — confirm it under Name review</li>"; }).join("");
+    return '<div class="v3-head">No prediction: ' + esc(M.status.replace("_", " ")) + '</div><div class="v3-muted">' + esc(M.reason || "") + "</div>" + (c ? '<ul class="v3-muted">' + c + "</ul>" : "") + (s ? '<ul class="v3-muted">' + s + "</ul>" : "");
+  }
+
+  async function predictFixture(f) {
+    var my = ++gen;
+    if (!f) { showMessage('<div class="v3-muted">Select a match above. The v3 prediction appears here.</div>'); return; }
+    showMessage('<div class="v3-muted">Asking the v3 engine about ' + esc(f.home) + " v " + esc(f.away) + "…</div>");
+    var id = [f.sourceEventId, f.eventId, f.bookEventId].map(String).find(function (x) { return /^sr:match:/.test(x); });
+    var r = id ? await api("/tt/predict?eventId=" + encodeURIComponent(id)) : { status: 404 };
+    if (my !== gen) return;
+    if (r.body && r.body.ok) { render(r.body, null); return; }
+    if (r.status === 0) { showMessage('<div class="v3-muted">The v3 worker is not reachable (' + esc(r.error || "") + ").</div>"); return; }
+    /* not in the worker's fixture list by id: identify it by start time and both players */
+    var q = "/tt/match?home=" + encodeURIComponent(f.home) + "&away=" + encodeURIComponent(f.away) + "&start=" + encodeURIComponent(Number(f.start));
+    var m = await api(q); if (my !== gen) return;
+    if (m.body && m.body.ok && m.body.prediction) { render(m.body.prediction, m.body.match); return; }
+    if (m.body && m.body.match) { showMessage(matchProblem(m.body.match)); loadReview(); return; }
+    showMessage('<div class="v3-muted">The v3 engine has no prediction for this match (' + esc((r.body && r.body.error) || (m.body && m.body.error) || "HTTP " + m.status) + ").</div>");
+  }
+  async function lookup() {
+    var home = $("v3qHome").value.trim(), away = $("v3qAway").value.trim(), t = Date.parse($("v3qStart").value);
+    if (!home || !away || !Number.isFinite(t)) { showMessage('<div class="v3-muted">Enter both players and the start time.</div>'); return; }
+    var my = ++gen; showMessage('<div class="v3-muted">Looking up ' + esc(home) + " v " + esc(away) + "…</div>");
+    var m = await api("/tt/match?home=" + encodeURIComponent(home) + "&away=" + encodeURIComponent(away) + "&start=" + t);
+    if (my !== gen) return;
+    if (m.body && m.body.ok && m.body.prediction) { render(m.body.prediction, m.body.match); return; }
+    if (m.body && m.body.match) { showMessage(matchProblem(m.body.match)); loadReview(); return; }
+    showMessage('<div class="v3-muted">Lookup failed (' + esc((m.body && m.body.error) || m.error || "HTTP " + m.status) + ").</div>");
+  }
+
+  /* ---------- name review ---------- */
+  async function loadReview() {
+    var r = await api("/tt/identity");
+    if (!r.body || !r.body.ok) { chip("v3ReviewCount", "–"); $("v3ReviewBody").innerHTML = '<div class="v3-muted">Not available.</div>'; return; }
+    var I = r.body, items = I.review || [], amb = I.ambiguous || [];
+    chip("v3ReviewCount", String(items.length + amb.length), items.length + amb.length ? "warn" : "ok");
+    var html = items.map(function (x, i) {
+      var sug = (x.suggest || []).map(function (s, j) { return '<div style="margin-top:3px">“' + esc(s.name) + "” → <b>" + esc(s.as) + '</b> <button type="button" class="v3-btn" data-confirm="' + i + ":" + j + '">Confirm</button></div>'; }).join("");
+      var cand = (x.candidates || []).map(function (c) { return esc(c.home) + " v " + esc(c.away) + " (" + esc(c.level) + ")"; }).join("; ");
+      return '<div class="v3-rev"><b>' + esc(x.query.home) + " v " + esc(x.query.away) + "</b> · " + when(x.query.start) + " · " + esc(String(x.status).replace("_", " ")) +
+        '<div class="v3-muted">' + esc(x.reason || "") + (cand ? " · candidates: " + cand : "") + "</div>" + sug + "</div>";
+    }).join("");
+    html += amb.map(function (x) { return '<div class="v3-rev"><b>' + esc(x.name) + "</b> · " + esc(x.league) + '<div class="v3-muted">This name belongs to ' + x.ids.length + " different players (" + x.ids.map(function (i) { return esc(i.id); }).join(", ") + "). Matches with this name get no prediction.</div></div>"; }).join("");
+    $("v3ReviewBody").innerHTML = html || '<div class="v3-muted">Nothing to review.</div>';
+    $("v3ReviewBody").querySelectorAll("[data-confirm]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var ij = b.getAttribute("data-confirm").split(":"), s = items[Number(ij[0])].suggest[Number(ij[1])], key = $("v3AdminKey").value.trim();
+        if (!key) { alert("Enter the admin key first."); return; }
+        try { sessionStorage.setItem(SS_KEY, key); } catch (_e) {}
+        b.disabled = true; b.textContent = "…";
+        var res = await api("/tt/admin/alias", { method: "POST", headers: { "Content-Type": "application/json", "X-TT-Admin": key }, body: JSON.stringify({ name: s.name, id: s.id }) });
+        if (res.body && res.body.ok) { b.textContent = "Confirmed"; loadReview(); }
+        else { b.disabled = false; b.textContent = "Confirm"; alert("Not confirmed: " + ((res.body && res.body.error) || "HTTP " + res.status)); }
+      });
+    });
+  }
+
+  /* ---------- wiring ---------- */
+  function currentFixture() { try { return typeof AppState !== "undefined" && AppState ? AppState.fixture : null; } catch (_e) { return null; } }
+  function init() {
+    root = document.querySelector("[data-v3-root]"); if (!root) return;
+    try { $("v3AdminKey").value = sessionStorage.getItem(SS_KEY) || ""; } catch (_e) {}
+    $("v3Url").value = base();
+    $("v3SettingsBtn").addEventListener("click", function () { var s = $("v3Settings"); s.style.display = s.style.display === "none" ? "" : "none"; });
+    $("v3UrlSave").addEventListener("click", function () { var v = $("v3Url").value.trim(); if (v && !/^https:\/\//.test(v)) { alert("Use an https:// address."); return; } try { v ? localStorage.setItem(LS_URL, v) : localStorage.removeItem(LS_URL); } catch (_e) {} loadStatus(); loadReview(); predictFixture(currentFixture()); });
+    $("v3UrlReset").addEventListener("click", function () { try { localStorage.removeItem(LS_URL); } catch (_e) {} $("v3Url").value = base(); loadStatus(); loadReview(); });
+    $("v3qBtn").addEventListener("click", lookup);
+    $("v3Review").addEventListener("toggle", function () { if ($("v3Review").open) loadReview(); });
+    var sel = document.getElementById("fixtureSelect");
+    if (sel) sel.addEventListener("change", function () { setTimeout(function () { predictFixture(sel.value === "" ? null : currentFixture()); }, 0); });
+    /* the page drops the selected fixture when a player name is edited or the league changes: follow it */
+    ["teamAName", "teamBName", "leagueSelect"].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener(id === "leagueSelect" ? "change" : "input", function () { setTimeout(function () { if (!currentFixture()) predictFixture(null); }, 0); }); });
+    loadStatus(); loadReview();
+    setInterval(loadStatus, 120000);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  window.ttEngineV3 = { predictFixture: predictFixture, loadStatus: loadStatus, loadReview: loadReview, base: base };
+})();
+</script>
 
 </body>
 <!-- TN-BLK-001 END -->
