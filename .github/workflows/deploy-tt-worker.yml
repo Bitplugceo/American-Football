@@ -1,0 +1,98 @@
+name: Deploy table tennis worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "engine/**" # bundled into the worker (model and data layer)
+      - ".github/workflows/deploy-tt-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the worker before deploying
+        run: |
+          node tests/model.test.mjs
+          node tests/data.test.mjs
+          node tests/worker.test.mjs
+
+      # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
+      #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
+      #   CLOUDFLARE_API_TOKEN   an API token made in that account with the "Edit Cloudflare Workers" template
+      - name: Check the Cloudflare account ID and token (prints only lengths and Cloudflare's verdict, never the token)
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          A="$(printf '%s' "$ACC" | tr -d '[:space:]')"
+          if ! printf '%s' "$A" | grep -Eq '^[0-9a-f]{32}$'; then echo "::error::CLOUDFLARE_ACCOUNT_ID secret is missing or not a 32-character Account ID (length ${#A}). Copy it from the account's Workers & Pages overview page."; exit 1; fi
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          echo "token length after trimming spaces/newlines: ${#T} (raw ${#RAW})"
+          if [ -z "$T" ]; then echo "::error::CLOUDFLARE_API_TOKEN secret is empty"; exit 1; fi
+          if printf '%s' "$T" | grep -Eq '^[0-9a-f]{37}$'; then echo "::error::This looks like the Global API Key (37 hex characters). Create an API Token instead (My Profile > API Tokens > Create Token > Edit Cloudflare Workers)."; exit 1; fi
+          ok=0
+          for EP in "user/tokens/verify" "accounts/$A/tokens/verify"; do
+            V="$(curl -s -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/$EP")"
+            echo "$V" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("'"$EP"':", "success" if d.get("success") else "FAILED", (d.get("result") or {}).get("status"), [e.get("message") for e in d.get("errors") or []])' || true
+            if echo "$V" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("success") else 1)'; then ok=1; fi
+          done
+          if [ "$ok" != 1 ]; then echo "::error::Cloudflare rejected CLOUDFLARE_API_TOKEN. Re-create it in that account with the Edit Cloudflare Workers template and paste ONLY the token (about 40 characters) into the repo secret."; exit 1; fi
+
+      - name: Create the R2 bucket if it is missing
+        working-directory: worker
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
+          B="$(sed -n 's/^bucket_name = "\(.*\)"/\1/p' wrangler.toml | head -1)"
+          if npx --yes wrangler@latest r2 bucket list 2>&1 | tee /tmp/r2.txt | grep -q "$B"; then echo "R2 bucket $B exists"; exit 0; fi
+          if grep -qi "enable R2\|10042\|not entitled" /tmp/r2.txt; then echo "::error::R2 is not switched on in this Cloudflare account. Open R2 Object Storage in the dashboard once and enable it (free tier), then re-run."; exit 1; fi
+          npx --yes wrangler@latest r2 bucket create "$B" || { echo "::error::Could not create the R2 bucket $B. If the message above mentions R2 not being enabled, open R2 Object Storage in the dashboard once and enable it, then re-run."; exit 1; }
+
+      - name: Deploy to Cloudflare
+        id: deploy
+        working-directory: worker
+        run: |
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
+          set +e +o pipefail
+          npx --yes wrangler@latest deploy --config wrangler.toml 2>&1 | tee /tmp/deploy.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          if grep -qi "workers.dev subdomain" /tmp/deploy.txt && [ "$rc" != 0 ]; then echo "::error::This account has no workers.dev subdomain yet. Open Workers & Pages in the dashboard once and choose one, then re-run."; fi
+          [ "$rc" = 0 ] || exit "$rc"
+          URL="$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.txt | head -1)"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Worker address: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Worker address: $URL"
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Sync worker secrets (admin key for params, evidence and manual cron runs)
+        working-directory: worker
+        env:
+          ADMIN: ${{ secrets.TT_ADMIN_KEY }}
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
+          K="$(printf '%s' "$ADMIN" | tr -d '[:space:]')"
+          if [ -n "$K" ]; then printf '%s' "$K" | npx --yes wrangler@latest secret put TT_ADMIN_KEY --config wrangler.toml; else echo "TT_ADMIN_KEY not set: admin routes stay closed (params and evidence cannot be uploaded)"; fi
+
+      - name: Check the deployed worker
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          sleep 10
+          curl -s "$URL/health"; echo
+          curl -s "$URL/tt/status" | head -c 800; echo
