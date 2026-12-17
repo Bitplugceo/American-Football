@@ -166,6 +166,7 @@ export function nextJob(state, now, gapMs) {
   const sn = state.snap || {}, streams = streamsFor(state);
   const snapJob = { kind: "snapshot", page: sn.page > 1 ? sn.page : 1 };
   const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY * stretch;
+  if (!sn.cycleAt || (sn.page > 1 && !sn.done)) return snapJob; /* the match list first (users see it at once), and finish its first pass */
   for (const s of streams) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
   const due = streams.map((s) => {
     const st = state.streams[s.id] || {}, every = s.tids.length !== 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
@@ -207,7 +208,7 @@ async function runJob(env, state, job, now) {
     if (!r.body) return { ok: false, page: job.page, error: r.error, reason: r.reason };
     const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, job.page, r.at || now, mode);
     await putJson(env, K.snap, snap);
-    state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum };
+    state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum, done: !!(state.snap.done || snap.next === 1) };
     return { ok: true, page: job.page, nPages: snap.nPages, totalNum: snap.totalNum, lists: await writeLists(env, snap) };
   }
   /* recent / backfill: one page of a results window */
