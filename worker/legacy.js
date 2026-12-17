@@ -1,0 +1,328 @@
+/* The routes index.html reads (the old tt-engine worker's contract; that worker is gone, every route answered
+   Cloudflare error 1042). Nothing a user does on the page reaches SportyBet: every answer comes from copies this
+   worker keeps in R2, refreshed by the cron through the gate (gate.js), which lets one SportyBet request out at most
+   every 10 minutes (the limit the tennis worker measured on 17 Dec 2026).
+
+     GET /sporty/tt/list?tids=a,b       {ok, bizCode:10000, data:{tournaments:[{id,name,categoryName,events:[SportyBet events + markets]}]}}
+                                        not-started events of those tournaments from the upcoming snapshot (tids empty: all five)
+     GET /sporty/tt/event?id=           {ok, data: one snapshot event (SportyBet shape, markets 186/238/247/248), checkedAt}
+     GET /sporty/tt/results?start=&end=&page=&tids=
+                                        stored Setka Cup finals in eventResultList shape. Page 1 carries every row of the window
+                                        (pageSize says how many); later pages are empty
+     GET /sr/gismo/<path>               Sportradar gismo pass-through (edge cached)
+     GET /tt/health                     build, gate, what SportyBet accepted, snapshot and results coverage, last cron jobs
+     GET /tt/results                    {ok, rows: []}  (the page's archive call; the page rebuilds from /sporty/tt/results)
+     /tt/history /tt/offsets /tt/thresholds  {ok:false} so the page uses its own fallbacks at once
+     GET /tt/picks                      {ok, rows: []}   POST: {ok:false} (pick sync is not part of this worker yet)
+
+   Cron (every 5 minutes; at most ONE SportyBet request per run, and only when the gate is free):
+     1. probe, once: does SportyBet honour several tournamentId values in one request (results and upcoming)?
+        If yes, one request covers all leagues; if not, one league per request.
+     2. otherwise the most overdue job: the upcoming snapshot (every 20 min), recent Setka finals (every 30 min),
+        else backfill of older Setka finals, newest day first, back to BACK_DAYS. */
+import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
+import { getJson, putJson, hasStore, update, PREFIX } from "./store.js";
+
+export const LEGACY_BUILD = "tt-legacy-routes-1.0.0";
+export const SPORT = "sr:sport:20";
+export const LIST_MARKETS = "186,238,247,248"; /* winner, total points, game totals (gamenr=1 = first game), first-game odd/even */
+export const LEAGUES = [
+  { key: "czech_liga_pro", name: "Czechia - Czech Liga Pro", tid: "sr:tournament:36349", results: false },
+  { key: "tt_elite_series", name: "International - TT Elite Series", tid: "sr:tournament:36377", results: false },
+  { key: "czechia_setka_cup", name: "Czechia - Setka Cup", tid: "sr:tournament:BOjA9suwrRkalOvNR2CJm-g-1017", results: true },
+  { key: "moldova_setka_cup", name: "Moldova - Setka Cup", tid: "sr:tournament:BOjA9suwrRkalOvNR2CJm-g-BcTtBBBFDQUWdehQXOA7aZw", results: true },
+  { key: "ukraine_setka_cup", name: "Ukraine - Setka Cup", tid: "sr:tournament:BOjA9suwrRkalOvNR2CJm-g-B||-im7UeSR6||PVvnM9H1g", results: true }
+];
+export const SETKA = LEAGUES.filter((l) => l.results);
+export const SNAP_EVERY = 20 * 60e3, RECENT_EVERY = 30 * 60e3, BACK_DAYS = 90, DAY = 864e5;
+const MAX_WINDOW_PAGES = 30;
+const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const LEAGUE_BY_NAME = new Map(LEAGUES.map((l) => [norm(l.name), l]));
+export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const tournamentsOf = (body) => { const d = body && body.data; return Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []); };
+
+/* Which of our leagues a SportyBet tournament (or an event's sport.category) is: by id, else by "Category - Name". */
+export function leagueOf(t, ev) {
+  const id = String(t && t.id || ev && ev.sport && ev.sport.category && ev.sport.category.tournament && ev.sport.category.tournament.id || "");
+  const byId = LEAGUES.find((l) => l.tid === id); if (byId) return byId;
+  const c = ev && ev.sport && ev.sport.category;
+  const name = (t && t.categoryName ? t.categoryName + " - " + t.name : "") || (c ? (c.name || "") + " - " + (c.tournament && c.tournament.name || "") : "");
+  return LEAGUE_BY_NAME.get(norm(name)) || null;
+}
+const sportOf = (L) => { const [cat, ...rest] = L.name.split(" - "); return { id: SPORT, name: "Table Tennis", category: { name: cat, tournament: { id: L.tid, name: rest.join(" - ") } } }; };
+
+/* ---------- compact copies (only the fields the page reads) ---------- */
+const UPCOMING_KEEP = ["eventId", "gameId", "productStatus", "estimateStartTime", "status", "matchStatus", "homeTeamId", "homeTeamName", "awayTeamId", "awayTeamName", "bookingStatus", "markets", "eventSource"];
+export function compactUpcoming(ev, L) { const o = {}; UPCOMING_KEEP.forEach((k) => { if (ev[k] !== undefined) o[k] = ev[k]; }); o.sport = sportOf(L); return o; }
+const RESULT_KEEP = ["eventId", "gameId", "estimateStartTime", "status", "matchStatus", "homeTeamId", "homeTeamName", "awayTeamId", "awayTeamName", "setScore", "gameScore", "regularTimeScore"];
+export function compactResult(ev, L) {
+  const o = {}; RESULT_KEEP.forEach((k) => { if (ev[k] !== undefined && ev[k] !== null) o[k] = ev[k]; });
+  if (Array.isArray(o.regularTimeScore) && Array.isArray(o.gameScore) && o.regularTimeScore.join() === o.gameScore.join()) delete o.regularTimeScore;
+  o.sport = sportOf(L); return o;
+}
+/* in-play rows also appear in eventResultList; they are not finals and are not stored */
+export const IN_PLAY = /^(set \d|game \d|\d(st|nd|rd|th) (set|game)|break|pause|started|in progress|not start)/i;
+export const storable = (ev) => ev && ev.eventId && Number(ev.estimateStartTime) > 0 && !IN_PLAY.test(String(ev.matchStatus || "")) && String(ev.matchStatus || "") !== "";
+
+/* ---------- R2 keys ---------- */
+const K = { state: "sb/state.json", snap: "sb/snapshot.json", list: (k) => "sb/list/" + k + ".json", day: (k, d) => "sb/res/" + k + "/" + d + ".json", index: (k) => "sb/res/" + k + "/index.json" };
+async function getText(env, key) { if (!hasStore(env)) return null; const o = await env.TT_BUCKET.get(PREFIX + key); return o ? o.text() : null; }
+async function putText(env, key, text) { return env.TT_BUCKET.put(PREFIX + key, text, { httpMetadata: { contentType: "application/json" } }); }
+
+/* ---------- SportyBet request builders ---------- */
+const tidParam = (tids) => "&tournamentId=" + encodeURIComponent(tids.join(","));
+export const upcomingPath = (tids, page) => "factsCenter/pcUpcomingEvents?sportId=" + encodeURIComponent(SPORT) + "&marketId=" + LIST_MARKETS + "&pageSize=100&pageNum=" + page + (tids && tids.length ? tidParam(tids) : "");
+export const resultsPath = (tids, start, end, page) => "factsCenter/eventResultList?sportId=" + encodeURIComponent(SPORT) + (tids && tids.length ? tidParam(tids) : "") + "&startTime=" + Math.floor(start) + "&endTime=" + Math.floor(end) + "&pageNum=" + page + "&pageSize=100";
+
+/* ---------- the upcoming snapshot ---------- */
+/* Merge one page into the snapshot (pure). Events of our five leagues only; every other tournament is counted for /tt/health. */
+export function mergeUpcoming(snap, body, page, at, mode) {
+  const s = snap && snap.mode === mode ? snap : { mode, pages: {}, totalNum: 0, nPages: 1, other: {} };
+  const events = [], other = {};
+  tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
+    const L = leagueOf(t, ev);
+    if (!L) { const n = (t.categoryName || "?") + " - " + (t.name || "?"); other[n] = (other[n] || 0) + 1; return; }
+    if (ev && ev.eventId) events.push(compactUpcoming(ev, L));
+  }));
+  s.totalNum = Number(body && body.data && body.data.totalNum) || 0;
+  s.nPages = Math.max(1, Math.min(MAX_WINDOW_PAGES, Math.ceil(s.totalNum / 100)));
+  s.pages[page] = { at, events };
+  Object.keys(s.pages).forEach((p) => { if (Number(p) > s.nPages) delete s.pages[p]; });
+  if (page === 1) s.other = other; else Object.entries(other).forEach(([k, v]) => { s.other[k] = (s.other[k] || 0) + v; });
+  s.at = at; s.next = page >= s.nPages ? 1 : page + 1;
+  if (page === 1) s.cycleAt = at;
+  return s;
+}
+/* All snapshot events, newest copy of each, not started yet, by league key. */
+export function snapshotByLeague(snap, now) {
+  const best = new Map();
+  Object.values(snap && snap.pages || {}).forEach((pg) => (pg.events || []).forEach((ev) => { const cur = best.get(ev.eventId); if (!cur || cur.at < pg.at) best.set(ev.eventId, { at: pg.at, ev }); }));
+  const out = {}; LEAGUES.forEach((l) => { out[l.key] = []; });
+  for (const { at, ev } of best.values()) {
+    if (!(Number(ev.estimateStartTime) > (now || Date.now()))) continue;
+    const L = leagueOf(null, ev); if (L) out[L.key].push(Object.assign({}, ev, { checkedAt: at }));
+  }
+  Object.values(out).forEach((a) => a.sort((x, y) => x.estimateStartTime - y.estimateStartTime));
+  return out;
+}
+const listText = (L, events, at) => JSON.stringify({ id: L.tid, name: L.name.split(" - ").slice(1).join(" - "), categoryName: L.name.split(" - ")[0], at, events });
+async function writeLists(env, snap) {
+  const by = snapshotByLeague(snap, Date.now());
+  await Promise.all(LEAGUES.map((L) => putText(env, K.list(L.key), listText(L, by[L.key], snap.at))));
+  return Object.fromEntries(LEAGUES.map((L) => [L.key, by[L.key].length]));
+}
+
+/* ---------- stored finals ---------- */
+/* Merge rows into one day file (pure): by eventId, a later copy replaces an earlier one. */
+export function mergeDay(rows, add) {
+  const by = new Map((rows || []).map((r) => [r.eventId, r]));
+  add.forEach((r) => by.set(r.eventId, r));
+  return [...by.values()].sort((a, b) => a.estimateStartTime - b.estimateStartTime);
+}
+export async function ingestResults(env, body) {
+  const byKeyDay = new Map(), seenOther = {}; let kept = 0;
+  tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
+    const L = leagueOf(t, ev);
+    if (!L || !L.results) { const n = (t.categoryName || "?") + " - " + (t.name || "?"); seenOther[n] = (seenOther[n] || 0) + 1; return; }
+    if (!storable(ev)) return;
+    const k = L.key + "|" + dayOf(Number(ev.estimateStartTime));
+    if (!byKeyDay.has(k)) byKeyDay.set(k, []); byKeyDay.get(k).push(compactResult(ev, L)); kept++;
+  }));
+  const touched = {};
+  for (const [k, rows] of byKeyDay) {
+    const [key, d] = k.split("|");
+    const cur = await getText(env, K.day(key, d));
+    let prev = []; try { prev = cur ? JSON.parse(cur) : []; } catch (_e) { prev = []; }
+    const next = mergeDay(prev, rows);
+    await putText(env, K.day(key, d), JSON.stringify(next));
+    (touched[key] = touched[key] || {})[d] = next.length;
+  }
+  for (const [key, days] of Object.entries(touched)) await update(env, K.index(key), { days: {} }, (ix) => { Object.assign(ix.days, days); ix.at = Date.now(); return ix; });
+  return { kept, other: seenOther, days: touched };
+}
+
+/* ---------- the cron: one SportyBet request at most ---------- */
+const freshState = () => ({ v: 1, caps: {}, snap: { cycleAt: 0, page: 1 }, streams: {}, jobs: [] });
+export function streamsFor(state) {
+  /* one stream for all Setka leagues when SportyBet honours several tournament ids in one request, else one each */
+  return state.caps.resultsMulti === true ? [{ id: "setka", tids: SETKA.map((l) => l.tid) }] : SETKA.map((l) => ({ id: l.key, tids: [l.tid] }));
+}
+export function upcomingTids(state) { return state.caps.upcomingMulti === true ? LEAGUES.map((l) => l.tid) : state.caps.upcomingMulti === false ? [] : LEAGUES.map((l) => l.tid); }
+const todayStart = (now) => Date.parse(dayOf(now) + "T00:00:00Z");
+/* Pick the next job (pure). Order: the two probes; a results window already being paged; recent finals that are due;
+   then the snapshot, which may take at most SNAP_SHARE of the last 12 requests while older finals are still missing
+   (on a big slate it would otherwise use every request and the backfill would never run); then the backfill, newest
+   day first; with nothing else to do, the snapshot again. */
+export const SNAP_SHARE = 0.5;
+export function nextJob(state, now) {
+  if (state.caps.resultsMulti === undefined) return { kind: "probe-results" };
+  if (state.caps.upcomingMulti === undefined) return { kind: "probe-upcoming" };
+  const sn = state.snap || {}, streams = streamsFor(state);
+  const snapJob = { kind: "snapshot", page: sn.page > 1 ? sn.page : 1 };
+  const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY;
+  for (const s of streams) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
+  const due = streams.map((s) => {
+    const st = state.streams[s.id] || {}, every = s.tids.length > 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
+    /* from 30 min before the last window's end (late finals are caught again); the first window starts at today 00:00 UTC,
+       where the backfill (yesterday and older) takes over, so no day is left out */
+    return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - 30 * 60e3 : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / every };
+  }).filter((j) => j.over >= 1).sort((a, b) => b.over - a.over);
+  if (due.length) return due[0];
+  const back = streams.map((s) => { const st = state.streams[s.id] || {}, backTo = st.backTo || todayStart(now); return { kind: "backfill", stream: s, win: [backTo - DAY, backTo - 1], page: st.bPage || 1, backTo }; })
+    .filter((j) => j.backTo > todayStart(now) - BACK_DAYS * DAY).sort((a, b) => b.backTo - a.backTo || (b.page - a.page));
+  const recent = (state.jobs || []).slice(0, 12), share = recent.length ? recent.filter((j) => j.kind === "snapshot").length / recent.length : 0;
+  if (snapDue && (!back.length || share < SNAP_SHARE)) return snapJob;
+  if (back.length) { const b = back[0]; delete b.backTo; return b; }
+  return snapJob;
+}
+async function runJob(env, state, job, now) {
+  const opt = { kind: job.kind, reuseMs: 0, maxWaitMs: 60e3 };
+  if (job.kind === "probe-results") {
+    const tids = SETKA.map((l) => l.tid);
+    const r = await sbJson(env, resultsPath(tids, now - 2 * DAY, now, 1), opt);
+    if (!r.body) { if (/^sportybet_bizcode_/.test(String(r.error))) state.caps.resultsMulti = false; return { ok: false, error: r.error, reason: r.reason }; }
+    const got = new Set(); tournamentsOf(r.body).forEach((t) => { const L = leagueOf(t, (t.events || [])[0]); got.add(L && L.results ? L.key : "other"); });
+    state.caps.resultsMulti = !got.has("other") && got.size >= 2; state.caps.resultsProbe = { at: now, got: [...got], totalNum: Number(r.body.data && r.body.data.totalNum) || 0 };
+    const ing = await ingestResults(env, r.body);
+    return { ok: true, resultsMulti: state.caps.resultsMulti, got: [...got], kept: ing.kept };
+  }
+  if (job.kind === "probe-upcoming") {
+    const r = await sbJson(env, upcomingPath(LEAGUES.map((l) => l.tid), 1), opt);
+    if (!r.body) { if (/^sportybet_bizcode_/.test(String(r.error))) state.caps.upcomingMulti = false; return { ok: false, error: r.error, reason: r.reason }; }
+    const got = new Set(); tournamentsOf(r.body).forEach((t) => { const L = leagueOf(t, (t.events || [])[0]); got.add(L ? L.key : "other"); });
+    state.caps.upcomingMulti = !got.has("other") && got.size >= 2; state.caps.upcomingProbe = { at: now, got: [...got], totalNum: Number(r.body.data && r.body.data.totalNum) || 0 };
+    const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, 1, r.at || now, state.caps.upcomingMulti ? "multi" : "slate");
+    await putJson(env, K.snap, snap); state.snap = { cycleAt: now, page: snap.next };
+    return { ok: true, upcomingMulti: state.caps.upcomingMulti, got: [...got], lists: await writeLists(env, snap) };
+  }
+  if (job.kind === "snapshot") {
+    const mode = state.caps.upcomingMulti ? "multi" : "slate";
+    const r = await sbJson(env, upcomingPath(upcomingTids(state), job.page), opt);
+    if (!r.body) return { ok: false, page: job.page, error: r.error, reason: r.reason };
+    const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, job.page, r.at || now, mode);
+    await putJson(env, K.snap, snap);
+    state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum };
+    return { ok: true, page: job.page, nPages: snap.nPages, totalNum: snap.totalNum, lists: await writeLists(env, snap) };
+  }
+  /* recent / backfill: one page of a results window */
+  const st = state.streams[job.stream.id] = state.streams[job.stream.id] || {};
+  const r = await sbJson(env, resultsPath(job.stream.tids, job.win[0], job.win[1], job.page), opt);
+  if (!r.body) return { ok: false, stream: job.stream.id, page: job.page, error: r.error, reason: r.reason };
+  const total = Number(r.body.data && r.body.data.totalNum) || 0, nPages = Math.min(MAX_WINDOW_PAGES, Math.ceil(total / 100));
+  const ing = await ingestResults(env, r.body), more = job.page < nPages;
+  if (Object.keys(ing.other).length) st.filterIgnored = { at: now, other: ing.other };
+  if (job.kind === "recent") {
+    if (more) { st.rWin = job.win; st.rPage = job.page + 1; }
+    else { st.rWin = null; st.rPage = 1; st.recentAt = now; st.recentTo = job.win[1]; }
+  } else {
+    if (more) st.bPage = job.page + 1;
+    else { st.backTo = job.win[0]; st.bPage = 1; st.backDone = dayOf(job.win[0]); }
+  }
+  return { ok: true, stream: job.stream.id, kind: job.kind, page: job.page, nPages, totalNum: total, kept: ing.kept, days: ing.days };
+}
+export async function legacyCron(env, when) {
+  if (!hasStore(env)) return { skipped: "no_r2_binding" };
+  const now = when || Date.now();
+  const g = await gateStatus(env);
+  if (now < (g.pausedUntil || 0)) return { skipped: "gate_paused", until: g.pausedUntil };
+  if ((g.nextAt || 0) - now > 55e3) return { skipped: "gate_busy", nextAt: g.nextAt };
+  const state = Object.assign(freshState(), (await getJson(env, K.state, null)).value || {});
+  const job = nextJob(state, now);
+  let res; try { res = await runJob(env, state, job, now); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  state.jobs = [{ at: now, kind: job.kind, stream: job.stream && job.stream.id || null, page: job.page || null, res }].concat(state.jobs || []).slice(0, 30);
+  await putJson(env, K.state, state);
+  return { job: job.kind, res };
+}
+
+/* ---------- routes ---------- */
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin, X-TT-Key" };
+const textRes = (text, status, extra) => new Response(text, { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS, extra || {}) });
+const jres = (o, status) => textRes(JSON.stringify(o), status);
+const tidsOf = (url) => String(url.searchParams.get("tids") || "").split(",").map((s) => s.trim()).filter(Boolean);
+const leaguesFor = (tids, onlyResults) => { const pool = onlyResults ? SETKA : LEAGUES; if (!tids.length) return pool; const hit = pool.filter((l) => tids.includes(l.tid)); return hit; };
+
+async function listRoute(url, env) {
+  const ls = leaguesFor(tidsOf(url), false);
+  const texts = await Promise.all(ls.map((L) => getText(env, K.list(L.key))));
+  const have = texts.filter(Boolean);
+  if (!have.length) return jres({ ok: false, error: "snapshot_not_built_yet", message: "The worker has not read SportyBet's upcoming list yet; it refreshes about every 20 minutes." }, 503);
+  return textRes('{"ok":true,"bizCode":10000,"data":{"tournaments":[' + have.join(",") + "]}}");
+}
+async function eventRoute(url, env) {
+  const id = String(url.searchParams.get("id") || url.searchParams.get("eventId") || "").trim();
+  if (!id) return jres({ ok: false, error: "id_required" }, 400);
+  const want = new Set([id, /^\d+$/.test(id) ? "sr:match:" + id : id]);
+  const texts = await Promise.all(LEAGUES.map((L) => getText(env, K.list(L.key))));
+  for (const t of texts) {
+    if (!t || !t.includes(id)) continue;
+    let o = null; try { o = JSON.parse(t); } catch (_e) { continue; }
+    const ev = (o.events || []).find((e) => want.has(String(e.eventId)) || String(e.gameId) === id);
+    if (ev) return jres({ ok: true, data: ev, checkedAt: ev.checkedAt || o.at, source: "worker-snapshot" });
+  }
+  return jres({ ok: false, error: "event_not_in_snapshot", message: "This match is not in the worker's copy of SportyBet's upcoming list (it may have started, or the list has not been refreshed since it appeared)." }, 404);
+}
+/* Days touched by [start, end] (UTC), at most 100. */
+const daysIn = (start, end) => { const out = []; for (let t = Date.parse(dayOf(start) + "T00:00:00Z"); t <= end && out.length < 100; t += DAY) out.push(dayOf(t)); return out; };
+async function resultsRoute(url, env) {
+  const now = Date.now(), start = Number(url.searchParams.get("start")), end = Math.min(Number(url.searchParams.get("end")) || now, now + DAY), page = Math.max(1, Number(url.searchParams.get("page")) || 1);
+  if (!Number.isFinite(start) || !(end > start)) return jres({ ok: false, error: "start_end_required" }, 400);
+  const ls = leaguesFor(tidsOf(url), true), days = daysIn(start, end);
+  if (!ls.length) return jres({ ok: true, data: { totalNum: 0, pageSize: 100, page, tournaments: [] } });
+  const parts = [], counts = [];
+  await Promise.all(ls.map(async (L, li) => {
+    const texts = await Promise.all(days.map((d) => getText(env, K.day(L.key, d))));
+    const chunks = []; let n = 0;
+    texts.forEach((t, i) => {
+      if (!t) return;
+      const d = days[i], d0 = Date.parse(d + "T00:00:00Z"), whole = d0 >= start && d0 + DAY - 1 <= end;
+      if (whole) { const inner = t.trim().slice(1, -1).trim(); if (inner) { chunks.push(inner); n += (inner.match(/"eventId":/g) || []).length; } return; }
+      let rows = []; try { rows = JSON.parse(t); } catch (_e) { rows = []; }
+      const keep = rows.filter((r) => r.estimateStartTime >= start && r.estimateStartTime <= end);
+      if (keep.length) { chunks.push(keep.map((r) => JSON.stringify(r)).join(",")); n += keep.length; }
+    });
+    counts[li] = n;
+    parts[li] = page === 1 ? JSON.stringify({ id: L.tid, name: L.name.split(" - ").slice(1).join(" - "), categoryName: L.name.split(" - ")[0] }).slice(0, -1) + ',"events":[' + chunks.join(",") + "]}" : null;
+  }));
+  const total = counts.reduce((s, x) => s + (x || 0), 0);
+  const tours = page === 1 ? parts.filter(Boolean).join(",") : "";
+  return textRes('{"ok":true,"source":"worker-store","data":{"totalNum":' + total + ',"pageSize":' + Math.max(100, total) + ',"page":' + page + ',"tournaments":[' + tours + "]}}");
+}
+const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
+async function gismoRoute(path, ctx) {
+  if (!/^[a-z_]+(\/[A-Za-z0-9:_.-]+)*$/.test(path)) return textRes(JSON.stringify({ doc: [{ event: "exception", data: { message: "bad path" } }] }), 400);
+  const today = /\/(\d{4}-\d{2}-\d{2})\//.exec("/" + path + "/"), isPast = today && today[1] < dayOf(Date.now() - DAY);
+  const ttl = /^(match_info|match_timeline|match_detailsextended|live)/.test(path) ? 30 : isPast ? 6 * 3600 : 60;
+  const cache = typeof caches !== "undefined" ? caches.default : null, ck = new Request("https://tt-gismo-cache.local/" + path);
+  if (cache) { const hit = await cache.match(ck); if (hit) { const h = new Headers(hit.headers); h.set("Access-Control-Allow-Origin", "*"); return new Response(hit.body, { status: 200, headers: h }); } }
+  let res; try { res = await fetch(GISMO + path, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0", Referer: "https://www.sportybet.com/" } }); }
+  catch (e) { return textRes(JSON.stringify({ doc: [{ event: "exception", data: { message: "gismo_fetch_failed: " + String(e && e.message || e) } }] }), 502); }
+  const text = await res.text();
+  const out = new Response(text, { status: res.status, headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "max-age=" + ttl } });
+  if (cache && res.ok && /"doc"/.test(text.slice(0, 200)) && !/"event"\s*:\s*"exception"/.test(text.slice(0, 400))) { const p = cache.put(ck, out.clone()); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+  return out;
+}
+async function healthRoute(env, build) {
+  const [st, snapRaw, ...ix] = await Promise.all([getJson(env, K.state, null), getJson(env, K.snap, null)].concat(SETKA.map((L) => getJson(env, K.index(L.key), null))));
+  const s = st.value || freshState(), snap = snapRaw.value;
+  const byLg = snap ? snapshotByLeague(snap, Date.now()) : null;
+  const results = {}; SETKA.forEach((L, i) => { const d = (ix[i].value || {}).days || {}, ks = Object.keys(d).sort(); results[L.name] = { days: ks.length, first: ks[0] || null, last: ks[ks.length - 1] || null, rows: ks.reduce((a, k) => a + d[k], 0) }; });
+  return jres({ ok: true, build, legacy: LEGACY_BUILD, store: hasStore(env), gate: Object.assign({ mode: gateMode(env), baseGapMin: GAP_MS / 60e3 }, await gateStatus(env)), caps: s.caps,
+    snapshot: snap ? { at: snap.at, mode: snap.mode, totalNum: snap.totalNum, nPages: snap.nPages, pagesHeld: Object.keys(snap.pages || {}).length, upcoming: byLg ? Object.fromEntries(LEAGUES.map((L) => [L.name, byLg[L.key].length])) : null, otherTournaments: snap.other } : null,
+    results, backfillDays: BACK_DAYS, streams: s.streams, jobs: (s.jobs || []).slice(0, 12) });
+}
+/* Returns a Response for the page's routes, or null when the path is not one of them. */
+export async function legacyRoute(request, env, ctx, build) {
+  const url = new URL(request.url), p = url.pathname;
+  if (p.startsWith("/sr/gismo/")) return gismoRoute(p.slice(10), ctx);
+  if (p === "/tt/health") return healthRoute(env, build);
+  const isSporty = p.startsWith("/sporty/tt/");
+  if (!isSporty && !["/tt/results", "/tt/history", "/tt/offsets", "/tt/thresholds", "/tt/picks"].includes(p)) return null;
+  if (!hasStore(env)) return jres({ ok: false, error: "no_r2_binding" }, 503);
+  if (p === "/sporty/tt/list") return listRoute(url, env);
+  if (p === "/sporty/tt/event") return eventRoute(url, env);
+  if (p === "/sporty/tt/results") return resultsRoute(url, env);
+  if (isSporty) return jres({ ok: false, error: "not_found" }, 404);
+  if (p === "/tt/results") return jres({ ok: true, rows: [], note: "the page rebuilds Setka history from /sporty/tt/results and Sportradar leagues from gismo" });
+  if (p === "/tt/picks") return request.method === "GET" ? jres({ ok: true, rows: [] }) : jres({ ok: false, error: "picks_sync_not_enabled" }, 501);
+  return jres({ ok: false, error: "not_served", message: "The page uses its own fallback for " + p }, 404);
+}

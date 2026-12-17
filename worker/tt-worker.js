@@ -26,6 +26,7 @@
    Secrets: TT_ADMIN_KEY (admin routes; without it they are closed). */
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
+import { legacyRoute, legacyCron } from "./legacy.js";
 import { sportyResults, sportyUpcoming, gismoDay } from "./sources.js";
 import { fixtureOf, isDoublesFixture } from "./lines.js";
 import { ingest, loadDay, listDays, dayCoverage, dayOf } from "./archive.js";
@@ -35,7 +36,7 @@ import { MODEL_VERSION } from "../engine/tt-model.js";
 import { DATA_VERSION } from "../engine/tt-data.js";
 export { SbGate as TtGate } from "./gate.js";
 
-export const BUILD = "tt-worker-v3.1.0";
+export const BUILD = "tt-worker-v3.2.0";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin" };
 const json = (body, status) => new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS) });
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
@@ -185,9 +186,12 @@ async function route(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    try { return await route(request, env); } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
+    try { const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr; return await route(request, env); } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(cronPass(env, event && event.scheduledTime).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
+  /* The cron serves the page (legacy.js): at most one SportyBet request per run, 10 min apart. The v3 steps (cronPass:
+     full-slate snapshots, every results page, backfill pages, ratings) would spend that budget many times over, so they
+     are not scheduled; they stay callable through /tt/admin/cron. */
+  async scheduled(event, env, ctx) { ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
 };

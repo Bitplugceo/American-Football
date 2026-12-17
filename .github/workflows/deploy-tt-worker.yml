@@ -26,6 +26,7 @@ jobs:
           node tests/identity.test.mjs
           node tests/live-shapes.test.mjs
           node tests/worker.test.mjs
+          node tests/legacy.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
       #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
@@ -96,5 +97,5 @@ jobs:
           URL: ${{ steps.deploy.outputs.url }}
         run: |
           sleep 10
-          curl -s "$URL/health"; echo
-          curl -s "$URL/tt/status" | head -c 800; echo
+          curl -s "$URL/health" | head -c 600; echo
+          curl -s "$URL/tt/health" | head -c 1500; echo

@@ -21,5 +21,7 @@ jobs:
         run: node tests/live-shapes.test.mjs
       - name: Worker tests
         run: node tests/worker.test.mjs
+      - name: Page routes of the worker (legacy.js)
+        run: node tests/legacy.test.mjs
       - name: Backtest tests
         run: node tests/backtest.test.mjs

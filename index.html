@@ -4012,7 +4012,7 @@ async function fetchJson(url, label, ttlMs, timeoutMs) {
     throw e;
   } finally { clearTimeout(to); }
 }
-const gismo = (path, ttl) => fetchJson("https://tt-engine.ridwantunde636.workers.dev/sr/gismo/" + path, "Sportradar(TT worker)", ttl).catch(() => fetchJson(SR_GISMO + path, "Sportradar", ttl)).then((j) => { const d = j && j.doc && j.doc[0]; if (!d || d.event === "exception") throw new Error("Sportradar exception " + (d && d.data && d.data.message)); return d.data; });
+const gismo = (path, ttl) => fetchJson(TT_WORKER_URL + "/sr/gismo/" + path, "Sportradar(TT worker)", ttl).catch(() => fetchJson(SR_GISMO + path, "Sportradar", ttl)).then((j) => { const d = j && j.doc && j.doc[0]; if (!d || d.event === "exception") throw new Error("Sportradar exception " + (d && d.data && d.data.message)); return d.data; });
 /* SportyBet: browsers on github.io are blocked by CORS, so calls go through the worker. /sporty/event exists today
    (numeric sr:match ids, prematch). /sporty/tt/* are the table-tennis routes in worker_tt_routes.js (must be deployed). */
 /* self-running TT worker (dedicated tt-engine worker): lines log, results, averages, auto-tuned thresholds, pick settlement */
@@ -4694,8 +4694,8 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
     /* SportyBet results are paginated. Walk the requested period instead of stopping
        as soon as either player has ten rows, because the full league pool is also
        useful to the engine's hidden calibration. */
-    let total = Infinity;
-    const MAXP = 48, PAGE_SIZE = 100, BATCH = 8;
+    let total = Infinity, pageSize = 100; /* the table tennis worker answers with every row of the window on page 1 and says so in pageSize */
+    const MAXP = 48, BATCH = 8;
     const t0 = Date.now();
     const page = async (pg) => {
       const d = await sportyTT(
@@ -4704,6 +4704,7 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
       );
       const reported = Number(d && d.totalNum);
       if (Number.isFinite(reported) && reported >= 0) total = Math.min(total, reported);
+      const ps = Number(d && d.pageSize); if (pg === 1 && Number.isFinite(ps) && ps >= 100) pageSize = ps;
 
       /* Support the legacy SportyBet tournaments[].events[] contract. */
       const tournaments = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []);
@@ -4720,16 +4721,17 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
       normalRows.forEach((row) => add(ttHistoryRawToMatch(row, lg.name)));
     };
 
-    for (let p0 = 1; p0 <= MAXP; p0 += BATCH) {
-      if (Number.isFinite(total) && (p0 - 1) * PAGE_SIZE >= total) break;
+    /* page 1 alone first: it tells the total and the page size, so no empty pages are asked for */
+    for (let p0 = 1, step = 1; p0 <= MAXP; p0 += step, step = BATCH) {
+      if (Number.isFinite(total) && (p0 - 1) * pageSize >= total) break;
       if (p0 > 1 && Date.now() - t0 > TT_CONFIG.loadBudgetMs) {
         truncated = true;
         errs.push("SportyBet results pagination exceeded the history time budget");
         break;
       }
       const jobs = [];
-      for (let pg = p0; pg < p0 + BATCH && pg <= MAXP; pg++) {
-        if (Number.isFinite(total) && (pg - 1) * PAGE_SIZE >= total) break;
+      for (let pg = p0; pg < p0 + step && pg <= MAXP; pg++) {
+        if (Number.isFinite(total) && (pg - 1) * pageSize >= total) break;
         jobs.push(page(pg).catch((e) => {
           const message = "SportyBet results page " + pg + ": " + String(e && e.message || e);
           errs.push(message); coverageErrors.push(message);
@@ -4738,7 +4740,7 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
       if (!jobs.length) break;
       await Promise.all(jobs);
     }
-    if (Number.isFinite(total) && MAXP * PAGE_SIZE < total) {
+    if (Number.isFinite(total) && MAXP * pageSize < total) {
       truncated = true;
       const message = "SportyBet results exceeded the " + MAXP + "-page safety limit";
       errs.push(message); coverageErrors.push(message);
@@ -4786,8 +4788,8 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
           const tournaments = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []);
           tournaments.forEach((t) => (t.events || []).forEach((ev) => { if (ev && both(ev.homeTeamName, ev.awayTeamName)) { try { keep(fromSporty(ev, lg.name)); } catch (e) { reportSoftFailure("h2h-older-match", e); } } }));
           (Array.isArray(d && d.rows) ? d.rows : Array.isArray(d && d.matches) ? d.matches : []).forEach((row) => keep(ttHistoryRawToMatch(row, lg.name)));
-          const total = Number(d && d.totalNum);
-          if (!Number.isFinite(total) || pg * 100 >= total) break;
+          const total = Number(d && d.totalNum), ps = Math.max(100, Number(d && d.pageSize) || 100);
+          if (!Number.isFinite(total) || pg * ps >= total) break;
         }
       }
     };
@@ -6142,7 +6144,7 @@ async function autoSettle(force) {
         for (let page = 1; page <= 20 && !found; page++) {
           const day = await sportyTT("results?start=" + (p.eventDate - 30 * 60000) + "&end=" + (p.eventDate + 3 * 3600000) + "&page=" + page + "&tids=", 120000);
           (day.tournaments || []).forEach((t) => (t.events || []).forEach((e) => { if (ttFeedEventMatchesPick(p, e)) { found = true; if (/cancel|abandon|walkover|retire/i.test(String(e.matchStatus || ""))) { p.resultStatus = "void"; p.settledAt = Date.now(); changed = true; } else r = fromSporty(e, p.league); } }));
-          if (page * 100 >= (day.totalNum || 0)) break;
+          if (page * Math.max(100, Number(day.pageSize) || 100) >= (day.totalNum || 0)) break;
         }
       }
       if (r) r = ttOrientResultToPick(p, r); if (r && settlePick(p, r.total, r.set1, r)) changed = true; else if (!r) engineDebug("auto-settle: no valid final score yet for " + p.eventId + " — left pending, will retry");

@@ -1,7 +1,15 @@
-/* SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis") serialises every SportyBet
+/* SbGate (bound as TT_GATE, class TtGate): the ONLY door to SportyBet for the table tennis worker. Ported from the
+   tennis worker, which measured SportyBet's limit on 17 Dec 2026 (below).
+   SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis") serialises every SportyBet
    request from every copy of the worker, so SportyBet never sees a burst from us.
 
-     - at least GAP_MS (10 s) between any two SportyBet requests, whatever asked for them
+     - two lanes, each with its own queue: "read" (factsCenter lists and results, all background work and
+       live scores) and "book" (your Book presses), so a booking never waits behind the line fetching
+     - read lane: at least GAP_MS (10 MIN) between requests. On 17 Dec 2026 every request sent 10 min or
+       more after the previous one was answered (4 of 4); every refusal came less than 10 min after another
+       request (10 s, 30 s, and the third in a row at 5-min spacing). After a rate-limit answer the gap
+       widens (x2, at most 30 min) and narrows by 10% per answered request, never below 10 min
+     - book lane: BOOK_GAP_MS (10 s) between bookings, its own pause on a rate-limit answer
      - identical GETs asked again within `reuseMs` get the last answer (no new request)
      - a rate-limit answer (bizCode 19411, HTTP 429, or a 403 "Request blocked" page) pauses ALL requests:
        10 min, then 20, 40 ... up to 4 h; one clean answer resets it
@@ -11,8 +19,9 @@
    The same class runs in-process in tests and as a fallback when the binding is missing (then it only
    serialises within one copy of the worker, which /tn/health reports). */
 
-export const GAP_MS = 10000;
-export const DAILY_CAP = 4000; /* safety ceiling; the planned load is about 1,500 a day (see docs) */
+export const GAP_MS = 10 * 60e3;      /* read lane floor */
+export const BOOK_GAP_MS = 10000;     /* book lane */
+export const DAILY_CAP = 400; /* safety ceiling: reads are at most 144 a day at the 10-min floor, plus bookings */
 const PAUSE_MIN_MS = 10 * 60e3, PAUSE_MAX_MS = 4 * 3600e3;
 const SB_BASE = "https://www.sportybet.com/api/ng/";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -21,6 +30,10 @@ export const READ_HEADERS = { "User-Agent": UA, Accept: "application/json", Refe
 export const BOOK_HEADERS = { "Content-Type": "application/json", Accept: "application/json", clientid: "web", operid: "2", platform: "web", "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36" };
 
 const gapMs = () => (typeof globalThis.__TN_GATE_GAP_MS === "number" ? globalThis.__TN_GATE_GAP_MS : GAP_MS); /* tests only */
+const bookGapMs = () => (typeof globalThis.__TN_GATE_GAP_MS === "number" ? globalThis.__TN_GATE_GAP_MS : BOOK_GAP_MS);
+export const GAP_MAX_MS = 30 * 60e3;
+export function widenGap(cur, base) { return Math.min(GAP_MAX_MS, Math.max(base * 3, (cur || base) * 2)); }
+export function narrowGap(cur, base) { const g = Math.round((cur || base) * 0.9); return g <= base ? base : g; }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today = () => new Date().toISOString().slice(0, 10);
 function limitedAnswer(status, text) {
@@ -32,17 +45,21 @@ function limitedAnswer(status, text) {
 
 export class SbGate {
   constructor(state, env) {
-    this.state = state; this.env = env; this.chain = Promise.resolve(); this.memo = new Map();
-    this.s = { nextAt: 0, pausedUntil: 0, pauseMs: 0, day: today(), count: 0, last: null, limited: 0, lastLimitAt: 0 };
-    this.ready = (state && state.storage) ? state.storage.get("gate").then((v) => { if (v) this.s = Object.assign(this.s, v); }) : Promise.resolve();
+    this.state = state; this.env = env; this.chains = { read: Promise.resolve(), book: Promise.resolve() }; this.memo = new Map();
+    this.s = { nextAt: 0, pausedUntil: 0, pauseMs: 0, day: today(), count: 0, last: null, limited: 0, lastLimitAt: 0, gap: 0, book: null };
+    const fix = () => { if (!this.s.book) this.s.book = { nextAt: 0, pausedUntil: 0, pauseMs: 0 }; };
+    fix(); this.ready = (state && state.storage) ? state.storage.get("gate").then((v) => { if (v) this.s = Object.assign(this.s, v); fix(); }) : Promise.resolve();
   }
+  gap() { return Math.max(gapMs(), Math.min(GAP_MAX_MS, this.s.gap || 0)); }
+  laneOf(req) { return req.kind === "book" ? "book" : "read"; }
   async save() { if (this.state && this.state.storage) await this.state.storage.put("gate", this.s); }
-  status() { return { nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt }; }
+  status() { return { nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book }; }
 
   /* req = { path, method, body, kind, reuseMs, maxWaitMs } -> { gate, status, text, at, reused } */
   run(req) {
-    const p = this.chain.then(() => this.one(req));
-    this.chain = p.catch(() => {});
+    const lane = this.laneOf(req);
+    const p = this.chains[lane].then(() => this.one(req));
+    this.chains[lane] = p.catch(() => {});
     return p;
   }
   async one(req) {
@@ -50,12 +67,13 @@ export class SbGate {
     const now0 = Date.now(), key = (req.method || "GET") + " " + req.path;
     if (this.s.day !== today()) { this.s.day = today(); this.s.count = 0; }
     if ((req.method || "GET") === "GET" && req.reuseMs > 0) { const m = this.memo.get(key); if (m && now0 - m.at < req.reuseMs) return { gate: "ok", status: m.status, text: m.text, at: m.at, reused: true }; }
-    if (now0 < this.s.pausedUntil) return { gate: "paused", retryAt: this.s.pausedUntil, reason: "SportyBet asked us to slow down; paused until " + new Date(this.s.pausedUntil).toISOString() };
+    const book = this.laneOf(req) === "book", L = book ? this.s.book : this.s;
+    if (now0 < L.pausedUntil) return { gate: "paused", retryAt: L.pausedUntil, reason: "SportyBet asked us to slow down; " + (book ? "booking" : "reading") + " paused until " + new Date(L.pausedUntil).toISOString() };
     if (this.s.count >= DAILY_CAP) return { gate: "cap", reason: "daily SportyBet request ceiling (" + DAILY_CAP + ") reached" };
-    const wait = Math.max(0, this.s.nextAt - now0);
-    if (wait > (req.maxWaitMs || 30000)) return { gate: "busy", retryAt: this.s.nextAt, reason: "SportyBet queue busy for " + Math.round(wait / 1000) + " s" };
+    const wait = Math.max(0, L.nextAt - now0);
+    if (wait > (req.maxWaitMs || 30000)) return { gate: "busy", retryAt: L.nextAt, reason: "SportyBet queue busy for " + Math.round(wait / 1000) + " s" };
     if (wait) await sleep(wait);
-    this.s.nextAt = Date.now() + gapMs(); this.s.count++;
+    L.nextAt = Date.now() + (book ? bookGapMs() : this.gap()); this.s.count++;
     let status = 0, text = "";
     try {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), req.kind === "book" ? 15000 : 20000);
@@ -64,13 +82,14 @@ export class SbGate {
     } catch (e) { this.s.last = { at: Date.now(), path: req.path, kind: req.kind, error: String(e && e.message || e) }; await this.save(); return { gate: "error", error: "sportybet_fetch_failed: " + String(e && e.message || e) }; }
     const at = Date.now();
     if (limitedAnswer(status, text)) {
-      this.s.pauseMs = Math.min(PAUSE_MAX_MS, this.s.pauseMs ? this.s.pauseMs * 2 : PAUSE_MIN_MS);
-      this.s.pausedUntil = at + this.s.pauseMs; this.s.limited++; this.s.lastLimitAt = at;
-      this.s.last = { at, path: req.path, kind: req.kind, status, limited: true };
+      L.pauseMs = Math.min(PAUSE_MAX_MS, L.pauseMs ? L.pauseMs * 2 : PAUSE_MIN_MS);
+      L.pausedUntil = at + L.pauseMs; this.s.limited++; this.s.lastLimitAt = at;
+      if (!book) this.s.gap = widenGap(this.gap(), gapMs());
+      this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, status, limited: true, sample: String(text || "").replace(/\s+/g, " ").slice(0, 240) }; /* what SportyBet actually said (no secrets in it) */
       await this.save();
-      return { gate: "limited", status, text: text.slice(0, 300), retryAt: this.s.pausedUntil, reason: "SportyBet rate limit; every SportyBet call paused for " + Math.round(this.s.pauseMs / 60000) + " min" };
+      return { gate: "limited", status, text: text.slice(0, 300), retryAt: L.pausedUntil, reason: "SportyBet rate limit; " + (book ? "booking" : "SportyBet reads") + " paused for " + Math.round(L.pauseMs / 60000) + " min" };
     }
-    this.s.pauseMs = 0; this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, status };
+    L.pauseMs = 0; if (!book) this.s.gap = narrowGap(this.gap(), gapMs()); this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, status };
     if ((req.method || "GET") === "GET" && status === 200 && req.reuseMs > 0) { this.memo.set(key, { at, status, text }); if (this.memo.size > 12) this.memo.delete(this.memo.keys().next().value); }
     await this.save();
     return { gate: "ok", status, text, at };
