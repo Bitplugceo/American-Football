@@ -4016,7 +4016,7 @@ const gismo = (path, ttl) => fetchJson(TT_WORKER_URL + "/sr/gismo/" + path, "Spo
 /* SportyBet: browsers on github.io are blocked by CORS, so calls go through the worker. /sporty/event exists today
    (numeric sr:match ids, prematch). /sporty/tt/* are the table-tennis routes in worker_tt_routes.js (must be deployed). */
 /* self-running TT worker (dedicated tt-engine worker): lines log, results, averages, auto-tuned thresholds, pick settlement */
-const TT_WORKER_URL = "https://tt-engine.ridwantunde636.workers.dev";
+const TT_WORKER_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev"; /* the table tennis worker on its own Cloudflare account (worker/, deployed by deploy-tt-worker.yml) */
 const sportyTT = async (route, ttl, timeoutMs) => {
   const url = TT_WORKER_URL + "/sporty/tt/" + route;
   const j = await fetchJson(url, "SportyBet(TT worker)", ttl, timeoutMs);
@@ -10075,7 +10075,7 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
    and confirms names through POST /tt/admin/alias. Override with localStorage "ttV3WorkerUrl" if the worker moves. */
 (function () {
   "use strict";
-  var DEFAULT_URL = "https://thebetceo-tabletennis.ridwantunde636.workers.dev";
+  var DEFAULT_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev";
   function base() { var u = ""; try { u = localStorage.getItem("ttV3WorkerUrl") || ""; } catch (_e) {} return (u || DEFAULT_URL).replace(/\/+$/, ""); }
   window.ttEngineV3 = { base: base };
 })();
