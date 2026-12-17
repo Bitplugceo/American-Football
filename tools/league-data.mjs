@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-/* Rebuild the page's embedded league figures (TT_LEAGUE_DATA in index.html) from the last 30 days of finished
-   matches on SportyBet (factsCenter/eventResultList, filtered by tournament, so ~10 light requests a day of data).
+/* Rebuild the page's embedded league figures (TT_LEAGUE_DATA in index.html) from the last 30 days of finished matches.
+   Sources: Sportradar's day files for the Sportradar leagues (Czech Liga Pro, TT Elite Series: entries with gismo:true;
+   one request per day, no rate limit), SportyBet factsCenter/eventResultList filtered by tournament for the others
+   (the three Setka Cups).
 
    Recomputed from results:  n, days, players, avgTotal, sdTotal, medTotal, avgSet1, sdSet1, medSet1, ptsPerSet,
                               deuceRate, sets{3,4,5...: p, mean, sd, n}
@@ -8,14 +10,14 @@
 
    Usage:  node tools/league-data.mjs            print the new data and a summary
            node tools/league-data.mjs --write    also write it into index.html
-   Options: --days=30  --pause=1500 (ms between requests; SportyBet answers bizCode 19411 "rate limit exceeded" when hit
+   Options: --days=30  --only=<part of a league name> (refresh just the matching leagues)  --pause=1500 (ms between requests; SportyBet answers bizCode 19411 "rate limit exceeded" when hit
             too fast, and the run then waits a minute or more before trying that request again)
    A league whose fetch fails or returns fewer than 100 valid matches keeps its old entry, and the run says so;
    if every league failed nothing is written. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { fromSporty, SPORT_ID } from "../engine/tt-data.js";
+import { fromSporty, fromGismo, SPORT_ID } from "../engine/tt-data.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE = join(ROOT, "index.html");
@@ -63,6 +65,31 @@ async function tournamentResults(tid, start, end) {
   return rows;
 }
 
+/* every match of the given Sportradar tournaments (numeric unique-tournament ids) between start and end (ms),
+   from the day files sport_matches/20/<UTC date>/0 */
+const SR_GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
+async function sportradarResults(utids, start, end) {
+  const rows = [];
+  for (let day = Math.floor(start / 864e5) * 864e5; day < end; day += 864e5) {
+    const ds = new Date(day).toISOString().slice(0, 10);
+    let data = null;
+    for (let attempt = 1; attempt <= 4 && !data; attempt++) {
+      try {
+        const r = await fetch(SR_GISMO + "sport_matches/20/" + ds + "/0", { headers: { "User-Agent": HEADERS["User-Agent"], Accept: "application/json" }, signal: AbortSignal.timeout(60000) });
+        const j = await r.json(); const d = j && j.doc && j.doc[0];
+        if (!r.ok || !d || d.event === "exception" || !d.data) throw new Error("Sportradar " + ds + " http " + r.status);
+        data = d.data;
+      } catch (e) { if (attempt === 4) throw e; await sleep(3000 * attempt); }
+    }
+    (data.sport && data.sport.realcategories || []).forEach((c) => (c.tournaments || []).forEach((t) => {
+      if (!utids.includes(String(t._utid))) return;
+      (t.matches || []).forEach((m) => { const r = fromGismo(m, c, t); if (r && r.t >= start && r.t < end) rows.push(r); });
+    }));
+    await sleep(300);
+  }
+  return rows;
+}
+
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) * (x - m), 0) / Math.max(1, a.length - 1)); };
 const median = (a) => { const b = a.slice().sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
@@ -86,20 +113,27 @@ async function main() {
   const cur = readCurrent(), old = cur.data;
   const end = Date.now(), start = end - DAYS * 864e5;
   const byLeague = {};
-  Object.values(old.leagues).forEach((d) => { byLeague[d.league] = byLeague[d.league] || { tids: new Set(), entries: [] }; (d.tids || []).forEach((t) => byLeague[d.league].tids.add(t)); byLeague[d.league].entries.push(d); });
+  Object.values(old.leagues).forEach((d) => { byLeague[d.league] = byLeague[d.league] || { tids: new Set(), entries: [], gismo: false }; (d.tids || []).forEach((t) => byLeague[d.league].tids.add(t)); byLeague[d.league].entries.push(d); if (d.gismo) byLeague[d.league].gismo = true; });
   const out = {}, report = [], kept = [];
-  let first = Infinity, last = 0, fresh = 0;
+  let fresh = 0;
+  /* Entries written before per-league dates existed take the old dataset window as their own. */
+  const [oldFrom, oldTo] = String(old.window || "").split(/\s+to\s+/);
+  const keep = (d) => Object.assign({}, d, { from: d.from || oldFrom || null, asOf: d.asOf || oldTo || null });
   for (const [league, info] of Object.entries(byLeague)) {
+    if (args.only && !league.toLowerCase().includes(String(args.only).toLowerCase())) { info.entries.forEach((d) => { out[d.league + "|bo" + d.bestOf] = keep(d); }); kept.push(league + " (not selected)"); continue; }
     let rows = [], error = null;
+    const utids = [...info.tids].map((t) => String(t).replace("sr:tournament:", "")).filter((x) => /^\d{1,7}$/.test(x));
+    const source = info.gismo && utids.length ? "Sportradar" : "SportyBet";
     try {
-      for (const tid of info.tids) for (let t = start; t < end; t += 864e5) rows.push(...await tournamentResults(tid, t, Math.min(end, t + 864e5)));
+      if (source === "Sportradar") rows = await sportradarResults(utids, start, end);
+      else for (const tid of info.tids) for (let t = start; t < end; t += 864e5) rows.push(...await tournamentResults(tid, t, Math.min(end, t + 864e5)));
     } catch (e) { error = String(e && e.message || e); }
     const seen = new Set();
     rows = rows.filter((r) => r.ok && r.league === league && r.games.length && !seen.has(r.id) && seen.add(r.id));
     const byBo = {}; rows.forEach((r) => { (byBo[r.bestOf] = byBo[r.bestOf] || []).push(r); });
     const formats = Object.keys(byBo).filter((bo) => byBo[bo].length >= 100 && byBo[bo].length >= 0.05 * rows.length);
     if (error || !formats.length) {
-      info.entries.forEach((d) => { out[d.league + "|bo" + d.bestOf] = d; });
+      info.entries.forEach((d) => { out[d.league + "|bo" + d.bestOf] = keep(d); });
       kept.push(league + (error ? " (fetch failed: " + error + ")" : " (only " + rows.length + " valid matches)"));
       continue;
     }
@@ -107,15 +141,20 @@ async function main() {
     const dropped = rows.length - formats.reduce((s, bo) => s + byBo[bo].length, 0);
     formats.forEach((bo) => {
       const base = info.entries.find((d) => String(d.bestOf) === String(bo)) || info.entries[0];
-      const rs = byBo[bo]; rs.forEach((r) => { first = Math.min(first, r.t); last = Math.max(last, r.t); });
+      const rs = byBo[bo]; let first = Infinity, last = 0; rs.forEach((r) => { first = Math.min(first, r.t); last = Math.max(last, r.t); });
       out[league + "|bo" + bo] = Object.assign({ league, bestOf: Number(bo) }, stats(rs), {
-        tier: base.tier, minEdgeTotal: base.minEdgeTotal, minEdgeSet1: base.minEdgeSet1, tids: base.tids, gismo: base.gismo, underFactor: base.underFactor });
-      report.push(league + " bo" + bo + ": " + rs.length + " matches, avg total " + out[league + "|bo" + bo].avgTotal + ", 1st game " + out[league + "|bo" + bo].avgSet1);
+        tier: base.tier, minEdgeTotal: base.minEdgeTotal, minEdgeSet1: base.minEdgeSet1, tids: base.tids, gismo: base.gismo, underFactor: base.underFactor,
+        source, from: watStamp(first), asOf: watStamp(last) });
+      report.push(league + " bo" + bo + " (" + source + "): " + rs.length + " matches, avg total " + out[league + "|bo" + bo].avgTotal + ", 1st game " + out[league + "|bo" + bo].avgSet1);
     });
     if (dropped) report.push("  " + league + ": " + dropped + " matches in rare formats left out");
   }
   if (!fresh) { console.error("No league could be refreshed; nothing written.\n" + kept.join("\n")); process.exit(1); }
-  const data = { window: watStamp(first) + " to " + watStamp(last), validMatches: Object.values(out).reduce((s, d) => s + d.n, 0), noData: old.noData || [], leagues: out };
+  /* The page judges each league by its own asOf. The overall window runs from the earliest league start to the OLDEST
+     league end, so anything that still reads only the window is never told stale figures are fresh. */
+  const stampMs = (x) => { const m = /(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) WAT/.exec(String(x || "")); return m ? Date.parse(m[1] + "T" + m[2] + ":00+01:00") : NaN; };
+  const byMs = (key, pick) => Object.values(out).map((d) => d[key]).filter((x) => Number.isFinite(stampMs(x))).sort((a, b) => pick * (stampMs(a) - stampMs(b)))[0] || "";
+  const data = { window: byMs("from", 1) + " to " + byMs("asOf", 1), validMatches: Object.values(out).reduce((s, d) => s + d.n, 0), noData: old.noData || [], leagues: out };
   console.log(report.join("\n"));
   if (kept.length) console.log("Kept old figures for: " + kept.join("; "));
   console.log("window " + data.window + " · " + data.validMatches + " valid matches");
