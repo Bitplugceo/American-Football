@@ -1,4 +1,3 @@
-S
 <!DOCTYPE html>
 <html lang="en">
 <!-- TN-BLK-001 START | RANGE=3-8800 | CODE_LINES=7690 | SHARE=99.96% | NAME=complete-engine-physical-coverage | CLASS=ENGINE-WIDE-COVERAGE -->
@@ -5425,6 +5424,7 @@ function noPlay(market, line, proj, reason, extra) { return Object.assign({ mark
 /* No-history totals prior: 18.8 points/set (generic TT baseline), neutral 50/50 set strength,
    3.3-point set-1 SD and 7.0*sqrt(best-of) match-total SD. It is intentionally labelled
    NO-HIST, uses wider edges than the calibrated model, and never claims to be validated. */
+const TT_NO_HISTORY_LEAN_ONLY = true;
 const TT_NO_HISTORY = Object.freeze({ pointsPerSet: 18.8, set1Sd: 3.3, matchSdPerBestOf: 7.0, minEdgeFt: 5.0, minEdgeH1: 1.5, minProb: 0.56, maxProb: 0.72 });
 function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   const validBo = ttValidBestOf(bo), ln = Number(line), o = bookOdds || {};
@@ -5504,6 +5504,10 @@ function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   const mEdge = noVig == null ? null : pSide - noVig;
   Object.assign(leanFields, { oddsUsed: price, ev, noVig, mEdge });
   if (!(ev > TT_CONFIG.minEV)) return noPlay(market, ln, proj, "NO-HIST price gate failed: estimated EV " + (ev * 100).toFixed(1) + "% does not exceed the required minimum. Direction shown as a lean only.", leanFields);
+  /* v3 (17 Dec 2026): the NO-HIST projection ignores both players (it is a league or generic constant), so it may never
+     become a PLAY: a low line usually means a mismatch, and a constant projection would systematically bet OVER there.
+     It is shown as a lean only. Player-based predictions come from the v3 engine (engine/tt-model.js). */
+  if (TT_NO_HISTORY_LEAN_ONLY) return noPlay(market, ln, proj, "NO-HIST estimate ignores both players (league/generic constant), so it is never a PLAY. Direction shown as a lean only.", leanFields);
   return {
     marketKey: market, name: TT_MARKETS[market].label, line: ln, proj, edge, prob: pSide,
     pick: side + " " + ln, side, pSide, pPush, pAdj, oddsUsed: price, odds: price, ev,
