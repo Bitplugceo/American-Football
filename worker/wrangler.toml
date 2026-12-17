@@ -1,0 +1,27 @@
+# Table tennis engine v3 backend. Deployed by .github/workflows/deploy-tt-worker.yml.
+# A new worker name on purpose: it never overwrites the existing tt-engine worker the current page uses.
+name = "thebetceo-tabletennis"
+main = "tt-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = true
+
+# Finals archive (per day), ratings (per league), upcoming snapshot, prediction ledger, params, evidence.
+# Every key lives under tt/v3/. The deploy workflow creates the bucket if it is missing.
+[[r2_buckets]]
+binding = "TT_BUCKET"
+bucket_name = "thebetceo-tabletennis"
+
+# The SportyBet gate: one Durable Object every SportyBet request goes through (10 s apart, pauses on any
+# rate-limit answer, daily ceiling). SQLite-backed, so it is available on the free plan.
+[[durable_objects.bindings]]
+name = "TT_GATE"
+class_name = "TtGate"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TtGate"]
+
+# Every 5 minutes; cronPass() decides what runs: snapshot every 10 min, results + model every 15 min,
+# backfill at :05 and :35.
+[triggers]
+crons = ["*/5 * * * *"]
