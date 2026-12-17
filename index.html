@@ -3094,7 +3094,7 @@ body.dark-mode .tracker-analytics-section-head {
     <h3>
       ⚡ Auto-Fetch
       <span style="font-size: 11px; color: #aaa"
-        >(Czech Liga Pro · Czech Setka Cup · TT Elite Series · Moldova Setka Cup · Ukraine Setka Cup)</span
+        >(Lines: SportyBet feed — Stats: Sportradar for Czech Liga Pro · TT Elite Series; SportyBet results for Czech · Moldova · Ukraine Setka Cup)</span
       >
     </h3>
 
@@ -3150,10 +3150,9 @@ body.dark-mode .tracker-analytics-section-head {
 <!-- TN-HTML-0005 START | RANGE=3186-3220 | CODE_LINES=25 | SHARE=0.32% | NAME=sportsbook-market-line-inputs | CLASS=MARKET-INPUT-UI -->
   <!-- ENGINE V3 PANEL: predictions from the table tennis worker (worker/tt-worker.js). Everything shown here comes from the worker. -->
   <div class="v3-section" data-v3-root>
-    <h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">🧠 Engine v3
-      <span data-v3="v3Status" class="v3-chip">checking…</span>
-      <button type="button" data-v3="v3SettingsBtn" class="v3-link" title="Worker address">⚙︎</button>
-    </h3>
+    <button type="button" class="section-toggle" data-v3="v3Toggle" aria-expanded="true"><span class="toggle-title">🧠 Engine v3 <span data-v3="v3Status" class="v3-chip">checking…</span></span><span class="toggle-icon">&#9662;</span></button>
+    <div class="section-body v3-body">
+    <div style="display:flex;justify-content:flex-end;margin:-4px 0 2px"><button type="button" data-v3="v3SettingsBtn" class="v3-link" title="Worker address">⚙︎ Worker</button></div>
     <div data-v3="v3Settings" style="display:none" class="v3-box">
       <label style="font-size:12px">Worker address</label>
       <input data-v3="v3Url" placeholder="https://thebetceo-tabletennis.&lt;account&gt;.workers.dev" />
@@ -3175,6 +3174,7 @@ body.dark-mode .tracker-analytics-section-head {
       <input data-v3="v3AdminKey" type="password" autocomplete="off" placeholder="Admin key (TT_ADMIN_KEY)" />
       <div data-v3="v3ReviewBody" style="margin-top:6px"></div>
     </details>
+    </div>
   </div>
   <!-- ENGINE V3 PANEL END -->
   <div class="section" id="marketSection">
@@ -3217,20 +3217,20 @@ body.dark-mode .tracker-analytics-section-head {
 
     <div class="market-history-block">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <div><label id="aFTScoredLabel">Points Won <span style="font-size:10px;color:#888">(recent → oldest, max 10)</span></label><input id="aFTScored" placeholder="38,33,40,35,31,45,36,39,30,42" aria-label="Points Won (recent → oldest, max 10)" /></div>
-        <div><label id="aFTAllowedLabel">Points Lost</label><input id="aFTAllowed" placeholder="31,40,35,29,38,44,30,36,41,33" aria-label="Points Lost" /></div>
-        <div><label for="aFTScoredHome">Sets Won</label><input id="aFTScoredHome" placeholder="3,1,3,2,3" aria-label="Sets Won" /></div>
-        <div><label for="aFTAllowedHome">Sets Lost</label><input id="aFTAllowedHome" placeholder="1,3,0,3,2" aria-label="Sets Lost" /></div>
+        <div><label id="aFTScoredLabel">Points Won <span class="last5-label-note" data-count-for="aFTScored">(Last 10)</span></label><input id="aFTScored" placeholder="38,33,40,35,31,45,36,39,30,42" aria-label="Points Won (recent → oldest, max 10)" /></div>
+        <div><label id="aFTAllowedLabel">Points Lost <span class="last5-label-note" data-count-for="aFTAllowed">(Last 10)</span></label><input id="aFTAllowed" placeholder="31,40,35,29,38,44,30,36,41,33" aria-label="Points Lost" /></div>
+        <div><label for="aFTScoredHome">Sets Won <span class="last5-label-note" data-count-for="aFTScoredHome">(Last 10)</span></label><input id="aFTScoredHome" placeholder="3,1,3,2,3,3,0,3,1,3" aria-label="Sets Won" /></div>
+        <div><label for="aFTAllowedHome">Sets Lost <span class="last5-label-note" data-count-for="aFTAllowedHome">(Last 10)</span></label><input id="aFTAllowedHome" placeholder="1,3,0,3,2,1,3,2,3,0" aria-label="Sets Lost" /></div>
       </div>
     </div>
 
     <div id="a1GSection">
       <div class="market-history-block">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          <div><label id="a1GScoredLabel">1st Game Won</label><input id="a1GScored" placeholder="11,9,11,13,7,11,11,8,11,11" aria-label="1st Game Points Won" /></div>
-          <div><label>1st Game Lost</label><input id="a1GAllowed" placeholder="7,11,5,11,11,9,4,11,6,8" aria-label="1st Game Points Lost" /></div>
-          <div><label for="a1GScoredHome">Deuce Sets</label><input id="a1GScoredHome" placeholder="0,1,0,2,0" aria-label="Deuce Sets" /></div>
-          <div><label for="a1GAllowedHome">Days Ago</label><input id="a1GAllowedHome" placeholder="0,0,0,1,1" aria-label="Days Ago" /></div>
+          <div><label id="a1GScoredLabel">1st Game Won <span class="last5-label-note" data-count-for="a1GScored">(Last 10)</span></label><input id="a1GScored" placeholder="11,9,11,13,7,11,11,8,11,11" aria-label="1st Game Points Won" /></div>
+          <div><label>1st Game Lost <span class="last5-label-note" data-count-for="a1GAllowed">(Last 10)</span></label><input id="a1GAllowed" placeholder="7,11,5,11,11,9,4,11,6,8" aria-label="1st Game Points Lost" /></div>
+          <div><label for="a1GScoredHome">Deuce Sets <span class="last5-label-note" data-count-for="a1GScoredHome">(Last 10)</span></label><input id="a1GScoredHome" placeholder="0,1,0,2,0,0,1,0,0,1" aria-label="Deuce Sets" /></div>
+          <div><label for="a1GAllowedHome">Days Ago <span class="last5-label-note" data-count-for="a1GAllowedHome">(Last 10)</span></label><input id="a1GAllowedHome" placeholder="0,0,0,1,1,1,2,2,3,3" aria-label="Days Ago" /></div>
         </div>
       </div>
     </div>
@@ -3251,20 +3251,20 @@ body.dark-mode .tracker-analytics-section-head {
 
     <div class="market-history-block">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <div><label id="bFTScoredLabel">Points Won <span style="font-size:10px;color:#888">(recent → oldest, max 10)</span></label><input id="bFTScored" placeholder="38,33,40,35,31,45,36,39,30,42" aria-label="Points Won (recent → oldest, max 10)" /></div>
-        <div><label id="bFTAllowedLabel">Points Lost</label><input id="bFTAllowed" placeholder="31,40,35,29,38,44,30,36,41,33" aria-label="Points Lost" /></div>
-        <div><label for="bFTScoredAway">Sets Won</label><input id="bFTScoredAway" placeholder="3,1,3,2,3" aria-label="Sets Won" /></div>
-        <div><label for="bFTAllowedAway">Sets Lost</label><input id="bFTAllowedAway" placeholder="1,3,0,3,2" aria-label="Sets Lost" /></div>
+        <div><label id="bFTScoredLabel">Points Won <span class="last5-label-note" data-count-for="bFTScored">(Last 10)</span></label><input id="bFTScored" placeholder="38,33,40,35,31,45,36,39,30,42" aria-label="Points Won (recent → oldest, max 10)" /></div>
+        <div><label id="bFTAllowedLabel">Points Lost <span class="last5-label-note" data-count-for="bFTAllowed">(Last 10)</span></label><input id="bFTAllowed" placeholder="31,40,35,29,38,44,30,36,41,33" aria-label="Points Lost" /></div>
+        <div><label for="bFTScoredAway">Sets Won <span class="last5-label-note" data-count-for="bFTScoredAway">(Last 10)</span></label><input id="bFTScoredAway" placeholder="3,1,3,2,3,3,0,3,1,3" aria-label="Sets Won" /></div>
+        <div><label for="bFTAllowedAway">Sets Lost <span class="last5-label-note" data-count-for="bFTAllowedAway">(Last 10)</span></label><input id="bFTAllowedAway" placeholder="1,3,0,3,2,1,3,2,3,0" aria-label="Sets Lost" /></div>
       </div>
     </div>
 
     <div id="b1GSection">
       <div class="market-history-block">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-          <div><label id="b1GScoredLabel">1st Game Won</label><input id="b1GScored" placeholder="11,9,11,13,7,11,11,8,11,11" aria-label="1st Game Points Won" /></div>
-          <div><label>1st Game Lost</label><input id="b1GAllowed" placeholder="7,11,5,11,11,9,4,11,6,8" aria-label="1st Game Points Lost" /></div>
-          <div><label for="b1GScoredAway">Deuce Sets</label><input id="b1GScoredAway" placeholder="0,1,0,2,0" aria-label="Deuce Sets" /></div>
-          <div><label for="b1GAllowedAway">Days Ago</label><input id="b1GAllowedAway" placeholder="0,0,0,1,1" aria-label="Days Ago" /></div>
+          <div><label id="b1GScoredLabel">1st Game Won <span class="last5-label-note" data-count-for="b1GScored">(Last 10)</span></label><input id="b1GScored" placeholder="11,9,11,13,7,11,11,8,11,11" aria-label="1st Game Points Won" /></div>
+          <div><label>1st Game Lost <span class="last5-label-note" data-count-for="b1GAllowed">(Last 10)</span></label><input id="b1GAllowed" placeholder="7,11,5,11,11,9,4,11,6,8" aria-label="1st Game Points Lost" /></div>
+          <div><label for="b1GScoredAway">Deuce Sets <span class="last5-label-note" data-count-for="b1GScoredAway">(Last 10)</span></label><input id="b1GScoredAway" placeholder="0,1,0,2,0,0,1,0,0,1" aria-label="Deuce Sets" /></div>
+          <div><label for="b1GAllowedAway">Days Ago <span class="last5-label-note" data-count-for="b1GAllowedAway">(Last 10)</span></label><input id="b1GAllowedAway" placeholder="0,0,0,1,1,1,2,2,3,3" aria-label="Days Ago" /></div>
         </div>
       </div>
     </div>
@@ -3296,11 +3296,11 @@ body.dark-mode .tracker-analytics-section-head {
     <div class="market-history-block">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
         <div>
-          <label id="useFTH2HLabel" for="aFTH2H">Points Won <span style="font-size:10px;color:#888">(newest → oldest, max 10)</span></label>
+          <label id="useFTH2HLabel" for="aFTH2H">H2H Points Won <span class="last5-label-note" data-count-for="aFTH2H" data-required="10">—</span></label>
           <input id="aFTH2H" placeholder="Player A (home) points in H2H, newest first" aria-label="Player A (home) points in H2H, newest to oldest, max 10" />
         </div>
         <div>
-          <label id="useFTH2HAllowedLabel" for="bFTH2H">Points Lost <span style="font-size:10px;color:#888">(newest → oldest, max 10)</span></label>
+          <label id="useFTH2HAllowedLabel" for="bFTH2H">H2H Points Lost <span class="last5-label-note" data-count-for="bFTH2H" data-required="10">—</span></label>
           <input id="bFTH2H" placeholder="Player B (away) points in H2H, newest first" aria-label="Player B (away) points in H2H, newest to oldest, max 10" />
         </div>
       </div>
@@ -3309,11 +3309,11 @@ body.dark-mode .tracker-analytics-section-head {
     <div id="h2h1GSection" class="market-history-block" style="margin-top: 6px">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
         <div>
-          <label id="use1GH2HLabel" for="a1GH2H">1st Game Won <span style="font-size:10px;color:#888">(newest → oldest, max 10)</span></label>
+          <label id="use1GH2HLabel" for="a1GH2H">H2H 1st Game Won <span class="last5-label-note" data-count-for="a1GH2H" data-required="10">—</span></label>
           <input id="a1GH2H" placeholder="1st game points, Player A (home)" aria-label="1st game points, Player A (home), H2H, newest to oldest, max 10" />
         </div>
         <div>
-          <label id="use1GH2HAllowedLabel" for="b1GH2H">1st Game Lost <span style="font-size:10px;color:#888">(newest → oldest, max 10)</span></label>
+          <label id="use1GH2HAllowedLabel" for="b1GH2H">H2H 1st Game Lost <span class="last5-label-note" data-count-for="b1GH2H" data-required="10">—</span></label>
           <input id="b1GH2H" placeholder="1st game points, Player B (away)" aria-label="1st game points, Player B (away), H2H, newest to oldest, max 10" />
         </div>
       </div>
@@ -5055,6 +5055,8 @@ async function loadFixtures(dayOffset) {
       `<option value="${i}">${fmtT(f.start)} ${escapeHtml(f.home)} vs ${escapeHtml(f.away)}</option>`
     ).join("");
   const n = AppState.fixtures.length;
+  /* error text from a blocked request can be a whole HTML page: show it as short plain text */
+  errs.splice(0, errs.length, ...errs.map((e) => String(e).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140)));
   const msg = n
     ? `${n} fixture(s) loaded for ${dayOffset ? "tomorrow" : "today"} (WAT) from ${AppState.fixtures.some((f) => f.src === "Sportradar") ? "SportyBet/Sportradar" : "SportyBet"}. Select a match to verify markets and fetch player history.` +
       (errs.length ? ` Some source checks failed: ${[...new Set(errs)].slice(0, 3).join("; ")}` : "")
@@ -9801,19 +9803,26 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 <!-- TN-HTML-0020 END -->
 
 <style>
-[data-v3-root] { border: 1px solid var(--panel-border); background: var(--panel); margin: 8px 0; width: 100%; box-sizing: border-box; box-shadow: var(--shadow); color: var(--text); padding: 10px; }
-[data-v3-root] h3 { margin: 0 0 8px; font-size: 15px; }
-[data-v3-root] .v3-chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border: 1px solid var(--panel-border); background: var(--panel-soft); color: var(--chip-text); }
+/* Styled exactly like a .section (same border, panel, toggle header and red arrow), but it is not a .section:
+   the page's wipe and accordion code acts on every .section and [id] element. */
+[data-v3-root] { border: 1px solid var(--panel-border); background: var(--panel); margin: 8px 0; width: 100%; box-sizing: border-box; box-shadow: var(--shadow); color: var(--text); }
+[data-v3-root] .section-toggle .toggle-icon { color: #e53935 !important; display: inline-block !important; }
+[data-v3-root].v3-collapsed .v3-body { display: none; }
+[data-v3-root].v3-collapsed .section-toggle .toggle-icon { transform: rotate(-90deg); }
+body.dark-mode [data-v3-root] { background: var(--panel) !important; border-color: var(--panel-border) !important; color: var(--text) !important; }
+body.engine-alert [data-v3-root] { border-color: #d91f26 !important; background: #fff6f6 !important; animation: engineAlertPulse 1.15s ease-in-out infinite alternate; }
+body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; border-color: #ff3a41 !important; }
+[data-v3-root] .v3-head { font-size: 13px; font-weight: 800; margin-bottom: 2px; }
+[data-v3-root] .v3-chip { display: inline-block !important; font-size: 10px; font-weight: 700; padding: 1px 6px; margin-left: 4px; border: 1px solid var(--panel-border); background: var(--panel-soft); color: var(--chip-text); vertical-align: middle; }
 [data-v3-root] .v3-chip.ok { border-color: #2e7d32; color: #2e7d32; }
 [data-v3-root] .v3-chip.warn { border-color: #b7791f; color: #b7791f; }
 [data-v3-root] .v3-chip.bad { border-color: #c62828; color: #c62828; }
-[data-v3-root] .v3-link { background: none !important; border: none !important; color: var(--muted) !important; cursor: pointer; width: auto !important; padding: 0 4px !important; font-size: 14px !important; box-shadow: none !important; }
+[data-v3-root] .v3-link { background: none !important; border: none !important; color: var(--muted) !important; cursor: pointer; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 4px !important; font-size: 11px !important; font-weight: 700 !important; box-shadow: none !important; }
 [data-v3-root] .v3-box { border: 1px solid var(--panel-border); background: var(--panel-soft); padding: 8px; }
 [data-v3-root] .v3-box summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 [data-v3-root] .v3-muted { color: var(--muted); font-size: 11px; line-height: 1.4; }
 [data-v3-root] .v3-btn { width: auto !important; padding: 5px 12px !important; font-size: 12px !important; }
 [data-v3-root] .v3-btn-ghost { background: transparent !important; color: var(--text) !important; border: 1px solid var(--panel-border) !important; }
-[data-v3-root] .v3-head { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
 [data-v3-root] .v3-mkt { border: 1px solid var(--panel-border); background: var(--panel); margin-top: 8px; }
 [data-v3-root] .v3-mkt-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-soft-2); font-size: 12px; font-weight: 700; }
 [data-v3-root] .v3-mkt-b { padding: 6px 8px; font-size: 12px; }
@@ -9984,6 +9993,7 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
     root = document.querySelector("[data-v3-root]"); if (!root) return;
     try { $("v3AdminKey").value = sessionStorage.getItem(SS_KEY) || ""; } catch (_e) {}
     $("v3Url").value = base();
+    $("v3Toggle").addEventListener("click", function () { var c = root.classList.toggle("v3-collapsed"); $("v3Toggle").setAttribute("aria-expanded", c ? "false" : "true"); });
     $("v3SettingsBtn").addEventListener("click", function () { var s = $("v3Settings"); s.style.display = s.style.display === "none" ? "" : "none"; });
     $("v3UrlSave").addEventListener("click", function () { var v = $("v3Url").value.trim(); if (v && !/^https:\/\//.test(v)) { alert("Use an https:// address."); return; } try { v ? localStorage.setItem(LS_URL, v) : localStorage.removeItem(LS_URL); } catch (_e) {} loadStatus(); loadReview(); predictFixture(currentFixture()); });
     $("v3UrlReset").addEventListener("click", function () { try { localStorage.removeItem(LS_URL); } catch (_e) {} $("v3Url").value = base(); loadStatus(); loadReview(); });
@@ -10001,6 +10011,52 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 })();
 </script>
 
+<style id="ttL10UiStyle">
+/* Same as basketball (BB-L10-UI-V1): sample-count notes beside each history label. */
+.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.l10-count-short{color:#e02020;}
+</style>
+<script>
+/* === TT-L10-UI-V1 (ported from basketball BB-L10-UI-V1) ===
+   Count labels come from the values actually in the box, never from what was requested.
+   n/10 VERIFIED only when 10 values are there; fewer reads n/10 INCOMPLETE with n in red. */
+(function (root) {
+  "use strict";
+  var REQUIRED = 10;
+  function parseCount(raw) {
+    if (raw == null) return 0;
+    var parts = String(raw).split(","), n = 0;
+    for (var i = 0; i < parts.length; i++) { var v = parseFloat(parts[i]); if (Number.isFinite(v)) n++; }
+    return n;
+  }
+  function updateLabels() {
+    var doc = root.document; if (!doc || !doc.querySelectorAll) return 0;
+    var nodes = doc.querySelectorAll(".last5-label-note[data-count-for]"), updated = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      var span = nodes[i], input = doc.getElementById(span.getAttribute("data-count-for"));
+      if (!input) continue;
+      var n = parseCount(input.value);
+      var req = parseInt(span.getAttribute("data-required"), 10) || REQUIRED;
+      var label = n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
+      var short = n > 0 && n < req;
+      if (span.textContent !== label) {
+        if (short) span.innerHTML = '<span class="l10-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
+        else span.textContent = label;
+        updated++;
+      }
+      span.classList.toggle("l10-incomplete", short);
+    }
+    return updated;
+  }
+  function updateAll() { try { updateLabels(); } catch (_e1) {} }
+  root.ttUpdateSampleCountLabels = updateLabels;
+  if (root.document && root.document.addEventListener) {
+    root.document.addEventListener("input", updateAll, true);
+    root.document.addEventListener("change", updateAll, true);
+    setInterval(updateAll, 1500);
+    if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", updateAll); else updateAll();
+  }
+})(window);
+</script>
 </body>
 <!-- TN-BLK-001 END -->
 </html>
