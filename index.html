@@ -3070,7 +3070,11 @@ body.dark-mode .tracker-analytics-section-head {
 <!-- TN-HTML-0004 START | RANGE=3070-3185 | CODE_LINES=95 | SHARE=1.23% | NAME=league-fixture-and-player-selection-controls | CLASS=FIXTURE-SELECTION-UI -->
   <div class="section" id="leagueSection">
     <h3>League Tier</h3>
-    <label>Select League</label>
+    <div class="fixture-toolbar" data-league-day-bar style="margin-top:0">
+      <button type="button" class="fixture-day active" data-league-day="0">Today</button>
+      <button type="button" class="fixture-day" data-league-day="1">Tomorrow</button>
+    </div>
+    <label>Select League <span class="last5-label-note" data-league-day-note>checking today's matches…</span></label>
     <select id="leagueSelect" class="league-box">
       <option value="">- Select League -</option>
       <optgroup label="── C ──────────────────">
@@ -4961,7 +4965,7 @@ async function onLeagueChange() {
   const fixSec = document.getElementById("fixtureSection"); if (fixSec) fixSec.style.display = lg ? "" : "none";
   /* the 1st-set inputs stay visible at all times (basketball parity): an unavailable line just leaves the box empty */
   updateSectionLocks();
-  if (lg) { AppState.bo = defaultBo(lg); accordionOpen("fixtureSection"); const g = window.__ttMatchGen; await ttBlankHold(); if (g === window.__ttMatchGen && curLeague() === lg) loadFixtures(0); } else accordionOpen("leagueSection");
+  if (lg) { AppState.bo = defaultBo(lg); accordionOpen("fixtureSection"); const g = window.__ttMatchGen; await ttBlankHold(); if (g === window.__ttMatchGen && curLeague() === lg) loadFixtures(typeof window.ttLeagueDay === "function" ? window.ttLeagueDay() : 0); } else accordionOpen("leagueSection");
 }
 
 /* ---------------- fixtures ---------------- */
@@ -10056,6 +10060,106 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
     if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", updateAll); else updateAll();
   }
 })(window);
+</script>
+<script>
+/* === TT-LEAGUE-DAY-V1 ===
+   The home League dropdown stays the same native list, but only shows leagues that have matches on the selected
+   day (WAT). Counts use the SAME sources and filters as the fixture list: one SportyBet list call for all leagues,
+   then, only for Sportradar leagues that SportyBet shows nothing for, the shared Sportradar day files (the same
+   cached URLs the fixture list uses). Refreshed every 5 minutes while the page is open. If no source answers,
+   every league is shown and the note says so. The selected league always stays in the list. */
+(function () {
+  "use strict";
+  var sel = document.getElementById("leagueSelect"); if (!sel) return;
+  var MASTER = Array.prototype.slice.call(sel.querySelectorAll("option")).filter(function (o) { return o.value; }).map(function (o) { return { v: o.value, t: o.textContent }; });
+  var bar = document.querySelector("[data-league-day-bar]"), note = document.querySelector("[data-league-day-note]");
+  var day = 0, counts = null, failed = false, req = 0, timer = null;
+  var dayWord = function (d) { return d ? "tomorrow" : "today"; };
+  window.ttLeagueDay = function () { return day; };
+
+  async function countFor(d) {
+    var b = watDayBounds(d), s = b[0], e = b[1], now = Date.now(), out = {}, okAny = false;
+    var leagues = MASTER.map(function (m) { return TT_LEAGUES[m.v]; }).filter(Boolean);
+    leagues.forEach(function (lg) { out[lg.key] = 0; });
+    var usable = function (f) { return (Array.isArray(f.sportyBetIds) && f.sportyBetIds.length > 0) || /^\d{2,}$/.test(String(f.eventId || "")) || /^sr:match:/i.test(String(f.bookEventId || "")); };
+    try {
+      var tids = []; leagues.forEach(function (lg) { (lg.tids || []).forEach(function (t) { if (tids.indexOf(t) < 0) tids.push(t); }); });
+      var data = await sportyTT("list?tids=" + encodeURIComponent(tids.join(",")), 300000, 20000);
+      okAny = true;
+      leagues.forEach(function (lg) {
+        var seen = {};
+        ttSportyListRows(data, lg).forEach(function (f) {
+          if (!(f.start >= s && f.start < e && f.start > now && f.home && f.away) || !usable(f)) return;
+          var k = f.eventId + "|" + f.start; if (seen[k]) return; seen[k] = 1; out[lg.key]++;
+        });
+      });
+    } catch (_e) {}
+    var need = leagues.filter(function (lg) { return lg.gismo && !out[lg.key]; });
+    if (need.length) {
+      var dates = [utcDateStr(s), utcDateStr(e - 1)].filter(function (x, i, a) { return a.indexOf(x) === i; });
+      var files = await Promise.all(dates.map(function (ds) { return gismo("sport_matches/20/" + ds + "/0", 60000).then(function (x) { okAny = true; return x; }, function () { return null; }); }));
+      need.forEach(function (lg) {
+        var utids = srUtidsOf(lg), seen = {};
+        files.forEach(function (data) {
+          (data && data.sport && data.sport.realcategories || []).forEach(function (c) { (c.tournaments || []).forEach(function (t) {
+            if (utids.indexOf(String(t._utid)) < 0) return;
+            (t.matches || []).forEach(function (m) {
+              if (!m || m.walkover || m.cancelled || m.postponed || m.removed || m.retired || !m.teams || !m.teams.home || !m.teams.away || !m.teams.home.name || !m.teams.away.name) return;
+              var start = ttTimestampMs(m._dt && m._dt.uts);
+              if (!Number.isFinite(start) || start <= now || start < s || start >= e) return;
+              var st = String(m.status && (m.status.name || m.status.desc) || "").toLowerCase();
+              if (st && !/not started|scheduled|upcoming|fixture/.test(st)) return;
+              var id = String(m._id || "").trim(); if (!id || seen[id]) return; seen[id] = 1; out[lg.key]++;
+            });
+          }); });
+        });
+      });
+    }
+    return okAny ? out : null;
+  }
+
+  function render() {
+    var cur = sel.value, shown = MASTER.filter(function (m) { return !counts || counts[m.v] > 0 || m.v === cur; });
+    var groups = {}, order = [];
+    shown.forEach(function (m) { var L = m.t.charAt(0).toUpperCase(); if (!groups[L]) { groups[L] = []; order.push(L); } groups[L].push(m); });
+    order.sort();
+    var esc = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    var html = '<option value="">- Select League -</option>';
+    if (counts && !shown.length) html += '<option value="" disabled>No matches ' + dayWord(day) + '</option>';
+    order.forEach(function (L) { html += '<optgroup label="── ' + L + ' ──────────────────">' + groups[L].map(function (m) { return '<option value="' + esc(m.v) + '">' + esc(m.t) + "</option>"; }).join("") + "</optgroup>"; });
+    if (sel.innerHTML !== html) { sel.innerHTML = html; sel.value = cur; }
+    if (note) {
+      var n = counts ? MASTER.filter(function (m) { return counts[m.v] > 0; }).length : 0;
+      note.textContent = counts ? (n ? n + " with matches " + dayWord(day) : "no matches " + dayWord(day) + " yet") : failed ? "couldn't check " + dayWord(day) + " — all leagues shown" : "checking " + dayWord(day) + "'s matches…";
+      note.style.color = counts && n ? "" : failed ? "#d98a00" : "";
+    }
+    if (bar) Array.prototype.forEach.call(bar.querySelectorAll("[data-league-day]"), function (b) { b.classList.toggle("active", Number(b.getAttribute("data-league-day")) === day); });
+  }
+
+  async function refresh() {
+    var my = ++req, d = day;
+    render();
+    var c = null; try { c = await countFor(d); } catch (_e) { c = null; }
+    if (my !== req) return;
+    counts = c; failed = !c; render();
+  }
+  function setDay(d, fromFixtures) {
+    d = d ? 1 : 0;
+    if (d !== day) { day = d; counts = null; failed = false; }
+    refresh();
+    if (!fromFixtures && typeof curLeague === "function" && curLeague() && typeof loadFixtures === "function") loadFixtures(d);
+  }
+  if (bar) bar.addEventListener("click", function (ev) { var b = ev.target.closest("[data-league-day]"); if (b) setDay(Number(b.getAttribute("data-league-day"))); });
+  var tb = document.getElementById("fixturesTodayBtn"), mb = document.getElementById("fixturesTomorrowBtn");
+  if (tb) tb.addEventListener("click", function () { setDay(0, true); });
+  if (mb) mb.addEventListener("click", function () { setDay(1, true); });
+  sel.addEventListener("change", function () { if (counts) render(); });
+  /* the WAT day rolls over at midnight and matches start: keep the list current */
+  timer = setInterval(function () { if (!document.hidden) refresh(); }, 300000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  window.ttLeagueDayRefresh = refresh;
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(refresh, 0); }); else setTimeout(refresh, 0);
+})();
 </script>
 </body>
 <!-- TN-BLK-001 END -->
