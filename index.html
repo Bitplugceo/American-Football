@@ -5460,7 +5460,7 @@ function noPlay(market, line, proj, reason, extra) { return Object.assign({ mark
 /* No-history totals prior: 18.8 points/set (generic TT baseline), neutral 50/50 set strength,
    3.3-point set-1 SD and 7.0*sqrt(best-of) match-total SD. It is intentionally labelled
    NO-HIST, uses wider edges than the calibrated model, and never claims to be validated. */
-const TT_NO_HISTORY_LEAN_ONLY = true;
+const TT_NO_HISTORY_LEAN_ONLY = true; /* name kept for compatibility: NO-HIST is always NO PLAY, no side shown */
 const TT_NO_HISTORY = Object.freeze({ pointsPerSet: 18.8, set1Sd: 3.3, matchSdPerBestOf: 7.0, minEdgeFt: 5.0, minEdgeH1: 1.5, minProb: 0.56, maxProb: 0.72 });
 function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   const validBo = ttValidBestOf(bo), ln = Number(line), o = bookOdds || {};
@@ -5505,8 +5505,8 @@ function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   const lower = market === "ft" ? minSets * 11 - 0.5 : 10.5;
   const upper = market === "ft" ? validBo * 30 : 40;
   const edge = proj - ln, side = edge > 0 ? "OVER" : edge < 0 ? "UNDER" : null;
-  const leanFields = { noHistory: true, bestOf: Number.isFinite(validBo) ? validBo : null, edge,
-    leanSide: side, leanPick: side ? side + " " + ln : "NO CLEAR DIRECTION", pSide: 0.5, pPush: 0, oddsUsed: NaNv,
+  const leanFields = { noHistory: true, bestOf: Number.isFinite(validBo) ? validBo : null,
+    pSide: 0.5, pPush: 0, oddsUsed: NaNv,
     profileUsed: !!profile, profileSource: String(profile && profile.source || (profile ? "league-profile" : "generic-prior")) };
   if (ln < lower || ln > upper) return noPlay(market, ln, proj,
     market === "ft" ? "Line is outside the conservative NO-HIST range for BO" + validBo + "." : "Line is outside the conservative NO-HIST first-set range.", leanFields);
@@ -5526,29 +5526,29 @@ function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   const minEdge = Number.isFinite(profileEdge) && profileEdge > 0 ? profileEdge : (market === "ft" ? TT_NO_HISTORY.minEdgeFt : TT_NO_HISTORY.minEdgeH1);
   Object.assign(leanFields, { pSide, pPush, minEdge, exactProfile });
   if (!side) return noPlay(market, ln, proj, "NO-HIST projection is level with the market line; no directional prediction.", leanFields);
-  if (Math.abs(edge) < minEdge) return noPlay(market, ln, proj, "NO-HIST value threshold not met: edge " + (edge > 0 ? "+" : "") + edge.toFixed(1) + "; need at least ±" + minEdge.toFixed(1) + " points. Direction shown as a lean only.", leanFields);
-  if (pSide < TT_NO_HISTORY.minProb) return noPlay(market, ln, proj, "NO-HIST probability " + fmtPct(pSide) + " is below the conservative " + fmtPct(TT_NO_HISTORY.minProb) + " floor. Direction shown as a lean only.", leanFields);
+  if (Math.abs(edge) < minEdge) return noPlay(market, ln, proj, "NO-HIST value threshold not met: edge " + (edge > 0 ? "+" : "") + edge.toFixed(1) + "; need at least ±" + minEdge.toFixed(1) + " points.", leanFields);
+  if (pSide < TT_NO_HISTORY.minProb) return noPlay(market, ln, proj, "NO-HIST probability " + fmtPct(pSide) + " is below the conservative " + fmtPct(TT_NO_HISTORY.minProb) + " floor.", leanFields);
 
   const price = numericOdds(side === "OVER" ? o.over : o.under);
   const book = side === "OVER" ? o.overBook : o.underBook;
-  if (!(price > 1)) return noPlay(market, ln, proj, "No active SportyBet price for " + side + " at exactly " + ln + ". Direction shown as a lean only.", leanFields);
-  if (typeof bookComplete === "function" && !bookComplete(book)) return noPlay(market, ln, proj, "SportyBet did not return complete event, market, specifier and outcome IDs for this side. Direction shown as a lean only.", leanFields);
+  if (!(price > 1)) return noPlay(market, ln, proj, "No active SportyBet price for " + side + " at exactly " + ln + ".", leanFields);
+  if (typeof bookComplete === "function" && !bookComplete(book)) return noPlay(market, ln, proj, "SportyBet did not return complete event, market, specifier and outcome IDs for this side.", leanFields);
   const pAdj = 0.5 + TT_CONFIG.modelShrink * (pSide - 0.5);
   const ev = pAdj * (1 - pPush) * price + pPush - 1;
   const noVigPair = ttNoVig(o.over, o.under);
   const noVig = noVigPair ? (side === "OVER" ? noVigPair.over : noVigPair.under) : null;
   const mEdge = noVig == null ? null : pSide - noVig;
   Object.assign(leanFields, { oddsUsed: price, ev, noVig, mEdge });
-  if (!(ev > TT_CONFIG.minEV)) return noPlay(market, ln, proj, "NO-HIST price gate failed: estimated EV " + (ev * 100).toFixed(1) + "% does not exceed the required minimum. Direction shown as a lean only.", leanFields);
+  if (!(ev > TT_CONFIG.minEV)) return noPlay(market, ln, proj, "NO-HIST price gate failed: estimated EV " + (ev * 100).toFixed(1) + "% does not exceed the required minimum.", leanFields);
   /* v3 (17 Dec 2026): the NO-HIST projection ignores both players (it is a league or generic constant), so it may never
      become a PLAY: a low line usually means a mismatch, and a constant projection would systematically bet OVER there.
-     It is shown as a lean only. Player-based predictions come from the v3 engine (engine/tt-model.js). */
-  if (TT_NO_HISTORY_LEAN_ONLY) return noPlay(market, ln, proj, "NO-HIST estimate ignores both players (league/generic constant), so it is never a PLAY. Direction shown as a lean only.", leanFields);
+     It is always NO PLAY. Player-based predictions come from the v3 engine (engine/tt-model.js). */
+  if (TT_NO_HISTORY_LEAN_ONLY) return noPlay(market, ln, proj, "NO-HIST estimate ignores both players (league/generic constant), so it is never a PLAY.", leanFields);
   return {
     marketKey: market, name: TT_MARKETS[market].label, line: ln, proj, edge, prob: pSide,
     pick: side + " " + ln, side, pSide, pPush, pAdj, oddsUsed: price, odds: price, ev,
     noVig, mEdge, book, grade: "NO-HIST", noHistory: true,
-    bestOf: Number.isFinite(validBo) ? validBo : null, leanSide: side,
+    bestOf: Number.isFinite(validBo) ? validBo : null,
     reason: "NO-HIST provisional estimate using " + (market === "h1" ? (pooledFirstSet ? "the pooled league first-set profile" : profile ? "league first-set profile" : "a generic first-set prior") : (exactProfile ? "the exact-format league profile" : profile ? "the league per-set profile" : "a generic table-tennis prior")) +
       ", " + pointsPerSet.toFixed(2) + " points per set, " + minEdge.toFixed(1) + " minimum edge" +
       (market === "ft" ? ", BO" + validBo : ", independent of match best-of") + ". Not player-calibrated."
@@ -6160,7 +6160,8 @@ async function pullWorkerPicks() {
       if (!x.src) return; const mk = x.mk === "238" ? "ft" : "h1"; const ex = have.get(x.sig);
       if (ex) { if (ex.src === x.src && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; ex.settledAt = x.settled || Date.now(); upd++; } return; }
       if (!TT_IMPORT_WORKER_PICKS) return; /* auto-generated worker pick: do not add it */
-      const lean = x.play === false;
+      if (x.play === false) return; /* no LEAN picks: only qualified picks are tracked */
+      const lean = false;
       g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, bo: x.bo, homeTeam: x.h || "Player A", awayTeam: x.a || "Player B", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: TT_MARKETS[mk].label, line: x.line, side: x.side, pick: (lean ? "LEAN " : "") + x.side + " " + x.line, grade: lean ? "LEAN" : "PLAY", proj: x.proj, edge: x.edge, lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true });
       added++;
     });
@@ -6272,14 +6273,15 @@ function updateTrackerInsightsButton() {
 function setTrackerModalView(v) { g_trackerView = ["picks", "report", "debug", "config", "health"].includes(v) ? v : "picks"; renderTracker(); }
 const _pct = (w, l) => (w + l ? (w / (w + l)) * 100 : NaN);
 const formatPctTT = (v) => (isFinite(v) ? v.toFixed(1) + "%" : "NaN");
-function _rec(list) { /* Report every settled tracked result, including worker-synced and LEAN rows; these are part of the history the user exports and validates. */ const status = (p) => String(p && p.resultStatus || "pending").toLowerCase(); const w = list.filter((p) => status(p) === "win").length, l = list.filter((p) => status(p) === "loss").length, pu = list.filter((p) => status(p) === "push").length; return { wins: w, losses: l, pushes: pu, settled: w + l + pu, winPct: _pct(w, l) }; }
+const ttQualified = () => g_tracker.picks.filter((p) => p && !p.lean); /* LEAN rows saved before 17 Dec 2026 stay stored but are not shown or counted */
+function _rec(list) { /* Report every settled tracked result, including worker-synced rows; these are part of the history the user exports and validates. */ const status = (p) => String(p && p.resultStatus || "pending").toLowerCase(); const w = list.filter((p) => status(p) === "win").length, l = list.filter((p) => status(p) === "loss").length, pu = list.filter((p) => status(p) === "push").length; return { wins: w, losses: l, pushes: pu, settled: w + l + pu, winPct: _pct(w, l) }; }
 function _groupRows(list, keyFn) { const g = {}; list.forEach((p) => { const k = keyFn(p); if (k == null) return; (g[k] = g[k] || []).push(p); }); return Object.keys(g).map((k) => Object.assign({ label: k }, _rec(g[k]))).sort((a, b) => b.settled - a.settled); }
 function _table(head, rows, empty, cols) { return `<div class="table-wrap tracker-report-table-wrap"><table class="tracker-analytics-table"${cols >= 9 ? ' style="min-width:760px"' : ""}><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="note">${empty}</td></tr>`}</tbody></table></div>`; }
 function _card(title, meta, body) { return `<div class="tracker-analytics-card"><div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">${title}</div><div class="tracker-analytics-card-meta">${meta}</div></div><div class="tracker-analytics-card-body">${body}</div></div>`; }
 const _wlHead = '<th class="num">Settled</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th>';
 const _wlRow = (r) => `<tr><td>${escapeHtml(r.label)}</td><td class="num">${r.settled}</td><td class="num">${r.wins}</td><td class="num">${r.losses}</td><td class="num">${r.pushes}</td><td class="rate">${formatPctTT(r.winPct)}</td></tr>`;
 function reportHtml() {
-  const all = g_tracker.picks, settledAll = all.filter((p) => ["win", "loss", "push"].includes(String(p.resultStatus || "pending").toLowerCase())), at = _rec(settledAll);
+  const all = ttQualified(), settledAll = all.filter((p) => ["win", "loss", "push"].includes(String(p.resultStatus || "pending").toLowerCase())), at = _rec(settledAll);
   const cur = settledAll.filter((p) => p.build === TT_BUILD && String(p.resultStatus || "pending").toLowerCase() !== "push"), curRec = _rec(cur), active = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").length;
   const sorted = settledAll.slice().sort((a, b) => (a.eventDate || 0) - (b.eventDate || 0)); const cut = Math.floor(sorted.length * 0.7), test = sorted.slice(cut), testRec = _rec(test);
   const withOdds = settledAll.filter((p) => !p.lean && isFiniteVal(p.odds) && p.odds > 1 && (p.resultStatus === "win" || p.resultStatus === "loss"));
@@ -6338,7 +6340,7 @@ function debugHtml() {
     <div class="tracker-analytics-card"><div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">📡 Network & Tracker</div></div><div class="tracker-analytics-card-body"><ul class="tracker-debug-log">${netLines || '<li class="note">No tracker logs currently in memory.</li>'}</ul></div></div></div>`;
 }
 function healthHtml() {
-  const all = g_tracker.picks, lgName = (curLeague() || {}).name || "", inLg = all.filter((p) => p.league === lgName && ["win", "loss"].includes(p.resultStatus)).sort((a, b) => (a.settledAt || 0) - (b.settledAt || 0));
+  const all = ttQualified(), lgName = (curLeague() || {}).name || "", inLg = all.filter((p) => p.league === lgName && ["win", "loss"].includes(p.resultStatus)).sort((a, b) => (a.settledAt || 0) - (b.settledAt || 0));
   const errs = g_issues.length, warns = g_engineDebugLog.slice(0, 100).filter((l) => /soft-failure|warn/i.test(l)).length; let bytes = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); bytes += (k.length + String(localStorage.getItem(k)).length) * 2; } } catch (_e) {}
   let mh = null; if (inLg.length >= 10) { const r = _rec(inLg), r10 = _rec(inLg.slice(-10)); mh = { all: r.winPct / 100, rec: r10.winPct / 100, n: inLg.length, drift: (r10.winPct - r.winPct) / 100 }; mh.status = mh.drift < -0.15 ? "degrading" : "stable"; }
   const probs = all.filter((p) => ["win", "loss"].includes(p.resultStatus) && isFiniteVal(p.prob)).slice(0, 200); const brier = probs.length >= 20 ? mean(probs.map((p) => Math.pow(p.prob - (p.resultStatus === "win" ? 1 : 0), 2))) : NaN;
@@ -6370,9 +6372,9 @@ function ttLearnRefresh(force) {
 }
 function configPageHtml() {
   ttLearnRefresh(false);
-  const E = escapeHtml, all = g_tracker.picks, at = _rec(all), st = g_ttLearn.status, idn = g_ttLearn.identity;
+  const E = escapeHtml, all = ttQualified(), at = _rec(all), st = g_ttLearn.status, idn = g_ttLearn.identity;
   const pend = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending");
-  const games = new Set(all.map((p) => String(p.eventId || p.signature))).size, lean = all.filter((p) => p.lean).length;
+  const games = new Set(all.map((p) => String(p.eventId || p.signature))).size, noPlays = 0;
   const R = st && st.ratings || {}, A = st && st.archive || {}, bf = A.backfill || null, target = (st && st.backfillTarget) || 90;
   const backDays = bf && Number.isFinite(Number(bf.back)) ? Math.min(target, Math.max(0, Number(bf.back) - 1)) : null;
   const bfPct = backDays == null ? 0 : Math.round(100 * backDays / target), bfDone = backDays != null && backDays >= target;
@@ -6387,7 +6389,7 @@ function configPageHtml() {
   const row = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`;
   const sec = (title, body, open) => `<details class="sec"${open ? " open" : ""}><summary class="sec-summary"><span class="sec-title">${title}</span><span class="sec-chevron">▾</span></summary><div class="sec-body">${body}</div></details>`;
   const glance = `<div id="ttLearnGlance"><div class="bbg-h">At a glance</div><div class="bbg-g">
-    ${tile("Predictions saved", all.length, lean + " LEAN included")}
+    ${tile("Predictions saved", all.length, "qualified picks only")}
     ${tile("Settled", at.settled, "graded against the real result")}
     ${tile("Waiting for results", pend.length + (pend.length === 1 ? " game" : " games"), "settled automatically from SportyBet and Sportradar results")}
     ${tile("Distinct games", games, "")}
@@ -6445,12 +6447,12 @@ function renderTracker() {
   const body = document.getElementById("trackedPicksBody"), empty = document.getElementById("trackerEmpty"), panel = document.getElementById("trackerAnalyticsPanel"), sumEl = document.getElementById("trackerSummary");
   if (!body) return;
   const archiveChanged = archiveOldTrackedPicks(Date.now()); if (archiveChanged) trackerSave();
-  const all = g_tracker.picks, activePicks = all.filter((p) => !p.archived), archivedCount = all.length - activePicks.length;
+  const all = ttQualified(), activePicks = all.filter((p) => !p.archived), archivedCount = all.length - activePicks.length;
   g_trackerRendered = all.slice();
   /* Basketball-style header: live/pending reflect the active table; wins/losses/pushes are all-time across active + archived picks. */
   const r = _rec(all), activeRec = _rec(activePicks), pend = activePicks.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending"), live = pend.filter((p) => g_liveGameStatus.has(String(p.eventId))).length;
-  const leanAll = all.filter((p) => p.lean), leanW = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "win").length, leanL = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "loss").length, voids = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "void").length;
-  sumEl.innerHTML = `<span id="trackerSummaryCounts">${live} live • ${pend.length - live} pending • ${r.wins} wins • ${r.losses} losses${r.pushes ? " • " + r.pushes + " pushes" : ""}${voids ? " • " + voids + " void" : ""}${leanAll.length ? " • lean " + leanW + "W-" + leanL + "L of " + leanAll.length : ""}</span>`;
+  const leanAll = [], leanW = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "win").length, leanL = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "loss").length, voids = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "void").length;
+  sumEl.innerHTML = `<span id="trackerSummaryCounts">${live} live • ${pend.length - live} pending • ${r.wins} wins • ${r.losses} losses${r.pushes ? " • " + r.pushes + " pushes" : ""}${voids ? " • " + voids + " void" : ""}</span>`;
   const fill = document.getElementById("enginePerfFill"), pctEl = document.getElementById("enginePerfPct"); if (fill) fill.style.width = (isFinite(r.winPct) ? Math.round(r.winPct) : 0) + "%"; if (pctEl) pctEl.textContent = isFinite(r.winPct) ? Math.round(r.winPct) + "%" : "NaN";
   syncTrackerModalView(); updateTrackerInsightsButton();
   if (!isTrackerPicksView()) {
@@ -8502,9 +8504,9 @@ async function ttPredictCore(f, opts) {
       const profile = mk === "h1" ? firstSetProfile : (ttLeagueDataFresh() ? (leagueStats(lg, bo) || ((ttLeagueFormatProfile(lg) || {}).data || null)) : null);
       const p = ttNoHistoryFallback(mk, Number(o.line), bo, o, profile);
       if (p.pick === "NO PLAY") legs.push({ mk, marketKey: mk, pick: "NO PLAY", no: p.reason, line: p.line, proj: p.proj, noHistory: true, edge: p.edge, pSide: p.pSide, pPush: p.pPush,
-        leanSide: p.leanSide || null, leanPick: p.leanPick || (p.leanSide ? p.leanSide + " " + p.line : ""), odds: p.oddsUsed, ev: p.ev, bestOf: p.bestOf,
+        odds: p.oddsUsed, ev: p.ev, bestOf: p.bestOf,
         profileSource: p.profileSource, failureCode: p.failureCode || null });
-      else legs.push({ mk, marketKey: mk, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, pPush: p.pPush || 0, pAdj: p.pAdj, odds: p.oddsUsed, ev: p.ev, noVig: p.noVig, mEdge: p.mEdge, grade: p.grade, noHistory: true, book: p.book, leanSide: p.side, reason: p.reason, bestOf: p.bestOf, profileSource: p.profileSource });
+      else legs.push({ mk, marketKey: mk, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, pPush: p.pPush || 0, pAdj: p.pAdj, odds: p.oddsUsed, ev: p.ev, noVig: p.noVig, mEdge: p.mEdge, grade: p.grade, noHistory: true, book: p.book, reason: p.reason, bestOf: p.bestOf, profileSource: p.profileSource });
     });
     r.legs = legs;
     r.alts = legs.filter(isFullPlay);
@@ -8725,7 +8727,6 @@ function counts(dk) {
     var c = { total: 0, play: 0, noplay: 0, nodata: 0, noline: 0, error: 0, pending: 0, gone: 0, stale: 0, leans: 0 };
     scopeGames(dk).forEach(function (g) {
       c.total++; if (c[g.status] != null) c[g.status]++;
-      if (Array.isArray(g.marketResults)) c.leans += g.marketResults.filter(function (x) { return x && x.leanSide && x.no; }).length;
       if (isStale(g)) c.stale++;
     });
      
@@ -8772,7 +8773,7 @@ function render() {
        
       if (running && c.total) {
          
-        status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet" + (c.leans ? " · ↗ " + c.leans + " directional leans" : "")
+        status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet"
           + (c.pending ? " · ⏳ " + c.pending + " left" : "")
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
           + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
@@ -8781,7 +8782,7 @@ function render() {
         status.innerHTML = "<b>…</b> Discovering games in selected leagues…";
       }   else if (c.total) {
          
-        status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet" + (c.leans ? " · ↗ " + c.leans + " directional leans" : "")
+        status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet"
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
           + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
           + (c.error ? " · ❌ " + c.error + " failed" : "")
@@ -8915,8 +8916,7 @@ function renderAllGames(dk, c) {
           var reason = String(leg && (leg.no || leg.reason) || g.errorDetail || g.err || "");
           if (!leg && g.diagnostic) reason = String(g.diagnostic.stage || "failure") + " / " + String(g.diagnostic.code || "UNKNOWN") + ": " + String(g.diagnostic.message || reason);
           var line = leg && leg.line != null && isFinite(Number(leg.line)) ? String(leg.line) : (lines[mk] != null && isFinite(Number(lines[mk])) ? String(lines[mk]) : "—");
-          var lean = leg && leg.leanSide ? String(leg.leanSide).toUpperCase() : "";
-          var pickText = lean ? ("LEAN " + lean + " · NO BET") : st;
+          var pickText = st;
           var gradeText = leg && leg.noHistory ? "NO-HIST" : "—";
           var probability = leg && isFinite(Number(leg.pSide)) && Number(leg.pSide) >= 0 && Number(leg.pSide) <= 1 ? fmtPct(Number(leg.pSide)) : "—";
           rows.push({ g: g, mk: mk, status: st, reason: reason, line: line, pickText: pickText, gradeText: gradeText, probability: probability });
@@ -9926,7 +9926,6 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
 [data-v3-root] .v3-mkt-b { padding: 6px 8px; font-size: 12px; }
 [data-v3-root] .v3-verdict { font-size: 11px; font-weight: 800; padding: 2px 8px; letter-spacing: .3px; white-space: nowrap; }
 [data-v3-root] .v3-verdict.PLAY { background: #2e7d32; color: #fff; }
-[data-v3-root] .v3-verdict.LEAN { background: #b7791f; color: #fff; }
 [data-v3-root] .v3-verdict.NO { background: var(--panel-soft); color: var(--muted); border: 1px solid var(--panel-border); }
 [data-v3-root] table.v3-t { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11px; }
 [data-v3-root] table.v3-t th, [data-v3-root] table.v3-t td { border: 1px solid var(--table-border); padding: 3px 4px; text-align: right; }
@@ -9939,7 +9938,7 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
 </style>
 <script>
 /* Engine v3 panel. Reads the table tennis worker only (GET /tt/status, /tt/predict, /tt/match, /tt/identity;
-   POST /tt/admin/alias with the admin key). The worker decides PLAY / LEAN / NO PLAY; this panel only shows it.
+   POST /tt/admin/alias with the admin key). The worker decides PLAY or NO PLAY; this panel only shows it.
    The legacy calculation further down the page is kept for reference. */
 (function () {
   "use strict";
@@ -9990,7 +9989,7 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
   function verdictLine(v) {
     if (!v) return "";
     var pick = v.pick ? "<b>" + esc(v.pick) + "</b> @ " + num(v.odds) + " · model " + pct(v.p) + " · edge " + evCell(v.ev) + " · " : "";
-    if (v.call === "LEAN") pick = "<b>Not a bet.</b> Value seen on " + pick;
+    if (v.call !== "PLAY") pick = "";
     return '<div class="v3-muted" style="margin-top:4px">' + pick + esc(v.reason || "") + "</div>";
   }
   function relLine(M) {
@@ -10000,6 +9999,9 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
   function statusLine(M) { return '<div class="v3-muted">Status: <b>' + esc(M.status) + "</b>" + (M.reason ? " — " + esc(M.reason) : "") + "</div>"; }
   function linesTable(M) {
     if (!M.lines || !M.lines.length) return '<div class="v3-muted">No SportyBet line for this market right now.</div>';
+    /* edges are only highlighted on a qualified PLAY; on NO PLAY they are plain numbers, never a suggested side */
+    var play = M.verdict && M.verdict.call === "PLAY";
+    var evCell = function (e) { return Number.isFinite(e) ? '<span class="' + (play && e > 0 ? "v3-pos" : "v3-neg") + '">' + (e > 0 ? "+" : "") + (100 * e).toFixed(1) + "%</span>" : "–"; };
     var rows = M.lines.map(function (l) {
       return "<tr><td>" + esc(l.line) + (l.main ? " ★" : "") + (l.book.suspended ? " (susp.)" : "") + "</td><td>" + pct(l.model.over) + "</td><td>" + pct(l.model.under) + "</td><td>" + num(l.book.over) + " / " + num(l.book.under) + "</td><td>" + (l.book.noVigOver != null ? pct(l.book.noVigOver) : "–") + "</td><td>" + evCell(l.ev.over) + " / " + evCell(l.ev.under) + "</td></tr>";
     }).join("");
@@ -10022,7 +10024,7 @@ body.dark-mode.engine-alert [data-v3-root] { background: #220b0d !important; bor
       (W.intervalHome ? '<div class="v3-muted">Home win range from rating uncertainty: ' + pct(W.intervalHome[0], 0) + " – " + pct(W.intervalHome[1], 0) + "</div>" : "") : "";
     var dist = function (M) { return Number.isFinite(M.mean) ? '<div class="v3-muted">Expected ' + num(M.mean, 1) + " points · median " + esc(M.median) + " · sd " + num(M.sd, 1) + (M.fair != null ? " · fair line " + esc(M.fair) : "") + "</div>" : ""; };
     $("v3Body").innerHTML = head + card("Match Winner", W, win) + card("First Game Total Points", G, dist(G) + (Number.isFinite(G.mean) ? linesTable(G) : "")) + card("Full Match Total Points", T, dist(T) + (Number.isFinite(T.mean) ? linesTable(T) : "")) +
-      '<div class="v3-muted" style="margin-top:6px">PLAY only when the market passed out-of-sample testing for this league, reliability is A or B, the price is live and the edge is at least the minimum. LEAN means the model sees value but something is not proven yet: it is not a bet. As-of ' + when(P.asOf) + " · " + esc(P.model) + "</div>";
+      '<div class="v3-muted" style="margin-top:6px">PLAY only when the market passed out-of-sample testing for this league, reliability is A or B, the price is live and the edge is at least the minimum. Anything else is NO PLAY. As-of ' + when(P.asOf) + " · " + esc(P.model) + "</div>";
   }
   function showMessage(html) { $("v3Body").innerHTML = html; }
   function matchProblem(M) {

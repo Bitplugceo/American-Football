@@ -196,8 +196,8 @@ function reliability(prior, fx, evidence, keys) {
 }
 /* One verdict per market, never more than one pick. PLAY needs ALL of: the market passed out-of-sample evidence
    (status validated), reliability grade A or B, a live price, and expected value >= minEdge. minEdge is a
-   setting (evidence.json per league and market, default 2 %), not an estimate. Positive value that misses any
-   condition is a LEAN with the reason; anything else is NO PLAY. */
+   setting (evidence.json per league and market, default 2 %), not an estimate. There are only two answers:
+   PLAY (qualified) or NO PLAY. A market that misses any condition is NO PLAY with the reason, and no side is given. */
 export const DEFAULT_MIN_EDGE = 0.02;
 const pct = (x) => (100 * x).toFixed(1) + "%";
 export function verdict(M, options, minEdge) {
@@ -205,11 +205,11 @@ export function verdict(M, options, minEdge) {
   const live = (options || []).filter((o) => o.odds > 1 && Number.isFinite(o.ev) && Number.isFinite(o.p));
   if (!live.length) return { call: "NO PLAY", reason: "no live price" };
   const best = live.slice().sort((a, b) => b.ev - a.ev)[0], base = { pick: best.label, side: best.side, line: best.line == null ? null : best.line, odds: best.odds, p: best.p, ev: best.ev, minEdge };
-  if (!(best.ev >= minEdge)) return Object.assign(base, { call: "NO PLAY", reason: "best edge " + pct(best.ev) + " is below " + pct(minEdge) });
+  if (!(best.ev >= minEdge)) return { call: "NO PLAY", reason: "best edge " + pct(best.ev) + " is below " + pct(minEdge), minEdge };
   const g = M.reliability && M.reliability.grade, missing = [];
   if (M.status !== "validated") missing.push("not yet validated on out-of-sample results");
   if (g !== "A" && g !== "B") missing.push("reliability " + (g || "?") + (M.reliability && M.reliability.weakest ? " (weakest: " + M.reliability.weakest.join(", ") + ")" : ""));
-  if (missing.length) return Object.assign(base, { call: "LEAN", reason: missing.join("; ") });
+  if (missing.length) return { call: "NO PLAY", reason: missing.join("; "), minEdge };
   return Object.assign(base, { call: "PLAY", reason: "validated, reliability " + g + ", edge " + pct(best.ev) + " >= " + pct(minEdge) });
 }
 const noVig = (a, b) => { const x = 1 / a, y = 1 / b; return a > 1 && b > 1 ? { a: x / (x + y), b: y / (x + y), margin: x + y - 1 } : null; };

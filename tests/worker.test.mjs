@@ -98,14 +98,15 @@ r = await call("/tt/archive?from=" + day + "&to=" + day); ok(r.body.n === finals
 r = await call("/tt/admin/params", Object.assign({ body: JSON.stringify({ model: "old" }) }, admin)); ok(r.status === 409, "params from another model version refused");
 ok(calls.filter((u) => u.includes("sportybet")).every((u) => u.includes("sr%3Asport%3A20") || u.includes("sr:sport:20")), "SportyBet calls ask for table tennis only");
 r = await call("/tt/predict?eventId=nope"); ok(r.status === 404, "unknown fixture");
-ok(["winner", "firstGame", "total"].every((k) => P.markets[k].verdict && ["PLAY", "LEAN", "NO PLAY"].includes(P.markets[k].verdict.call)) && P.markets.firstGame.verdict.call !== "PLAY", "every market has one verdict; nothing is PLAY without evidence: " + JSON.stringify(P.markets.firstGame.verdict));
+ok(["winner", "firstGame", "total"].every((k) => P.markets[k].verdict && ["PLAY", "NO PLAY"].includes(P.markets[k].verdict.call)) && P.markets.firstGame.verdict.call !== "PLAY", "every market has one verdict; nothing is PLAY without evidence: " + JSON.stringify(P.markets.firstGame.verdict));
 {
   const { verdict } = await import("../worker/engine-run.js");
   const M = (status, grade) => ({ status, reliability: { grade, weakest: ["history"] } });
   const opts = [{ label: "Over 18.5", side: "over", line: 18.5, p: 0.6, odds: 1.9, ev: 0.14 }, { label: "Under 18.5", side: "under", line: 18.5, p: 0.4, odds: 1.9, ev: -0.24 }];
   ok(verdict(M("validated", "B"), opts, 0.02).call === "PLAY" && verdict(M("validated", "B"), opts, 0.02).pick === "Over 18.5", "validated + grade B + edge -> PLAY on the best side");
-  ok(verdict(M("unvalidated", "A"), opts, 0.02).call === "LEAN" && /not yet validated/.test(verdict(M("unvalidated", "A"), opts, 0.02).reason), "unvalidated -> LEAN with the reason");
-  ok(verdict(M("validated", "C"), opts, 0.02).call === "LEAN", "grade C -> LEAN");
+  ok(verdict(M("unvalidated", "A"), opts, 0.02).call === "NO PLAY" && /not yet validated/.test(verdict(M("unvalidated", "A"), opts, 0.02).reason) && verdict(M("unvalidated", "A"), opts, 0.02).pick === undefined, "unvalidated -> NO PLAY with the reason and no side");
+  ok(verdict(M("validated", "C"), opts, 0.02).call === "NO PLAY" && verdict(M("validated", "C"), opts, 0.02).pick === undefined, "grade C -> NO PLAY, no side");
+  ok(verdict(M("validated", "A"), opts, 0.2).pick === undefined, "edge below the minimum -> no side shown");
   ok(verdict(M("validated", "A"), opts, 0.2).call === "NO PLAY", "edge below the minimum -> NO PLAY");
   ok(verdict(M("validated", "A"), [Object.assign({}, opts[0], { odds: null })], 0.02).call === "NO PLAY", "no live price -> NO PLAY");
   ok(verdict({ status: "ineligible", reason: "x" }, opts, 0.02).call === "NO PLAY", "ineligible -> NO PLAY");
