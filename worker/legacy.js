@@ -157,18 +157,21 @@ const todayStart = (now) => Date.parse(dayOf(now) + "T00:00:00Z");
    (on a big slate it would otherwise use every request and the backfill would never run); then the backfill, newest
    day first; with nothing else to do, the snapshot again. */
 export const SNAP_SHARE = 0.5;
-export function nextJob(state, now) {
+export function nextJob(state, now, gapMs) {
+  /* SportyBet's limit is not fixed (17 Dec: refused at 10 min; the gate widened to 30). Every interval stretches with
+     the gate's current gap, so recent finals and the snapshot keep their share and the backfill keeps moving. */
+  const stretch = Math.max(1, (Number(gapMs) || GAP_MS) / GAP_MS);
   if (state.caps.resultsMulti === undefined) return { kind: "probe-results" };
   if (state.caps.upcomingMulti === undefined) return { kind: "probe-upcoming" };
   const sn = state.snap || {}, streams = streamsFor(state);
   const snapJob = { kind: "snapshot", page: sn.page > 1 ? sn.page : 1 };
-  const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY;
+  const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY * stretch;
   for (const s of streams) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
   const due = streams.map((s) => {
     const st = state.streams[s.id] || {}, every = s.tids.length !== 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
     /* from 30 min before the last window's end (late finals are caught again); the first window starts at today 00:00 UTC,
        where the backfill (yesterday and older) takes over, so no day is left out */
-    return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - 30 * 60e3 : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / every };
+    return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - 30 * 60e3 : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / (every * stretch) };
   }).filter((j) => j.over >= 1).sort((a, b) => b.over - a.over);
   if (due.length) return due[0];
   const back = streams.map((s) => { const st = state.streams[s.id] || {}, backTo = st.backTo || todayStart(now); return { kind: "backfill", stream: s, win: [backTo - DAY, backTo - 1], page: st.bPage || 1, backTo }; })
@@ -235,7 +238,7 @@ export async function legacyCron(env, when) {
   if (now < (g.pausedUntil || 0)) return { skipped: "gate_paused", until: g.pausedUntil };
   if ((g.nextAt || 0) - now > 55e3) return { skipped: "gate_busy", nextAt: g.nextAt };
   const state = Object.assign(freshState(), (await getJson(env, K.state, null)).value || {});
-  const job = nextJob(state, now);
+  const job = nextJob(state, now, g.gapMs);
   let res; try { res = await runJob(env, state, job, now); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
   state.jobs = [{ at: now, kind: job.kind, stream: job.stream && job.stream.id || null, page: job.page || null, res }].concat(state.jobs || []).slice(0, 30);
   await putJson(env, K.state, state);
@@ -269,12 +272,22 @@ async function eventRoute(url, env) {
   }
   return jres({ ok: false, error: "event_not_in_snapshot", message: "This match is not in the worker's copy of SportyBet's upcoming list (it may have started, or the list has not been refreshed since it appeared)." }, 404);
 }
+/* Stored-finals coverage for some leagues (pure): `to` = the end of the newest finished results window (oldest among
+   the leagues asked for), `from` = how far back the backfill has reached. 0 when nothing has been read yet. */
+export function coverageOf(state, leagues, now) {
+  const streams = streamsFor(state), keys = new Set(leagues.map((l) => l.key));
+  const mine = streams.filter((s) => s.tids.length !== 1 || SETKA.some((l) => keys.has(l.key) && l.tid === s.tids[0]));
+  const to = mine.map((s) => (state.streams[s.id] || {}).recentTo || 0), from = mine.map((s) => (state.streams[s.id] || {}).backTo || 0);
+  return { to: to.length ? Math.min(...to) : 0, from: from.length && from.every((x) => x > 0) ? Math.max(...from) : 0, ageMin: to.length && Math.min(...to) ? Math.round((now - Math.min(...to)) / 60e3) : null };
+}
 /* Days touched by [start, end] (UTC), at most 100. */
 const daysIn = (start, end) => { const out = []; for (let t = Date.parse(dayOf(start) + "T00:00:00Z"); t <= end && out.length < 100; t += DAY) out.push(dayOf(t)); return out; };
 async function resultsRoute(url, env) {
   const now = Date.now(), start = Number(url.searchParams.get("start")), end = Math.min(Number(url.searchParams.get("end")) || now, now + DAY), page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   if (!Number.isFinite(start) || !(end > start)) return jres({ ok: false, error: "start_end_required" }, 400);
   const ls = leaguesFor(tidsOf(url), true), days = daysIn(start, end);
+  /* how far the stored finals reach: the page must never take an old last 10 for a current one */
+  const stv = (await getJson(env, K.state, null)).value || freshState(), cov = coverageOf(stv, ls, now);
   if (!ls.length) return jres({ ok: true, data: { totalNum: 0, pageSize: 100, page, tournaments: [] } });
   const parts = [], counts = [];
   await Promise.all(ls.map(async (L, li) => {
@@ -293,7 +306,7 @@ async function resultsRoute(url, env) {
   }));
   const total = counts.reduce((s, x) => s + (x || 0), 0);
   const tours = page === 1 ? parts.filter(Boolean).join(",") : "";
-  return textRes('{"ok":true,"source":"worker-store","data":{"totalNum":' + total + ',"pageSize":' + Math.max(100, total) + ',"page":' + page + ',"tournaments":[' + tours + "]}}");
+  return textRes('{"ok":true,"source":"worker-store","coverage":' + JSON.stringify(cov) + ',"data":{"totalNum":' + total + ',"pageSize":' + Math.max(100, total) + ',"page":' + page + ',"coveredTo":' + (cov.to || 0) + ',"coveredFrom":' + (cov.from || 0) + ',"tournaments":[' + tours + "]}}");
 }
 const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
 async function gismoRoute(path, ctx) {
