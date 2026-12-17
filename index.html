@@ -4281,6 +4281,39 @@ function fromGismo(m, leagueName) {
   if (r && (r.sa !== Number(ft.home) || r.sb !== Number(ft.away))) return null;
   return r;
 }
+/* A finished match the provider lists with a final result (e.g. 3-1) but no set scores. It still takes its place in a
+   player's last 10 (so an older match is not pulled in instead), with points shown as unknown ("?"). It is never used
+   for any points figure, H2H, the hidden model or league calibration: it is kept only in the per-player last-10 rows. */
+function ttScorelessMatch(id, t, leagueName, h, a, sa, sb, bo) {
+  sa = Number(sa); sb = Number(sb);
+  if (!h || !a || !Number.isSafeInteger(sa) || !Number.isSafeInteger(sb) || sa === sb || Math.min(sa, sb) < 0) return null;
+  const need = Math.max(sa, sb), fmt = Number.isFinite(ttValidBestOf(bo)) ? ttValidBestOf(bo) : need * 2 - 1;
+  if ((fmt + 1) / 2 !== need || !Number.isFinite(Number(t)) || Number(t) <= 0) return null;
+  return { id: String(id), t: Number(t), lg: leagueName, h: String(h), a: String(a), sa, sb, bo: fmt, sets: [], noScores: true };
+}
+function fromGismoScoreless(m, leagueName) {
+  if (!m || m.walkover || m.cancelled || m.postponed || m.removed || m.retired || !m.status || m.status.name !== "Ended") return null;
+  if (!m.teams || !m.teams.home || !m.teams.away) return null;
+  const p = m.periods || {};
+  for (let i = 1; i <= 15; i++) { const q = p["p" + i]; if (q && (q.home != null || q.away != null)) return null; } /* has set scores: not this case */
+  const ft = p.ft || m.result || {};
+  return ttScorelessMatch("sr:match:" + m._id, (m._dt && m._dt.uts || 0) * 1000, leagueName, m.teams.home.name, m.teams.away.name, ft.home, ft.away, m.bestofsets);
+}
+function fromSportyScoreless(e, leagueName) {
+  if (!e || String(e.matchStatus || "") !== "Ended") return null;
+  const gs = Array.isArray(e.regularTimeScore) && e.regularTimeScore.length ? e.regularTimeScore : Array.isArray(e.gameScore) ? e.gameScore : [];
+  if (gs.length) return null;
+  const ss = String(e.setScore || "").split(":");
+  return ttScorelessMatch(e.eventId, e.estimateStartTime, leagueName, e.homeTeamName, e.awayTeamName, ss[0], ss[1], NaNv);
+}
+/* newest-first merge of a player's scored rows with their scoreless finished matches, cut to the last 10 */
+function ttWithScoreless(rows, scoreless, name, bo, cutoff) {
+  const mine = (scoreless || []).filter((z) => Number(z.bo) === Number(bo) && z.t <= cutoff && z.t >= cutoff - TT_CONFIG.historyDays * 86400000 &&
+    ttVerifiedSamePlayer(z.h, name) !== ttVerifiedSamePlayer(z.a, name)).map((z) => Object.assign({}, z, ttVerifiedSamePlayer(z.h, name) ? { h: name } : { a: name }));
+  if (!mine.length) return rows;
+  const seen = new Set(rows.map((m) => String(m.id)));
+  return rows.concat(mine.filter((z) => !seen.has(String(z.id)))).sort((x, y) => Number(y.t) - Number(x.t)).slice(0, TT_CONFIG.lastN);
+}
 function fromSporty(e, leagueName) {
   const st = String(e.matchStatus || "");
   /* A live "Set N" score can look like a completed BO3 after BO3 support is enabled.
@@ -4599,7 +4632,7 @@ async function ttFetchTargetedHistory(lg, nameA, nameB, bo, idA, idB, asOf) {
    SportyBet paginated results (non-Gismo leagues). A missing market price never
    prevents player statistics from being fetched. */
 async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
-  const all = [], errs = [], coverageErrors = [];
+  const all = [], errs = [], coverageErrors = [], scoreless = [];
   let truncated = false;
   const days = TT_CONFIG.historyDays;
   const cutoff = Number(asOf) || Date.now();
@@ -4647,7 +4680,7 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
           (c.tournaments || []).forEach((t) => {
             if (!utids.includes(String(t._utid))) return;
             (t.matches || []).forEach((m) => {
-              try { add(fromGismo(m, lg.name)); }
+              try { const r = fromGismo(m, lg.name); if (r) add(r); else { const z = fromGismoScoreless(m, lg.name); if (z) scoreless.push(z); } }
               catch (e) { reportSoftFailure("fallback-sportradar-match", e); }
             });
           })
@@ -4678,7 +4711,7 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
         const c = ev && ev.sport && ev.sport.category;
         const leagueName = normLeagueName((c && c.name || "") + " - " + (c && c.tournament && c.tournament.name || ""));
         if (leagueName !== normLeagueName(lg.name)) return;
-        try { add(fromSporty(ev, lg.name)); }
+        try { const r = fromSporty(ev, lg.name); if (r) add(r); else { const z = fromSportyScoreless(ev, lg.name); if (z) scoreless.push(z); } }
         catch (e) { reportSoftFailure("fallback-sportybet-match", e); }
       }));
 
@@ -4721,8 +4754,8 @@ async function ttFetchProviderHistoryFallback(lg, nameA, nameB, bo, asOf) {
   /* Fallback feed IDs may belong to a different provider namespace than the selected
      fixture IDs. Match by a strict, unambiguous participant-name reconciliation here;
      never compare unrelated provider IDs. */
-  const aRows = ttHistoryPlayerRows(pool, nameA, "", lg.name, null, bo, cutoff);
-  const bRows = ttHistoryPlayerRows(pool, nameB, "", lg.name, null, bo, cutoff);
+  const aRows = ttWithScoreless(ttHistoryPlayerRows(pool, nameA, "", lg.name, null, bo, cutoff), scoreless, nameA, bo, cutoff);
+  const bRows = ttWithScoreless(ttHistoryPlayerRows(pool, nameB, "", lg.name, null, bo, cutoff), scoreless, nameB, bo, cutoff);
   let h2hRows = ttHistoryH2HRows(pool, nameA, nameB, "", "", lg.name, bo, cutoff), h2hDays = days;
   /* H2H reaches further back than the 30-day form window, but only while it has fewer than h2hTarget meetings:
      every meeting inside 30 days is kept as before; older ones (newest first) only fill the list up to h2hTarget.
@@ -4813,11 +4846,15 @@ async function ttFetchHistoryResilient(lg, nameA, nameB, bo, idA, idB, asOf) {
       (fallbackError ? "; provider fallback failed: " + fallbackError : ""));
   }
 
-  const combine = (a, b) => dedupeMatches([...(a || []), ...(b || [])]).slice(0, TT_CONFIG.lastN);
+  const combine = (a, b) => {
+    const all = [...(a || []), ...(b || [])], z = all.filter((m) => m && m.noScores), zIds = new Set();
+    const scored = dedupeMatches(all.filter((m) => m && !m.noScores));
+    return scored.concat(z.filter((m) => !zIds.has(String(m.id)) && zIds.add(String(m.id)))).sort((x, y) => Number(y.t) - Number(x.t)).slice(0, TT_CONFIG.lastN);
+  };
   const aRows = combine(primary && primary.aRows, fallback && fallback.aRows);
   const bRows = combine(primary && primary.bRows, fallback && fallback.bRows);
   const h2hRows = dedupeMatches([...(primary && primary.h2hRows || []), ...(fallback && fallback.h2hRows || [])]);
-  const list = dedupeMatches([...(fallback && fallback.list || []), ...(primary && primary.list || []), ...aRows, ...bRows, ...h2hRows]);
+  const list = dedupeMatches([...(fallback && fallback.list || []), ...(primary && primary.list || []), ...aRows, ...bRows, ...h2hRows].filter((m) => m && !m.noScores));
   const completeA = aRows.length >= TT_CONFIG.lastN;
   const completeB = bRows.length >= TT_CONFIG.lastN;
   const identityMode = (rows) => rows.length && rows.every((m) => m.identityMatchMode === "id") ? "id" :
@@ -5182,8 +5219,14 @@ async function fetchStats(_retry) {
   try {
     const hist = await ttFetchHistoryResilient(lg, A, B, bo, f && (f.homeId || f.homeTeamId) || "", f && (f.awayId || f.awayTeamId) || "", asOf);
     if (stale()) { engineDebug("targeted stats for " + A + " v " + B + " discarded (match changed while loading)"); return; }
-    const pa = hist.aRows.slice(0, TT_CONFIG.lastN).map((m) => playerView(m, A)).filter(Boolean);
-    const pb = hist.bRows.slice(0, TT_CONFIG.lastN).map((m) => playerView(m, B)).filter(Boolean);
+    const viewOrUnknown = (m, who) => {
+      if (!m || !m.noScores) return playerView(m, who);
+      const isH = normName(m.h) === normName(who), isA = normName(m.a) === normName(who); if (!isH && !isA) return null;
+      return { won: isH ? m.sa : m.sb, lost: isH ? m.sb : m.sa, ptsW: "?", ptsL: "?", g1W: "?", g1L: "?", deuce: "?", t: m.t, m, noScores: true };
+    };
+    const pa = hist.aRows.slice(0, TT_CONFIG.lastN).map((m) => viewOrUnknown(m, A)).filter(Boolean);
+    const pb = hist.bRows.slice(0, TT_CONFIG.lastN).map((m) => viewOrUnknown(m, B)).filter(Boolean);
+    const unknownN = pa.concat(pb).filter((x) => x.noScores).length;
     const list = hist.list, listH = list;
     const fill = (side, arr) => {
       setVal(side + "FTScored", arr.map((x) => x.ptsW).join(",")); setVal(side + "FTAllowed", arr.map((x) => x.ptsL).join(","));
@@ -5220,6 +5263,7 @@ async function fetchStats(_retry) {
     try { AFDB.log(incomplete ? "WARN" : "SUCCESS", "FETCH", msg); } catch (_e) {}
     const shortA = A + " " + pa.length + "/" + TT_CONFIG.lastN, shortB = B + " " + pb.length + "/" + TT_CONFIG.lastN;
     if (incomplete) { setStatusHTML('<div style="font-weight:bold;">' + escapeHtml("⚠ Last 10 incomplete: " + shortA + ", " + shortB + (hist.truncated ? " (load was cut short — tap Fetch Stats again)" : "")) + "</div>", "err"); addIssue(msg); }
+    else if (unknownN) { setStatusHTML('<div style="font-weight:bold;">' + escapeHtml("⚠ " + unknownN + " match" + (unknownN > 1 ? "es" : "") + " in the last 10 " + (unknownN > 1 ? "have" : "has") + " no set scores from the provider — points shown as ?, so this match is NO PLAY") + "</div>", "err"); addIssue(msg + " · " + unknownN + " last-10 match(es) without set scores (points unknown)"); }
     else setStatusHTML('<div style="font-weight:bold;">' + escapeHtml("Historical games loaded for both players ✅" + (h2.length ? " · H2H " + h2.length : "")) + "</div>", "ok");
   } catch (e) {
     AppState.hidden = null; AppState.histList = null; AppState.histListH = null; AppState.h2hSets = [];
