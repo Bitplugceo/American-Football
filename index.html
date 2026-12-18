@@ -4017,6 +4017,22 @@ const gismo = (path, ttl) => fetchJson(TT_WORKER_URL + "/sr/gismo/" + path, "Spo
    (numeric sr:match ids, prematch). /sporty/tt/* are the table-tennis routes in worker_tt_routes.js (must be deployed). */
 /* self-running TT worker (dedicated tt-engine worker): lines log, results, averages, auto-tuned thresholds, pick settlement */
 const TT_WORKER_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev"; /* the table tennis worker on its own Cloudflare account (worker/, deployed by deploy-tt-worker.yml) */
+/* the debug page's N/100k: today's Cloudflare worker requests on this account (table tennis + ice hockey), UTC day */
+let g_ttUsage = null, g_ttUsageAt = 0, g_ttUsageTimer = null;
+function ttUsageFmt(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(n); }
+function ttUsageBadgeHtml() {
+  const u = g_ttUsage; const txt = u && u.ok ? ttUsageFmt(u.used) + "/100k" : "…/100k";
+  const pct = u && u.ok ? u.used / (u.cap || 100000) : 0; const col = pct >= 0.9 ? "#ff5c61" : pct >= 0.7 ? "#ffcf73" : "#7d8590";
+  return '<span id="ttUsageBadge" title="Cloudflare worker requests today (whole account: table tennis + ice hockey, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
+}
+async function ttUsageRefresh() {
+  if (g_ttUsageTimer) clearTimeout(g_ttUsageTimer);
+  g_ttUsageTimer = setTimeout(() => { const ov = document.getElementById("afdbOverlay"); if (ov && ov.style.display !== "none") ttUsageRefresh(); else g_ttUsageTimer = null; }, 5 * 60e3);
+  if (Date.now() - g_ttUsageAt < 60e3 && g_ttUsage) return;
+  g_ttUsageAt = Date.now();
+  try { const r = await fetch(TT_WORKER_URL + "/usage/v1", { cache: "no-store" }); const j = await r.json(); if (j && j.ok) g_ttUsage = j; } catch (_e) {}
+  const el = document.getElementById("ttUsageBadge"); if (el) el.outerHTML = ttUsageBadgeHtml();
+}
 const sportyTT = async (route, ttl, timeoutMs) => {
   const url = TT_WORKER_URL + "/sporty/tt/" + route;
   const j = await fetchJson(url, "SportyBet(TT worker)", ttl, timeoutMs);
@@ -6385,11 +6401,11 @@ const AFDB = (function () {
       '<div><b style="color:#49d45f;">ISSUE-TT-04</b> &mdash; Engine Report / Debug / Health pages blank. Fixed: analytics view toggles restored.</div>' +
       '<div><b style="color:#49d45f;">ISSUE-TT-05</b> &mdash; Settlement on 0-0 / unfinished scores. Fixed: only a valid final (every set &ge;11 with a 2-point margin, winner reached the format set count) settles; otherwise the pick stays pending and is retried.</div>' +
       "</div></details>";
-    panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;"><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">\ud83d\udd2c AUTO-FETCH DEBUG BRAIN (TT)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" + driftHtml + knownIssuesHtml +
+    panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + ttUsageBadgeHtml() + '<div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">\ud83d\udd2c AUTO-FETCH DEBUG BRAIN (TT)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" + driftHtml + knownIssuesHtml +
       '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>\ud83d\udce1 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' +
       (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
   }
-  function open() { _isOpen = true; const ov = document.getElementById("afdbOverlay"); if (ov) { ov.style.display = "flex"; _render(); } }
+  function open() { _isOpen = true; const ov = document.getElementById("afdbOverlay"); if (ov) { ov.style.display = "flex"; _render(); } ttUsageRefresh(); }
   function close() { _isOpen = false; const ov = document.getElementById("afdbOverlay"); if (ov) ov.style.display = "none"; }
   async function runTestFetch() {
     let n = 0;

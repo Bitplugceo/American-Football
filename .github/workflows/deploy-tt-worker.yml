@@ -29,6 +29,7 @@ jobs:
           node tests/legacy.test.mjs
           node tests/gate-turns.test.mjs
           node tests/book.test.mjs
+          node tests/usage.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
       #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
@@ -93,6 +94,9 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
           K="$(printf '%s' "$ADMIN" | tr -d '[:space:]')"
           if [ -n "$K" ]; then printf '%s' "$K" | npx --yes wrangler@latest secret put TT_ADMIN_KEY --config wrangler.toml; else echo "TT_ADMIN_KEY not set: admin routes stay closed (params and evidence cannot be uploaded)"; fi
+          # the debug page's N/100k badge: the worker reads today's request count from Cloudflare's analytics (read-only use)
+          printf '%s' "$CLOUDFLARE_API_TOKEN" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
+          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@latest secret put CF_USAGE_ACCOUNT --config wrangler.toml
 
       - name: Check the deployed worker
         env:
@@ -101,3 +105,4 @@ jobs:
           sleep 10
           curl -s "$URL/health" | head -c 600; echo
           curl -s "$URL/tt/health" | head -c 1500; echo
+          curl -s "$URL/usage/v1"; echo

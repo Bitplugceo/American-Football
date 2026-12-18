@@ -29,3 +29,5 @@ jobs:
         run: node tests/gate-turns.test.mjs
       - name: Book on SportyBet routes
         run: node tests/book.test.mjs
+      - name: N/100k usage route
+        run: node tests/usage.test.mjs

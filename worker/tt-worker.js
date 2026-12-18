@@ -26,6 +26,7 @@
    Secrets: TT_ADMIN_KEY (admin routes; without it they are closed). */
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
+import { usageRoute } from "./usage.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
 import { sportyResults, sportyUpcoming, gismoDay } from "./sources.js";
 import { fixtureOf, isDoublesFixture } from "./lines.js";
@@ -114,6 +115,7 @@ export async function cronPass(env, when) {
 /* ---------------- routes ---------------- */
 async function route(request, env) {
   const url = new URL(request.url), p = url.pathname, q = (k) => url.searchParams.get(k);
+  if (p === "/usage/v1") return usageRoute(env, json); /* the debug page's N/100k badge (whole account: table tennis + ice hockey) */
   if (p === "/health") return json({ ok: true, build: BUILD, model: MODEL_VERSION, data: DATA_VERSION, store: hasStore(env), gate: gateMode(env), admin: !!String(env && env.TT_ADMIN_KEY || "").trim(), meta: (await getJson(env, "meta.json", null)).value });
   if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
   if (p === "/tt/status") {
