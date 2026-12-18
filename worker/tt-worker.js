@@ -27,6 +27,7 @@
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
 import { usageRoute } from "./usage.js";
+import { picksGet, picksPost, settlePicks, SETTLE_EVERY_MIN } from "./picks.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
 import { sportyResults, sportyUpcoming, gismoDay } from "./sources.js";
 import { fixtureOf, isDoublesFixture } from "./lines.js";
@@ -38,7 +39,7 @@ import { DATA_VERSION } from "../engine/tt-data.js";
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "tt-worker-v3.2.0";
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin, X-TT-Key" };
 const json = (body, status) => new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS) });
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 const daysBetween = (a, b) => { const out = []; for (let t = Date.parse(a + "T00:00:00Z"); t <= Date.parse(b + "T00:00:00Z"); t += 864e5) out.push(dayOf(t)); return out; };
@@ -190,10 +191,21 @@ async function route(request, env) {
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    try { const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr; return await route(request, env); } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
+    try {
+      if (new URL(request.url).pathname === "/tt/picks") {
+        if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
+        const r = request.method === "POST" ? await picksPost(request, env) : request.method === "GET" ? await picksGet(request, new URL(request.url), env) : { status: 405, body: { ok: false, error: "method_not_allowed" } };
+        return json(r.body, r.status);
+      }
+      const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr; return await route(request, env);
+    } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
   },
   /* The cron serves the page (legacy.js): at most one SportyBet request per run, 10 min apart. The v3 steps (cronPass:
      full-slate snapshots, every results page, backfill pages, ratings) would spend that budget many times over, so they
      are not scheduled; they stay callable through /tt/admin/cron. */
-  async scheduled(event, env, ctx) { ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
+  async scheduled(event, env, ctx) {
+    /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */
+    const at = (event && event.scheduledTime) || Date.now();
+    if (hasStore(env) && new Date(at).getUTCMinutes() % SETTLE_EVERY_MIN === 0) ctx.waitUntil(settlePicks(env, at).then((r) => console.log("settle", JSON.stringify(r))).catch((e) => console.log("settle failed", String(e && e.message || e))));
+    ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
 };

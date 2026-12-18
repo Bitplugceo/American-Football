@@ -33,3 +33,5 @@ jobs:
         run: node tests/usage.test.mjs
       - name: Bigger SportyBet pages (learnt, never an extra request)
         run: node tests/pagesize.test.mjs
+      - name: Tracked picks stored and settled by the worker
+        run: node tests/picks.test.mjs

@@ -14,7 +14,7 @@
      GET /tt/health                     build, gate, what SportyBet accepted, snapshot and results coverage, last cron jobs
      GET /tt/results                    {ok, rows: []}  (the page's archive call; the page rebuilds from /sporty/tt/results)
      /tt/history /tt/offsets /tt/thresholds  {ok:false} so the page uses its own fallbacks at once
-     GET /tt/picks                      {ok, rows: []}   POST: {ok:false} (pick sync is not part of this worker yet)
+     GET/POST /tt/picks                 tracked picks, stored and settled by the worker (picks.js)
 
    Cron (every 5 minutes; at most ONE SportyBet request per run, and only when the gate is free):
      1. probe, once: does SportyBet honour several tournamentId values in one request (results and upcoming)?
@@ -72,6 +72,17 @@ export function compactResult(ev, L) {
 export const IN_PLAY = /^(set \d|game \d|\d(st|nd|rd|th) (set|game)|break|pause|started|in progress|not start)/i;
 export const storable = (ev) => ev && ev.eventId && Number(ev.estimateStartTime) > 0 && !IN_PLAY.test(String(ev.matchStatus || "")) && String(ev.matchStatus || "") !== "";
 
+/* A stored Setka final by event id, searched in the three Setka day files around its start (for the pick settler). */
+export async function findStoredFinal(env, eventId, startMs) {
+  const id = String(eventId || ""), t = Number(startMs) || Date.now();
+  const days = [...new Set([dayOf(t - DAY), dayOf(t), dayOf(t + DAY)])];
+  for (const L of SETKA) for (const d of days) {
+    const txt = await getText(env, K.day(L.key, d)); if (!txt || txt.indexOf(id) < 0) continue;
+    let rows = []; try { rows = JSON.parse(txt); } catch (_e) { rows = []; }
+    const hit = (rows || []).find((r) => r && r.eventId === id); if (hit) return hit;
+  }
+  return null;
+}
 /* ---------- R2 keys ---------- */
 const K = { state: "sb/state.json", snap: "sb/snapshot.json", list: (k) => "sb/list/" + k + ".json", day: (k, d) => "sb/res/" + k + "/" + d + ".json", index: (k) => "sb/res/" + k + "/index.json" };
 async function getText(env, key) { if (!hasStore(env)) return null; const o = await env.TT_BUCKET.get(PREFIX + key); return o ? o.text() : null; }
@@ -380,13 +391,12 @@ export async function legacyRoute(request, env, ctx, build) {
     const r = await bookSelections(env, c.selections); const st = r.status; delete r.status; return jres(r, st);
   }
   const isSporty = p.startsWith("/sporty/tt/");
-  if (!isSporty && !["/tt/results", "/tt/history", "/tt/offsets", "/tt/thresholds", "/tt/picks"].includes(p)) return null;
+  if (!isSporty && !["/tt/results", "/tt/history", "/tt/offsets", "/tt/thresholds"].includes(p)) return null;
   if (!hasStore(env)) return jres({ ok: false, error: "no_r2_binding" }, 503);
   if (p === "/sporty/tt/list") return listRoute(url, env);
   if (p === "/sporty/tt/event") return eventRoute(url, env);
   if (p === "/sporty/tt/results") return resultsRoute(url, env);
   if (isSporty) return jres({ ok: false, error: "not_found" }, 404);
   if (p === "/tt/results") return jres({ ok: true, rows: [], note: "the page rebuilds Setka history from /sporty/tt/results and Sportradar leagues from gismo" });
-  if (p === "/tt/picks") return request.method === "GET" ? jres({ ok: true, rows: [] }) : jres({ ok: false, error: "picks_sync_not_enabled" }, 501);
   return jres({ ok: false, error: "not_served", message: "The page uses its own fallback for " + p }, 404);
 }

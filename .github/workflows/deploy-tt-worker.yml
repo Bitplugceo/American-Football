@@ -31,6 +31,7 @@ jobs:
           node tests/book.test.mjs
           node tests/usage.test.mjs
           node tests/pagesize.test.mjs
+          node tests/picks.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
       #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
