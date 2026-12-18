@@ -7446,7 +7446,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
     <div id="apStatus">Choose leagues and tap Predict.</div>
     <!-- UI change: tap the grey mode label itself to switch between Normal and Hard qualification. -->
     <div id="bbStrictQualificationControl">
-      <button type="button" id="bbDisableStrictQualification" hidden style="display:none" data-mode="normal" aria-pressed="true" aria-label="Normal prediction mode. Tap to switch to Hard mode.">Normal</button>
+      <button type="button" id="bbDisableStrictQualification" data-mode="hard" aria-pressed="false" aria-label="Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.">Hard</button>
     </div>
     <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
   </div>
@@ -8193,7 +8193,7 @@ async function predictOne(g) {
     g.at = Date.now(); g.prediction = null; delete g.projections; g.best = null; g.alts = []; return;
   }
 
-  var r = await ttPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: apHardModeEnabled() });
+  var r = await ttPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: window.ttPredMode() !== "normal" });
   if (!ctx.want) return;
   g.at = Date.now(); g.err = ""; g.errorDetail = ""; g.diagnostic = r.diagnostic || null; g.eventId = String(g.value);
   if (isFinite(Number(r.bo))) g.bo = Number(r.bo);
@@ -8668,10 +8668,28 @@ function ttSpecialLeg(mk, side, pick, pSide, odds, recentSamples, h2, line, book
 }
 /* Shared Total / 1st Set decision used by BOTH manual Run and Auto Parlay: evaluate() plus the H2H gate (2-5 valid meetings with eventId). */
 function ttH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavailable (need 2–5 valid meetings)" : "H2H " + hh.support + "/" + hh.n + " (need " + hh.required + ")"; }
+/* [TT-MODE-V1] Normal / Hard / Strong prediction modes (basketball parity, owner order 18 Dec 2026), one choice for the
+   home Run and the Auto Parlay, saved on the device; the automatic whole-slate run uses the default, Hard.
+     Normal: the same-market H2H verdict is shown but never vetoes a pick.
+     Hard:   a pick needs the same-market H2H support (2-5 latest valid meetings, 60%); otherwise NO PLAY.
+     Strong: Hard, and only Grade A picks (the engine's top confidence tier) are played. */
+var TT_PRED_MODE_KEY = "TT_PRED_MODE_V1";
+function ttPredMode() {
+  try {
+    if (window.TT_SHADOW) return "hard";
+    var c = document.getElementById("bbDisableStrictQualification");
+    var m = c && c.dataset.mode ? String(c.dataset.mode).toLowerCase() : String(localStorage.getItem(TT_PRED_MODE_KEY) || "hard").toLowerCase();
+    return m === "normal" || m === "strong" ? m : "hard";
+  } catch (_e) { return "hard"; }
+}
+window.ttPredMode = ttPredMode; window.TT_PRED_MODE_KEY = TT_PRED_MODE_KEY; /* the Auto Parlay script reads the same mode */
 function ttDecideLeg(k, L, model, line, ctx, h2, strictH2H) {
-  const p = evaluate(k, L, model, line, ctx);
+  const p = evaluate(k, L, model, line, ctx), mode = ttPredMode();
   const hh = p.side ? ttH2HEvidence(h2, k, p.side, p.line) : null;
-  if (strictH2H !== false && p.pick !== "NO PLAY" && hh && hh.status !== "PASS") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: ttH2HGateReason(hh), h2hEvidence: hh }), hh, gated: true };
+  const strict = strictH2H === undefined ? mode !== "normal" : strictH2H !== false;
+  if (strict && p.pick !== "NO PLAY" && hh && hh.status !== "PASS") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: ttH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
+  if (mode === "strong" && p.pick !== "NO PLAY" && p.grade !== "A") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: "STRONG MODE: only Grade A picks are played; this one is Grade " + (p.grade || "NaN") + ". " + (p.reason || ""), blockedPick: p.pick, strongModeBlocked: true }), hh, gated: false };
+  if (!strict && p.pick !== "NO PLAY" && hh && hh.status !== "PASS") p.reason = (p.reason || "") + " Normal mode: H2H " + (hh.status === "UNAVAILABLE" ? "unavailable" : hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + ")") + ", not applied.";
   return { p, hh, gated: false };
 }
 /* Expose the single-source market validators to the manual Run panel. The Auto Parlay implementation
@@ -9704,35 +9722,25 @@ var TT_AP_INTENT_MAX_MS = 12 * 60 * 60 * 1000;
 var TT_AP_NOTIFY_ASKED_KEY = "TT_AP_NOTIFY_ASKED_V1";
 var TT_AP_RI_HISTORY_KEY = "TT_AP_REVERSE_AUDITS_V1";
 var ttApRi = { running: false, last: null };
-function apHardModeEnabled() {
-  return false; /* no modes (owner order, same as the tennis Auto Parlay): one qualification rule; the Normal/Hard button is hidden */
-  try {
-    var control = $("bbDisableStrictQualification");
-    if (control) return String(control.dataset.mode || "normal").toLowerCase() === "hard";
-    return localStorage.getItem(TT_AP_STRICT_KEY) === "hard";
-  } catch (_e) { return false; }
-}
-function apSetQualificationMode(control, hard, persist) {
-  hard = hard === true;
+function apHardModeEnabled() { return window.ttPredMode() !== "normal"; } /* [TT-MODE-V1] one mode for the home Run and the Auto Parlay */
+function apSetQualificationMode(control, mode, persist) {
+  mode = mode === "normal" || mode === "strong" ? mode : "hard";
   if (control) {
-    control.dataset.mode = hard ? "hard" : "normal";
-    control.textContent = hard ? "Hard" : "Normal";
-    control.setAttribute("aria-pressed", hard ? "true" : "false");
-    control.setAttribute("aria-label", hard
-      ? "Hard mode. Applies the additional table-tennis H2H qualification veto. Tap to switch to Normal."
-      : "Normal mode. Keeps standard projection and H2H blending without the extra H2H veto. Tap to switch to Hard.");
-    control.title = hard
-      ? "Hard: enforce the additional H2H qualification veto where historical H2H is available. Tap to switch to Normal."
-      : "Normal: use standard projection and H2H blending without the additional H2H veto. Existing model thresholds remain unchanged. Tap to switch to Hard.";
+    control.hidden = false; control.style.display = "";
+    control.dataset.mode = mode;
+    control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
+    control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
+    control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification." : mode === "strong" ? "Strong prediction mode: Hard rules plus only Grade A picks. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.");
+    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus only Grade A picks are played. Tap to switch to Normal." : "Hard: a pick needs same-market H2H support (2-5 latest meetings, 60%). Tap to switch to Strong.";
   }
-  if (persist) { try { localStorage.setItem(TT_AP_STRICT_KEY, hard ? "hard" : "normal"); } catch (_e) {} }
+  if (persist) { try { localStorage.setItem(window.TT_PRED_MODE_KEY, mode); } catch (_e) {} }
 }
 function apInitQualificationMode() {
   var control = $("bbDisableStrictQualification"); if (!control) return;
-  var hard = false; try { hard = localStorage.getItem(TT_AP_STRICT_KEY) === "hard"; } catch (_e) {}
-  apSetQualificationMode(control, hard, false);
+  var mode = "hard"; try { mode = String(localStorage.getItem(window.TT_PRED_MODE_KEY) || "hard"); } catch (_e) {}
+  apSetQualificationMode(control, mode, false);
   if (control.dataset.ttBound === "1") return;
-  control.addEventListener("click", function () { apSetQualificationMode(control, !apHardModeEnabled(), true); render(); renderParlay(); });
+  control.addEventListener("click", function () { var cur = window.ttPredMode(); apSetQualificationMode(control, cur === "normal" ? "hard" : cur === "hard" ? "strong" : "normal", true); render(); renderParlay(); });
   control.dataset.ttBound = "1";
 }
 function apIntentSet() { try { localStorage.setItem(TT_AP_INTENT_KEY, JSON.stringify({ at: Date.now(), dk: dayKeyOf(S.cfg.day) })); } catch (_e) {} }
