@@ -1,0 +1,81 @@
+name: Table tennis whole-slate run
+
+# Owner order 18 Dec 2026 ("a feature for an engine is a feature for all"; LOCK-46 lifted for the page's own picks):
+# opens the page headless every hour and runs every match starting within the next 2 h the way a user would. Picks the
+# page makes are tracked as Auto and synced to the worker, which settles them 24/7. No request goes to SportyBet: the
+# page reads the worker's stored snapshot, and the run fails if any request ever reached SportyBet directly.
+# Like the tennis run, each run starts the next one about an hour after it began (GitHub's hourly schedule is unreliable);
+# the schedule stays as a backup and a run is only started when no other run of this workflow is queued or running.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Most matches to run"
+        default: "60"
+      horizon_h:
+        description: "Run matches starting within this many hours"
+        default: "2"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency: { group: tt-shadow-run, cancel-in-progress: false }
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Note the start time
+        run: echo "RUN_T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm init -y >/dev/null
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+      # ENGINE-LOCK-V3: unlock once for this run (the PIN never leaves the secrets; the token is masked in the log)
+      - name: Unlock the worker for this run
+        env:
+          PIN: ${{ secrets.TT_ENGINE_PIN || secrets.ENGINE_PIN || secrets.BB_ENGINE_PIN || secrets.PIN || secrets.ENGINE_LOCK_PIN || secrets.LOCK_PIN || secrets.APP_PIN }}
+          URL: https://thebetceo-tabletennis.dianatiaseca06.workers.dev
+        run: |
+          P="$(printf '%s' "$PIN" | tr -d '[:space:]')"
+          if [ -z "$P" ]; then echo "::warning::no PIN secret: the locked worker will refuse the run"; exit 0; fi
+          J="$(printf '{"pin":"%s"}' "$P" | curl -s -X POST -H 'Content-Type: text/plain' --data-binary @- "$URL/lock/v1/unlock")"
+          T="$(printf '%s' "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true)"
+          if [ -n "$T" ]; then echo "::add-mask::$T"; echo "ENGINE_LOCK_TOKEN=$T" >> "$GITHUB_ENV"; echo "unlocked for this run"; else echo "::warning::could not unlock the worker: $(printf '%s' "$J" | head -c 160)"; fi
+      # 70k background / 30k app (owner order 18 Dec 2026): the worker reports the whole table tennis + ice hockey account's
+      # real count for today (Cloudflare analytics); the run is skipped at 70,000. A run costs about 8 worker requests a match.
+      - name: Check today's Cloudflare usage
+        id: cf
+        env:
+          URL: https://thebetceo-tabletennis.dianatiaseca06.workers.dev
+        run: |
+          J="$(curl -s "$URL/usage/v1?lk=${ENGINE_LOCK_TOKEN:-}" || true)"
+          U="$(printf '%s' "$J" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(int(d["used"]) if d.get("ok") else "")' 2>/dev/null || true)"
+          if [ -z "$U" ]; then echo "usage unreadable: run allowed"; exit 0; fi
+          echo "table tennis account requests today: $U of 100,000 (background stops at 70,000)"
+          if [ "$U" -ge 70000 ]; then echo "over=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Run the slate
+        if: steps.cf.outputs.over != '1'
+        env:
+          SHADOW_MAX: ${{ github.event.inputs.max || '60' }}
+          SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '2' }}
+        run: node tools/shadow-run.js
+      - name: Start the next run in about an hour
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          WAIT=$(( RUN_T0 + 3600 - $(date +%s) )); [ "$WAIT" -lt 300 ] && WAIT=300
+          echo "next run in $WAIT s"; sleep "$WAIT"
+          OTHERS=$(for st in queued pending waiting requested in_progress; do gh run list -R "$GITHUB_REPOSITORY" -w shadow-run.yml -s "$st" --json databaseId -q '.[].databaseId'; done | grep -v "^${GITHUB_RUN_ID}$" | grep -c . || true)
+          if [ "$OTHERS" != "0" ]; then echo "another run is already queued or running: not starting one"; exit 0; fi
+          gh workflow run shadow-run.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start the next run (the schedule remains)"

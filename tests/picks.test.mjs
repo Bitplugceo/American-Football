@@ -69,5 +69,20 @@ const r2 = await W.fetch(new Request("https://tt.local/tt/picks?since=0", { head
 ok((await r2.json()).rows.length === 0, "another sync key sees none of these picks");
 const o = await W.fetch(new Request("https://tt.local/tt/picks", { method: "OPTIONS" }), env, {});
 ok(/X-TT-Key/.test(o.headers.get("Access-Control-Allow-Headers") || ""), "preflight allows the sync key header");
+/* TT-SHADOW-V1: the whole-slate run's picks come back to every device with what the tracker shows; your same bet stays Auto */
+{ const fut = now + 5 * 3600e3, id = "sr:match:77990001";
+  await call("/tt/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks: [pk({ eventId: id, marketKey: "ft", side: "UNDER", line: 76.5, eventDate: fut })] }) });
+  let g = (await call("/tt/picks?since=" + (now - 864e5))).body.rows.find((x) => x.id === id);
+  ok(g && g.src === "" && g.play === true && g.h === "A" && g.start === fut, "a pick you made comes back with no src (yours)");
+  await call("/tt/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks: [pk({ eventId: id, marketKey: "ft", side: "UNDER", line: 76.5, eventDate: fut, src: "shadow", pick: "UNDER 76.5", grade: "B", proj: 72.1, edge: -4.4, mv: "v3" })] }) });
+  g = (await call("/tt/picks?since=" + (now - 864e5))).body.rows.filter((x) => x.id === id);
+  ok(g.length === 1 && g[0].src === "shadow", "the auto run making the same bet keeps one row and marks it Auto");
+  const id2 = "sr:match:77990002";
+  await call("/tt/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks: [pk({ eventId: id2, marketKey: "h1", side: "OVER", line: 18.5, eventDate: fut, src: "shadow", pick: "OVER 18.5", grade: "A", proj: 20.2, edge: 1.7 })] }) });
+  g = (await call("/tt/picks?since=" + (now - 864e5))).body.rows.find((x) => x.id === id2);
+  ok(g && g.src === "shadow" && g.pick === "OVER 18.5" && g.grade === "A" && g.proj === 20.2 && g.edge === 1.7 && g.mk === "h1", "an auto pick carries pick, grade, projection and edge");
+  await call("/tt/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks: [pk({ eventId: "sr:match:77990003", marketKey: "ft", side: "OVER", line: 70.5, eventDate: fut, src: "worker-diag" })] }) });
+  g = (await call("/tt/picks?since=" + (now - 864e5))).body.rows.find((x) => x.id === "sr:match:77990003");
+  ok(g && g.src === "", "any other src is not stored (only the page's own run is Auto)"); }
 console.log("tracked picks tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

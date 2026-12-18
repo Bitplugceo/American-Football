@@ -29,7 +29,12 @@ export function cleanPick(p) {
   if (!["ft", "h1"].includes(mk) || !["OVER", "UNDER"].includes(side) || !Number.isFinite(line) || !(t > 0) || !/^sr:match:[\w|+=-]{1,80}$/.test(id)) return null;
   const sig = String(p.signature || id + "|" + mk); if (sig.length > 140) return null;
   const bo = Number(p.bo);
-  return { sig, p: { eventId: id, eventDate: t, marketKey: mk, side, line, bo: [3, 5, 7].includes(bo) ? bo : null, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60) } };
+  return { sig, p: { eventId: id, eventDate: t, marketKey: mk, side, line, bo: [3, 5, 7].includes(bo) ? bo : null, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
+    /* TT-SHADOW-V1 (owner order 18 Dec 2026, LOCK-46 lifted for page-made auto picks): the whole-slate run's picks carry
+       src "shadow" and the fields the tracker shows, so every device can list them as Auto */
+    src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 40), grade: String(p.grade || "").slice(0, 8),
+    proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
+    mv: String(p.mv || "").slice(0, 40), created: Number(p.createdAt) > 0 ? Number(p.createdAt) : Date.now() } };
 }
 const sameBet = (a, b) => a && b && a.eventId === b.eventId && a.marketKey === b.marketKey && a.side === b.side && Number(a.line) === Number(b.line);
 
@@ -46,6 +51,7 @@ export async function picksPost(request, env) {
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
+        else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } } /* the same bet made by you and by the auto run stays Auto */
         else if (!sameBet(ex.p, c.p)) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, note: "re-run changed the bet" }; updated++; }
       });
       return doc;
@@ -60,7 +66,8 @@ export async function picksGet(request, url, env) {
   const rows = [];
   for (let t = since - DAY; t <= now + 2 * DAY; t += DAY) {
     const doc = (await getJson(env, key(user, dayOf(t)), null)).value;
-    Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY) rows.push({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey === "ft" ? "238" : "h1", id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side }); });
+    Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY) rows.push({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey === "ft" ? "238" : "h1", id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
+      src: r.p.src || "", lg: r.p.league, bo: r.p.bo, h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", play: true }); });
   }
   return { status: 200, body: { ok: true, n: rows.length, rows } };
 }

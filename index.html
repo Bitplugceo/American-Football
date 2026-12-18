@@ -3801,6 +3801,7 @@ body.dark-mode .tracker-analytics-section-head {
 "use strict";
 /* ===== LOCK-46..60 — AUDIT FIX REV 2 (15 Oct 2026) — owner-approved, intentional, DO NOT REVERT without the owner =====
    LOCK-46 auto picks off: worker-generated picks are never imported (TT_IMPORT_WORKER_PICKS=false); they are also excluded from the record.
+   LOCK-46 update (owner, 18 Dec 2026): picks made by the page's OWN whole-slate run (tools/shadow-run.js, the same Run button and gates, src "shadow") are imported as Auto; old worker-generated picks stay off.
    LOCK-47 a PLAY needs a fetched SportyBet price for the exact line (TT_REQUIRE_PRICE); typed/unpriced lines are NO PLAY.
    Static league exclusions removed; all supported leagues use the same data-quality and market-value gates.
    Calibration diagnostics do not hard-block an otherwise computable projection.
@@ -5698,7 +5699,7 @@ function ttNoHistoryFallback(market, line, bo, bookOdds, leagueProfile) {
   if (Math.abs(edge) < minEdge) return noPlay(market, ln, proj, "NO-HIST value threshold not met: edge " + (edge > 0 ? "+" : "") + edge.toFixed(1) + "; need at least ±" + minEdge.toFixed(1) + " points.", leanFields);
   if (pSide < TT_NO_HISTORY.minProb) return noPlay(market, ln, proj, "NO-HIST probability " + fmtPct(pSide) + " is below the conservative " + fmtPct(TT_NO_HISTORY.minProb) + " floor.", leanFields);
 
-  const price = numericOdds(side === "OVER" ? o.over : o.under);
+  const price = ((v) => { const n = Number(v); return Number.isFinite(n) && n > 1 ? n : NaNv; })(side === "OVER" ? o.over : o.under); /* numericOdds lives in another script's scope (18 Dec 2026: "numericOdds is not defined" stopped NO-HIST picks) */
   const book = side === "OVER" ? o.overBook : o.underBook;
   if (!(price > 1)) return noPlay(market, ln, proj, "No active SportyBet price for " + side + " at exactly " + ln + ".", leanFields);
   if (typeof bookComplete === "function" && !bookComplete(book)) return noPlay(market, ln, proj, "SportyBet did not return complete event, market, specifier and outcome IDs for this side.", leanFields);
@@ -6151,7 +6152,7 @@ function trackPicks(list, lg, A, B) {
     const sig = f.eventId + "|" + p.marketKey; const ex = g_tracker.picks.find((x) => x.signature === sig);
     const fields = { bo: AppState.bo, line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, noVig: isFiniteVal(p.noVig) ? p.noVig : null, mEdge: isFiniteVal(p.mEdge) ? p.mEdge : null, mv: TT_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, odds: isFiniteVal(p.oddsUsed) ? p.oddsUsed : isFiniteVal(p.odds) ? p.odds : NaNv, ev: isFiniteVal(p.ev) ? Math.round(p.ev * 1000) / 1000 : NaNv };
     if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { const was = Object.keys(fields).reduce((o, k) => { o[k] = ex[k]; return o; }, {}); if (JSON.stringify(was) !== JSON.stringify(fields)) { const moved = ex.line !== p.line || ex.side !== p.side; Object.assign(ex, fields); ex.synced = false; if (moved) addIssue("Tracked pick refreshed with the latest run: " + p.pick); } } return; } /* LOCK-58: every field follows the latest pre-match run */ /* a pending pre-match pick follows the latest run; settled/started picks are never rewritten */
-    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: TT_MARKETS[p.marketKey].label, sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, fields));
+    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: TT_MARKETS[p.marketKey].label, sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, window.TT_SHADOW ? { src: "shadow", autoPick: true } : {}, fields)); /* TT-SHADOW-V1: the whole-slate run's picks are Auto */
   });
   trackerSave(); renderTracker(); syncPicksToWorker();
 }
@@ -6379,11 +6380,13 @@ async function pullWorkerPicks() {
     const have = new Map(g_tracker.picks.map((p) => [p.signature, p])); let added = 0, upd = 0;
     (j.rows || []).forEach((x) => {
       if (!x.src) return; const mk = x.mk === "238" ? "ft" : "h1"; const ex = have.get(x.sig);
+      /* your own pick that is the same bet as the auto run's stays one row, shown as Auto (owner order 18 Dec 2026) */
+      if (ex && !ex.src && x.src === "shadow" && ex.side === x.side && Number(ex.line) === Number(x.line)) { ex.src = "shadow"; ex.autoPick = true; upd++; }
       if (ex) { if (ex.src === x.src && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; ex.settledAt = x.settled || Date.now(); upd++; } return; }
-      if (!TT_IMPORT_WORKER_PICKS) return; /* auto-generated worker pick: do not add it */
+      if (!TT_IMPORT_WORKER_PICKS && x.src !== "shadow") return; /* old worker-generated picks stay out (LOCK-46); the page's own whole-slate run (src "shadow") comes in as Auto */
       if (x.play === false) return; /* no LEAN picks: only qualified picks are tracked */
       const lean = false;
-      g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, bo: x.bo, homeTeam: x.h || "Player A", awayTeam: x.a || "Player B", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: TT_MARKETS[mk].label, line: x.line, side: x.side, pick: (lean ? "LEAN " : "") + x.side + " " + x.line, grade: lean ? "LEAN" : "PLAY", proj: x.proj, edge: x.edge, lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true });
+      g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, bo: x.bo, homeTeam: x.h || "Player A", awayTeam: x.a || "Player B", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: TT_MARKETS[mk].label, line: x.line, side: x.side, pick: x.pick || ((lean ? "LEAN " : "") + x.side + " " + x.line), grade: x.grade || (lean ? "LEAN" : "PLAY"), proj: isFiniteVal(x.proj) ? x.proj : NaNv, edge: isFiniteVal(x.edge) ? x.edge : NaNv, autoPick: x.src === "shadow", lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true });
       added++;
     });
     if (added || upd) { g_tracker.picks.sort((a, b) => b.eventDate - a.eventDate); trackerSave(); renderTracker(); }
@@ -6717,7 +6720,7 @@ function renderTracker() {
   }
   panel.classList.add("tracker-hidden"); panel.style.display = "none"; panel.innerHTML = "";
   /* All / My picks / Auto filter, same chips as basketball (BB-AUTO-PICKS-V1). Auto = picks that came from the worker
-     (autoPick or a worker src); LOCK-46 keeps worker picks out today, so Auto is empty until that is switched on. The record counts all. */
+     (autoPick or a worker src); Auto = the page's own whole-slate run (src "shadow", LOCK-46 update 18 Dec 2026); old worker picks stay out. The record counts all. */
   const _af = window.__ttAutoFilter === "mine" || window.__ttAutoFilter === "auto" ? window.__ttAutoFilter : "all";
   const _isAuto = (p) => !!(p && (p.autoPick === true || p.src));
   try {
@@ -8576,7 +8579,7 @@ function trackIt(r, f, lg, plays) {
     const sig = f.eventId + "|" + p.mk, ex = g_tracker.picks.find((x) => x.signature === sig);
     const fields = { bo: r.bo, line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, noVig: isFiniteVal(p.noVig) ? p.noVig : null, mEdge: isFiniteVal(p.mEdge) ? p.mEdge : null, mv: TT_MODEL_VERSION, modelVersion: TT_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0), odds: r1(p.odds), ev: r1(p.ev) };
     if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { Object.assign(ex, fields); ex.synced = false; } return; }
-    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: TT_MARKETS[p.mk].label, sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, fields));
+    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: TT_MARKETS[p.mk].label, sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, window.TT_SHADOW ? { src: "shadow", autoPick: true } : {}, fields)); /* TT-SHADOW-V1: the whole-slate run's picks are Auto */
   });
   trackerSave(); renderTracker(); syncPicksToWorker(); r.tracked = true;
 }
