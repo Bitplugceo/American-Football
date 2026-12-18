@@ -10459,6 +10459,20 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();
 })();
 </script>
+<script id="copy-confirm-v1">/* COPY-CONFIRM-V1 (owner order 18 Dec 2026): the 📋 copy buttons in the Learning / tracker header sit next to the ✕
+   and were pressed by mistake. A copy now starts only after you confirm it; Cancel does nothing at all. The check runs
+   in the capture phase, before any copy handler of the button, so no copy work starts until you say yes. */
+(function () {
+  "use strict";
+  var IDS = { trackerCopyDataBtn: "Copy the whole Learning page / report now?", trackerCopyDataJsonBtn: "Copy the tracker data as JSON now?" };
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest("#trackerCopyDataBtn, #trackerCopyDataJsonBtn") : null;
+    if (!t) return;
+    if (window.confirm(IDS[t.id] || "Copy now?")) return;
+    ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+  }, true);
+})();
+</script>
 </body>
 <!-- TN-BLK-001 END -->
 </html>
