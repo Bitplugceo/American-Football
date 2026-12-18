@@ -7384,7 +7384,6 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
     <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
      
     <button type="button" class="apTool" id="apSettingsBtn">⚙ Settings</button>
-    <button type="button" class="apTool" id="apReversePageBtn" title="Open Reverse Intelligence" aria-label="Open Reverse Intelligence" aria-haspopup="dialog">🧠</button>
   </div>
   <div id="apStatusRow">
     <div id="apStatus">Choose leagues and tap Predict.</div>
@@ -7463,34 +7462,6 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
       <div id="apSplitOut"></div>
       <div id="apBookingsWrap"></div>
       <div id="apRandWrap"></div>
-    </div>
-  </div>
-  <div id="apReversePage" aria-hidden="true" role="dialog" aria-label="Reverse Intelligence">
-    <div id="apReverseHead">
-      <button type="button" id="apReverseBack" aria-label="Back to Auto Parlay">← Back</button>
-      <strong>🧠 REVERSE INTELLIGENCE</strong>
-    </div>
-    <div id="apReversePageBody">
-      <div id="apReversePanel" aria-label="Reverse Intelligence">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <span style="font-size:10px;color:#a7b8ad">SportyBet booking code · verify Total Points and 1st Set Total Points only</span>
-        </div>
-        <div style="display:flex;gap:7px;margin-top:8px;align-items:center">
-          <input id="apReverseCode" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" placeholder="Enter SportyBet booking code" aria-label="SportyBet booking code" style="flex:1;min-width:0;padding:10px;border:1px solid #385444;border-radius:8px;background:#09120d;color:#fff;font-size:16px;touch-action:manipulation">
-          <button type="button" class="apTool pri" id="apReverseRun">Analyse code</button>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;margin-top:10px;color:#b7c7bc;font-size:12px">
-          <span>Selections to inspect</span>
-          <div class="apLegsBox" title="Selections to inspect">
-            <button type="button" id="apRevMinus" aria-label="Fewer games">&minus;</button>
-            <input id="apRevLegs" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Selections to inspect" style="font-size:16px">
-            <button type="button" id="apRevPlus" aria-label="More games">+</button>
-          </div>
-        </div>
-        <div id="apReverseStatus" role="status" aria-live="polite" style="font-size:11px;color:#b7c7bc;margin-top:7px">No Reverse Intelligence scan yet.</div>
-        <div id="apReverseResults" style="margin-top:8px"></div>
-        <div id="apReverseCodes"></div>
-      </div>
     </div>
   </div>
 </div>
