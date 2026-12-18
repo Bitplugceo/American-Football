@@ -27,6 +27,7 @@
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
+import { sofaTestRoute } from "./sofa-test.js"; /* TEMPORARY: SofaScore reachability test */
 import { sportyResults, sportyUpcoming, gismoDay } from "./sources.js";
 import { fixtureOf, isDoublesFixture } from "./lines.js";
 import { ingest, loadDay, listDays, dayCoverage, dayOf } from "./archive.js";
@@ -188,7 +189,7 @@ async function route(request, env) {
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    try { const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr; return await route(request, env); } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
+    try { const st = await sofaTestRoute(request, env); if (st) return st; const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr; return await route(request, env); } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
   },
   /* The cron serves the page (legacy.js): at most one SportyBet request per run, 10 min apart. The v3 steps (cronPass:
      full-slate snapshots, every results page, backfill pages, ratings) would spend that budget many times over, so they
