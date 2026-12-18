@@ -3457,7 +3457,7 @@ body.dark-mode .tracker-analytics-section-head {
       <th>Pick</th>
       <th>Projection</th>
       <th>Edge</th>
-      <th>Grade</th>
+      <th>Model Grade</th>
       <th>Prediction</th>
     </tr>
   </table>
@@ -5099,7 +5099,7 @@ function clearInputs() {
   ["aIntegrityTag", "bIntegrityTag"].forEach((id) => { const el = document.getElementById(id); if (el) el.setAttribute("style", "margin-left:4px"); });
   document.querySelectorAll(".section").forEach((sec) => { if (sec.id !== "leagueSection" && sec.id !== "fixtureSection") sec.classList.add("collapsed"); });
   ["fetchStatus", "marketAutoStatus", "last10SeriesAlert"].forEach((id) => setStatus(id, ""));
-  const t = document.getElementById("results"); if (t) { t.style.display = "none"; t.innerHTML = "<tr><th>Pick</th><th>Projection</th><th>Edge</th><th>Grade</th><th>Prediction</th></tr>"; }
+  const t = document.getElementById("results"); if (t) { t.style.display = "none"; t.innerHTML = "<tr><th>Pick</th><th>Projection</th><th>Edge</th><th>Model Grade</th><th>Prediction</th></tr>"; }
   AppState.fixture = null; AppState.bo = NaNv; AppState.boSource = ""; AppState.h2hSets = null; AppState.lastFetch = null; AppState.sportyEvent = null; AppState.sportyEventLookupId = null; AppState.marketSnapshot = null; AppState.hidden = null; AppState.odds = null; AppState.histList = null; AppState.histListH = null; AppState.histNow = null;
 }
 async function onLeagueChange() {
@@ -5946,7 +5946,7 @@ function ttManualMissing() {
 function runEngine() {
   setEngineAlert(false);
   const table = document.getElementById("results"), lg = curLeague();
-  table.style.display = "table"; table.innerHTML = "<tr><th>Pick</th><th>Projection</th><th>Edge</th><th>Grade</th><th>Prediction</th></tr>";
+  table.style.display = "table"; table.innerHTML = "<tr><th>Pick</th><th>Projection</th><th>Edge</th><th>Model Grade</th><th>Prediction</th></tr>";
   const rows = [], bridge = window.__ttEngineBridge;
   let odds = AppState.odds || {};
   if (!bridge) { table.innerHTML += '<tr><td colspan="5">NO PLAY — shared market validator did not initialise. Reload the engine.</td></tr>'; return; }
