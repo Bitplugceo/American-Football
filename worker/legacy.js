@@ -35,6 +35,12 @@ export const LEAGUES = [
 ];
 export const SETKA = LEAGUES.filter((l) => l.results);
 export const SNAP_EVERY = 20 * 60e3, RECENT_EVERY = 30 * 60e3, BACK_DAYS = 90, DAY = 864e5;
+/* each recent window starts this long before the last one ended: a final that was still being played when the last
+   window was read (a Setka match takes 20-40 min, and some start late) is read again once it has ended */
+export const RECENT_OVERLAP = 90 * 60e3;
+/* until the backfill reaches FIRST_BACK_DAYS (enough for a last 10 in Setka, where players play in blocks a few days
+   apart), the match list gets at most SNAP_SHARE_EARLY of the requests, so the history builds faster */
+export const FIRST_BACK_DAYS = 14, SNAP_SHARE_EARLY = 0.34;
 const MAX_WINDOW_PAGES = 30;
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const LEAGUE_BY_NAME = new Map(LEAGUES.map((l) => [norm(l.name), l]));
@@ -150,6 +156,14 @@ export function streamsFor(state) {
   if (state.caps.resultsSingle === false) return [{ id: "all", tids: [] }];
   return SETKA.map((l) => ({ id: l.key, tids: [l.tid] }));
 }
+/* recent finals: ONE request covers all three Setka leagues. With several ids honoured that is the backfill's own
+   stream; otherwise an unfiltered read (every table tennis final in the window, Setka rows kept on ingest), which
+   is one page where one request per league cost three. Measured on 18 Dec 2026: SportyBet answers about 6 requests
+   an hour, so per-league recent reads kept Czechia and Moldova 90 min behind. */
+export function recentStreams(state) {
+  if (state.caps.resultsMulti === true || state.caps.resultsSingle === false) return streamsFor(state);
+  return [{ id: "recent", tids: [] }];
+}
 export function upcomingTids(state) { return state.caps.upcomingMulti === true ? LEAGUES.map((l) => l.tid) : state.caps.upcomingMulti === false ? [] : LEAGUES.map((l) => l.tid); }
 const todayStart = (now) => Date.parse(dayOf(now) + "T00:00:00Z");
 /* Pick the next job (pure). Order: the two probes; a results window already being paged; recent finals that are due;
@@ -167,18 +181,20 @@ export function nextJob(state, now, gapMs) {
   const snapJob = { kind: "snapshot", page: sn.page > 1 ? sn.page : 1 };
   const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY * stretch;
   if (!sn.cycleAt || (sn.page > 1 && !sn.done)) return snapJob; /* the match list first (users see it at once), and finish its first pass */
-  for (const s of streams) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
-  const due = streams.map((s) => {
-    const st = state.streams[s.id] || {}, every = s.tids.length !== 1 ? RECENT_EVERY : s.id === "ukraine_setka_cup" ? 1.5 * RECENT_EVERY : 3 * RECENT_EVERY; /* one stream: 30 min; one per league: Ukraine 45, Czechia and Moldova 90 */
-    /* from 30 min before the last window's end (late finals are caught again); the first window starts at today 00:00 UTC,
-       where the backfill (yesterday and older) takes over, so no day is left out */
-    return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - 30 * 60e3 : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / (every * stretch) };
+  const rs = recentStreams(state);
+  for (const s of rs) { const st = state.streams[s.id] || {}; if (st.rWin) return { kind: "recent", stream: s, win: st.rWin, page: st.rPage || 1 }; }
+  const due = rs.map((s) => {
+    const st = state.streams[s.id] || {};
+    /* from RECENT_OVERLAP before the last window's end (finals still in play then are caught now); the first window starts
+       at today 00:00 UTC, where the backfill (yesterday and older) takes over, so no day is left out */
+    return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - RECENT_OVERLAP : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / (RECENT_EVERY * stretch) };
   }).filter((j) => j.over >= 1).sort((a, b) => b.over - a.over);
   if (due.length) return due[0];
   const back = streams.map((s) => { const st = state.streams[s.id] || {}, backTo = st.backTo || todayStart(now); return { kind: "backfill", stream: s, win: [backTo - DAY, backTo - 1], page: st.bPage || 1, backTo }; })
     .filter((j) => j.backTo > todayStart(now) - BACK_DAYS * DAY).sort((a, b) => b.backTo - a.backTo || (b.page - a.page));
   const recent = (state.jobs || []).slice(0, 12), share = recent.length ? recent.filter((j) => j.kind === "snapshot").length / recent.length : 0;
-  if (snapDue && (!back.length || share < SNAP_SHARE)) return snapJob;
+  const early = back.some((j) => j.backTo > todayStart(now) - FIRST_BACK_DAYS * DAY);
+  if (snapDue && (!back.length || share < (early ? SNAP_SHARE_EARLY : SNAP_SHARE))) return snapJob;
   if (back.length) { const b = back[0]; delete b.backTo; return b; }
   return snapJob;
 }
@@ -276,9 +292,8 @@ async function eventRoute(url, env) {
 /* Stored-finals coverage for some leagues (pure): `to` = the end of the newest finished results window (oldest among
    the leagues asked for), `from` = how far back the backfill has reached. 0 when nothing has been read yet. */
 export function coverageOf(state, leagues, now) {
-  const streams = streamsFor(state), keys = new Set(leagues.map((l) => l.key));
-  const mine = streams.filter((s) => s.tids.length !== 1 || SETKA.some((l) => keys.has(l.key) && l.tid === s.tids[0]));
-  const to = mine.map((s) => (state.streams[s.id] || {}).recentTo || 0), from = mine.map((s) => (state.streams[s.id] || {}).backTo || 0);
+  const keys = new Set(leagues.map((l) => l.key)), mineOf = (ss) => ss.filter((s) => s.tids.length !== 1 || SETKA.some((l) => keys.has(l.key) && l.tid === s.tids[0]));
+  const to = mineOf(recentStreams(state)).map((s) => (state.streams[s.id] || {}).recentTo || 0), from = mineOf(streamsFor(state)).map((s) => (state.streams[s.id] || {}).backTo || 0);
   return { to: to.length ? Math.min(...to) : 0, from: from.length && from.every((x) => x > 0) ? Math.max(...from) : 0, ageMin: to.length && Math.min(...to) ? Math.round((now - Math.min(...to)) / 60e3) : null };
 }
 /* Days touched by [start, end] (UTC), at most 100. */

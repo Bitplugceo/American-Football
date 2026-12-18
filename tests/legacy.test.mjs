@@ -128,9 +128,17 @@ async function runAll(honour, maxRuns, refuse) {
   const { env, sb } = await runAll(false, 14);
   const st = JSON.parse(env.TT_BUCKET.m.get("tt/v3/sb/state.json").body);
   ok(st.caps.resultsMulti === false && st.caps.upcomingMulti === false, "probes found several ids NOT honoured");
-  ok(Object.keys(st.streams).every((k) => L.SETKA.some((l) => l.key === k)), "then one stream per Setka league: " + Object.keys(st.streams));
-  const later = sb.calls.slice(2).filter((u) => u.includes("eventResultList"));
-  ok(later.length > 0 && later.every((u) => (new URL(u).searchParams.get("tournamentId") || "").split(",").length === 1), "results requests carry one tournament id each");
+  ok(Object.keys(st.streams).every((k) => k === "recent" || L.SETKA.some((l) => l.key === k)) && st.streams.recent, "then one backfill stream per Setka league and one recent stream for all: " + Object.keys(st.streams));
+  const later = sb.calls.slice(2).filter((u) => u.includes("eventResultList")), tidOf = (u) => new URL(u).searchParams.get("tournamentId");
+  const nToday = later.filter((u) => Number(new URL(u).searchParams.get("startTime")) >= today0).length;
+  ok(later.length > 0 && later.every((u) => tidOf(u) === null || tidOf(u).split(",").length === 1), "results requests carry one tournament id each, or none");
+  ok(nToday > 0 && later.filter((u) => Number(new URL(u).searchParams.get("startTime")) >= today0).every((u) => tidOf(u) === null), "recent finals: one unfiltered request for all three leagues");
+  ok(later.filter((u) => Number(new URL(u).searchParams.get("startTime")) < today0).every((u) => tidOf(u) && tidOf(u).split(",").length === 1), "backfill: one league per request");
+  const cov = L.coverageOf(st, [T.moldova_setka_cup], now + 60e3);
+  ok(cov.to === st.streams.recent.recentTo && cov.from === st.streams.moldova_setka_cup.backTo, "coverage: up to the recent read, back to the league's own backfill: " + JSON.stringify(cov));
+  /* the next recent window re-reads RECENT_OVERLAP before the last one's end */
+  const nj = L.nextJob(Object.assign({}, st, { streams: Object.assign({}, st.streams, { recent: Object.assign({}, st.streams.recent, { recentAt: 0 }) }) }), now + 3600e3, 10 * 60e3);
+  ok(nj.kind === "recent" && nj.stream.id === "recent" && nj.win[0] === st.streams.recent.recentTo - L.RECENT_OVERLAP, "recent windows overlap by " + L.RECENT_OVERLAP / 60e3 + " min: " + JSON.stringify(nj.win));
   ok(sb.calls.slice(2).filter((u) => u.includes("pcUpcomingEvents")).every((u) => !u.includes("tournamentId")), "upcoming falls back to the whole slate");
   const call = callOf(env);
   const all = await call("/sporty/tt/list?tids=");
