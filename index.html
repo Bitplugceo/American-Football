@@ -7441,6 +7441,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
     <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
      
     <button type="button" class="apTool" id="apSettingsBtn">⚙ Settings</button>
+    <button type="button" class="apTool" id="apTicketBtn" title="Book all pending tracked picks on SportyBet" aria-label="Book all pending tracked picks on SportyBet">🎫</button>
   </div>
   <div id="apStatusRow">
     <div id="apStatus">Choose leagues and tap Predict.</div>
@@ -7452,6 +7453,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
   </div>
    
   <div id="apBar"><i></i></div>
+  <div id="apTicketOut" style="margin:6px 0"></div>
 
    
   <div id="apSettings">
@@ -9364,7 +9366,9 @@ async function validateLegs(candidates, skipped) {
       if (fresh === "__timeout__") return { ok: false, reason: name + " (live line check timed out)" };
       if (!fresh || fresh.err) return { ok: false, reason: name + " (" + String(fresh && fresh.err || "live lines unavailable") + ")" };
       var b = g.best, live = ttFreshBookPick(fresh, { mk: b.marketKey, side: b.side, line: b.line });
-      if (!live || !isFiniteVal(live.odds) || Number(live.odds) <= 1 || !ttSameBookSelection(k, live.book)) return { ok: false, reason: name + " (market/line/outcome changed or is no longer bookable)" };
+      if (!live || !ttSameBookSelection(k, live.book)) return { ok: false, reason: name + " (market/line/outcome changed or is no longer bookable)" };
+      /* [TT-NOPRICE-BOOK-V1] owner 18 Dec 2026: the SportyBet line is there but shows no price -> still booked (no line = no play) */
+      if (!isFiniteVal(live.odds) || Number(live.odds) <= 1) return { ok: true, game: g, book: { eventId: k.eventId, marketId: k.marketId, specifier: k.specifier, outcomeId: k.outcomeId }, liveOdds: null, line: Number(b.line) };
       var liveEv = isFinite(Number(b.pAdj)) ? Number(b.pAdj) * (1 - (Number(b.pPush) || 0)) * Number(live.odds) + (Number(b.pPush) || 0) - 1 : NaN;
       if (!isFinite(liveEv) || !(liveEv > TT_CONFIG.minEV)) return { ok: false, reason: name + " (live price " + Number(live.odds).toFixed(2) + " no longer has strictly positive value)" };
       return { ok: true, game: g, book: { eventId: k.eventId, marketId: k.marketId, specifier: k.specifier, outcomeId: k.outcomeId }, liveOdds: Number(live.odds), line: Number(b.line) };
@@ -10041,6 +10045,46 @@ function bind() {
       s.classList.toggle("open");
       $("apSettingsBtn").classList.toggle("on", s.classList.contains("open"));
     });
+    /* [TT-TICKET-BOOK-V1] 18 Dec 2026 (owner: "tiny personal book on sportybet ... 🎫 ... book all the games currently on the
+       tracked picks table ... immediately in front of settings"). One tap = ONE /sporty/book through the shared gate's booking
+       lane, and no line reads (TT and ice hockey share SportyBet turns). Each pending, not-started Total Points / 1st Set
+       Total Points pick is booked at the exact SportyBet line it was predicted on: market 238 "total=L" or 247
+       "total=L|gamenr=1", Over = outcome 12, Under = 13 (SportyBet's own ids, tests/fixtures/live-shapes.json). If SportyBet
+       has taken a line down it refuses the slip and says so; nothing is retried. */
+    var tkBusy = false, tkLast = 0;
+    function tkSel(p) {
+      var ev = String(p.bookEventId || "").trim(); if (!/^(sr:match:)?\d{1,20}$/.test(ev)) ev = String(p.eventId || "").trim();
+      if (!/^(sr:match:)?\d{1,20}$/.test(ev)) return { why: "no SportyBet event id" };
+      if (ev.indexOf("sr:match:") !== 0) ev = "sr:match:" + ev;
+      var mk = String(p.marketKey || ""), ln = Number(p.line), side = String(p.side || "").toUpperCase();
+      if (mk !== "ft" && mk !== "h1") return { why: "only Total Points and 1st Set Total Points are booked" };
+      if (!isFinite(ln) || (side !== "OVER" && side !== "UNDER")) return { why: "no SportyBet line" };
+      return { book: { eventId: ev, marketId: mk === "ft" ? "238" : "247", specifier: "total=" + ln + (mk === "h1" ? "|gamenr=1" : ""), outcomeId: side === "OVER" ? "12" : "13" } };
+    }
+    async function tkBook(btn) {
+      var out = $("apTicketOut"); if (!out || tkBusy) return;
+      if (Date.now() - tkLast < 15000) { out.innerHTML = '<div class="apNote">Just booked. Wait a few seconds before booking again.</div>'; return; }
+      var all = (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) ? g_tracker.picks : [], now = Date.now(), skipped = [], acc = [], seen = {};
+      all.forEach(function (p) {
+        if (!p || p.resultStatus !== "pending" || p.lean) return;
+        var t = Number(p.eventDate), name = p.homeTeam + " vs " + p.awayTeam;
+        if (!(t > now + 60000)) { if (t > now - 6 * 3600e3) skipped.push(name + " (already started)"); return; }
+        var r = tkSel(p); if (!r.book) { skipped.push(name + " (" + r.why + ")"); return; }
+        var id = [r.book.eventId, r.book.marketId, r.book.specifier].join("|"); if (seen[id]) return; seen[id] = 1;
+        acc.push({ game: { home: p.homeTeam, away: p.awayTeam, best: { book: r.book } }, book: r.book, label: name + " — " + (p.market || p.marketKey) + " " + (p.pick || (p.side + " " + p.line)) });
+      });
+      if (!acc.length) { out.innerHTML = '<div class="apNote">🎫 Nothing to book: no pending tracked pick with a SportyBet line that has not started.</div>' + skipHtmlOf(skipped); return; }
+      tkBusy = true; var old = btn.textContent; btn.disabled = true; btn.textContent = "🎫 " + acc.length;
+      try {
+        tkLast = Date.now();
+        var code = await postBook(acc);
+        out.innerHTML = '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">🎫 Tracked picks · ' + acc.length + ' game' + (acc.length === 1 ? "" : "s") + '</div><div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(code) + '</div><button type="button" class="apTool" data-tk-copy="' + esc(code) + '">📋 Copy code</button><div class="apMuted" style="text-align:left;margin-top:6px">' + acc.map(function (v, i) { return (i + 1) + ". " + esc(v.label); }).join("<br>") + '</div></div>' + skipHtmlOf(skipped);
+      } catch (e) {
+        out.innerHTML = '<div class="apNote" style="color:#d92d2a">🎫 Could not book: ' + esc(e && e.message ? e.message : e) + '</div>' + skipHtmlOf(skipped);
+      } finally { tkBusy = false; btn.disabled = false; btn.textContent = old; }
+    }
+    if ($("apTicketBtn")) $("apTicketBtn").addEventListener("click", function () { tkBook($("apTicketBtn")); });
+    document.addEventListener("click", function (e) { var c = e.target && e.target.closest ? e.target.closest("[data-tk-copy]") : null; if (!c) return; try { navigator.clipboard.writeText(c.getAttribute("data-tk-copy")).then(function () { c.textContent = "✅ Copied"; }, function () { c.textContent = "Copy not available"; }); } catch (_c) { c.textContent = "Copy not available"; } });
     apInitQualificationMode();
     var reversePageButton = $("apReversePageBtn"); if (reversePageButton) reversePageButton.addEventListener("click", openReversePage);
     var reverseBackButton = $("apReverseBack"); if (reverseBackButton) reverseBackButton.addEventListener("click", closeReversePage);
