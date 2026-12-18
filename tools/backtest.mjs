@@ -12,6 +12,15 @@ import path from "node:path";
 import { runLeague } from "../engine/tt-backtest.js";
 import { MODEL_VERSION } from "../engine/tt-model.js";
 
+/* ENGINE-LOCK-V3: the worker refuses requests without the PIN token; the Actions step "Unlock the worker" puts it in
+   ENGINE_LOCK_TOKEN and every request to a workers.dev host carries it as lk= (never sent anywhere else). */
+const LOCK_TOKEN = String(process.env.ENGINE_LOCK_TOKEN || "").trim();
+const fetch = (input, init) => {
+  let u = String(input && input.url ? input.url : input);
+  if (LOCK_TOKEN && /^https:\/\/[^/]+\.workers\.dev\//.test(u) && !u.includes("/lock/v1/")) u += (u.includes("?") ? "&" : "?") + "lk=" + encodeURIComponent(LOCK_TOKEN);
+  return globalThis.fetch(u, init);
+};
+
 const args = process.argv.slice(2), flag = (k) => args.includes("--" + k), val = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
 const out = val("out", "results"), worker = (val("worker", "") || "").replace(/\/+$/, "");
 fs.mkdirSync(out, { recursive: true });

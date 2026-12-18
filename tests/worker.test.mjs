@@ -160,5 +160,14 @@ r = await call("/tt/identity"); ok(r.body.ambiguous.length === 1 && r.body.ambig
 r = await call("/tt/predict?eventId=sr:match:7002"); ok(r.body.markets.winner.verdict.call === "NO PLAY" && r.body.markets.winner.status === "ineligible" && /identity/.test(r.body.markets.winner.reason) && r.body.markets.winner.pHome === undefined, "no numbers for an ambiguous player");
 r = await call("/tt/predict?eventId=sr:match:7001"); ok(r.body.markets.winner.status === "ineligible" && /identity/.test(r.body.markets.winner.reason), "the same name in another fixture is blocked too");
 
+/* ENGINE-LOCK-V3: with TT_ENGINE_PIN set every route needs the token (the basketball lock) */
+{ const LE = Object.assign({}, env, { TT_ENGINE_PIN: "2468" }), lc = async (p, init) => { const x = await W.default.fetch(new Request("https://w.local" + p, init), LE); return { status: x.status, body: await x.json() }; };
+  let q = await call("/lock/v1/check"); ok(q.body.configured === false, "no PIN -> no lock");
+  q = await lc("/tt/picks"); ok(q.status === 401 && q.body.error === "pin_required", "PIN set -> data refused without the token");
+  q = await lc("/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "text/plain", "CF-Connecting-IP": "1.2.3.4" }, body: JSON.stringify({ pin: "1111" }) }); ok(q.status === 403 && q.body.triesLeft === 3, "wrong PIN refused");
+  q = await lc("/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "text/plain", "CF-Connecting-IP": "1.2.3.5" }, body: JSON.stringify({ pin: "2468" }) }); const t = q.body.token; ok(q.body.ok && /^v3\./.test(t), "right PIN -> token");
+  q = await lc("/tt/picks?lk=" + encodeURIComponent(t)); ok(q.status !== 401, "the token opens the data: " + q.status);
+  q = await lc("/lock/v1/check?token=" + encodeURIComponent(t)); ok(q.body.valid === true, "token check"); }
+
 console.log(`worker tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

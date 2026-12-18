@@ -24,6 +24,9 @@
      POST /tt/admin/evidence           out-of-sample evidence from tools/backtest.mjs (header X-TT-Admin)
      POST /tt/admin/cron?step=         run one cron step now (snapshot, recent, backfill, model, ratings, rebuild, profiles)
    Secrets: TT_ADMIN_KEY (admin routes; without it they are closed). */
+import { createEngineLock } from "./engine-lock.js";
+/* ENGINE-LOCK-V3 (owner order 18 Dec 2026: every engine locked by Cloudflare, like basketball): PIN secret TT_ENGINE_PIN */
+const TT_LOCK = createEngineLock({ pinVars: ["TT_ENGINE_PIN"], salt: "tt" });
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
 import { usageRoute, backgroundAllowed } from "./usage.js";
@@ -39,7 +42,7 @@ import { DATA_VERSION } from "../engine/tt-data.js";
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "tt-worker-v3.2.0";
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin, X-TT-Key" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin, X-TT-Key, X-Engine-Proxy-Token" };
 const json = (body, status) => new Response(JSON.stringify(body), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS) });
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 const daysBetween = (a, b) => { const out = []; for (let t = Date.parse(a + "T00:00:00Z"); t <= Date.parse(b + "T00:00:00Z"); t += 864e5) out.push(dayOf(t)); return out; };
@@ -192,6 +195,8 @@ export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
+      { const u0 = new URL(request.url); const lr = await TT_LOCK.route(request, env, u0); if (lr) return lr;
+        const g = await TT_LOCK.gate(request, env, u0); if (g.response) return g.response; request = g.request; }
       if (new URL(request.url).pathname === "/tt/picks") {
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         const r = request.method === "POST" ? await picksPost(request, env) : request.method === "GET" ? await picksGet(request, new URL(request.url), env) : { status: 405, body: { ok: false, error: "method_not_allowed" } };
