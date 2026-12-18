@@ -15,6 +15,13 @@
        10 min, then 20, 40 ... up to 4 h; one clean answer resets it
      - a daily ceiling (DAILY_CAP) that is never exceeded
      - a caller that cannot be served within its maxWaitMs gets { gate: "busy" } instead of waiting forever
+     - SHARED BY TWO ENGINES (owner order 18 Dec 2026): the ice hockey worker runs on this Cloudflare account and
+       sends its SportyBet requests through this same object (binding to TtGate with script_name, same name as
+       gateStub below), so the two engines can never reach SportyBet at the same time: one queue, one gap, one
+       pause, one daily ceiling. Each request names its engine (owner "tt" or "ih"). They take turns: when the
+       engine that went last asks again while the other engine is waiting (it asked after that request and not
+       more than one gap + 2 min ago), the request is refused as "busy" so the other engine goes next. An engine
+       that is not asking is skipped, so a quiet engine never holds the other one up.
    Everything is kept in Durable Object storage, so a restart cannot forget a pause.
    The same class runs in-process in tests and as a fallback when the binding is missing (then it only
    serialises within one copy of the worker, which /tn/health reports). */
@@ -35,6 +42,15 @@ export const GAP_MAX_MS = 30 * 60e3;
 export function widenGap(cur, base) { return Math.min(GAP_MAX_MS, Math.max(base * 3, (cur || base) * 2)); }
 export function narrowGap(cur, base) { const g = Math.round((cur || base) * 0.9); return g <= base ? base : g; }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const OWNERS = { tt: "table tennis", ih: "ice hockey" };
+export function ownerOf(req) { const o = String((req && req.owner) || "tt").toLowerCase(); return Object.prototype.hasOwnProperty.call(OWNERS, o) ? o : "tt"; }
+/* the engine that should go next on a lane, or null when the asker may go: another engine asked after the last
+   served request on this lane, and not long ago (gap + 2 min), while the asker was the one served last */
+export function turnHolder(T, owner, now, gap) {
+  if (!T || T.last !== owner) return null;
+  for (const o of Object.keys(T.want || {})) { if (o === owner) continue; const w = T.want[o] || 0; if (w >= (T.at || 0) && w > 0 && now - w <= gap + 120e3) return o; }
+  return null;
+}
 const today = () => new Date().toISOString().slice(0, 10);
 function limitedAnswer(status, text) {
   if (status === 429) return true;
@@ -47,7 +63,11 @@ export class SbGate {
   constructor(state, env) {
     this.state = state; this.env = env; this.chains = { read: Promise.resolve(), book: Promise.resolve() }; this.memo = new Map();
     this.s = { nextAt: 0, pausedUntil: 0, pauseMs: 0, day: today(), count: 0, last: null, limited: 0, lastLimitAt: 0, gap: 0, book: null };
-    const fix = () => { if (!this.s.book) this.s.book = { nextAt: 0, pausedUntil: 0, pauseMs: 0 }; };
+    const fix = () => {
+      if (!this.s.book) this.s.book = { nextAt: 0, pausedUntil: 0, pauseMs: 0 };
+      if (!this.s.turn) this.s.turn = { read: { last: null, at: 0, want: {} }, book: { last: null, at: 0, want: {} } };
+      if (!this.s.byOwner || this.s.byOwner.day !== today()) this.s.byOwner = { day: today() };
+    };
     fix(); this.ready = (state && state.storage) ? state.storage.get("gate").then((v) => { if (v) this.s = Object.assign(this.s, v); fix(); }) : Promise.resolve();
   }
   gap() { return Math.max(gapMs(), Math.min(GAP_MAX_MS, this.s.gap || 0)); }
@@ -63,7 +83,7 @@ export class SbGate {
       this.s.where = { at: Date.now(), colo: kv.colo || null, loc: kv.loc || null }; await this.save();
     } catch (_e) { /* unknown is fine */ }
   }
-  status() { return { where: this.s.where || null, nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book }; }
+  status() { return { where: this.s.where || null, nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book, turn: this.s.turn, byOwner: this.s.byOwner, owners: OWNERS }; }
 
   /* req = { path, method, body, kind, reuseMs, maxWaitMs } -> { gate, status, text, at, reused } */
   run(req) {
@@ -76,14 +96,21 @@ export class SbGate {
     await this.ready;
     const now0 = Date.now(), key = (req.method || "GET") + " " + req.path;
     if (this.s.day !== today()) { this.s.day = today(); this.s.count = 0; }
+    if (!this.s.byOwner || this.s.byOwner.day !== today()) this.s.byOwner = { day: today() };
+    const owner = ownerOf(req);
     if ((req.method || "GET") === "GET" && req.reuseMs > 0) { const m = this.memo.get(key); if (m && now0 - m.at < req.reuseMs) return { gate: "ok", status: m.status, text: m.text, at: m.at, reused: true }; }
     const book = this.laneOf(req) === "book", L = book ? this.s.book : this.s;
     if (now0 < L.pausedUntil) return { gate: "paused", retryAt: L.pausedUntil, reason: "SportyBet asked us to slow down; " + (book ? "booking" : "reading") + " paused until " + new Date(L.pausedUntil).toISOString() };
     if (this.s.count >= DAILY_CAP) return { gate: "cap", reason: "daily SportyBet request ceiling (" + DAILY_CAP + ") reached" };
+    const laneGap = book ? bookGapMs() : this.gap(), T = this.s.turn[book ? "book" : "read"];
+    T.want = T.want || {}; T.want[owner] = now0; /* this engine is asking now */
+    const next = turnHolder(T, owner, now0, laneGap);
+    if (next) { const retryAt = Math.max(L.nextAt, now0) + laneGap; await this.save(); return { gate: "busy", turn: next, retryAt, reason: "the " + OWNERS[next] + " engine's turn at SportyBet (the " + OWNERS[owner] + " engine went last)" }; }
     const wait = Math.max(0, L.nextAt - now0);
-    if (wait > (req.maxWaitMs || 30000)) return { gate: "busy", retryAt: L.nextAt, reason: "SportyBet queue busy for " + Math.round(wait / 1000) + " s" };
+    if (wait > (req.maxWaitMs || 30000)) { await this.save(); return { gate: "busy", retryAt: L.nextAt, reason: "SportyBet queue busy for " + Math.round(wait / 1000) + " s" }; }
     if (wait) await sleep(wait);
-    L.nextAt = Date.now() + (book ? bookGapMs() : this.gap()); this.s.count++;
+    L.nextAt = Date.now() + laneGap; this.s.count++;
+    T.last = owner; T.at = Date.now(); this.s.byOwner[owner] = (this.s.byOwner[owner] || 0) + 1;
     let status = 0, text = "";
     try {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), req.kind === "book" ? 15000 : 20000);
@@ -95,11 +122,11 @@ export class SbGate {
       L.pauseMs = Math.min(PAUSE_MAX_MS, L.pauseMs ? L.pauseMs * 2 : PAUSE_MIN_MS);
       L.pausedUntil = at + L.pauseMs; this.s.limited++; this.s.lastLimitAt = at;
       if (!book) this.s.gap = widenGap(this.gap(), gapMs());
-      this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, status, limited: true, sample: String(text || "").replace(/\s+/g, " ").slice(0, 240) }; /* what SportyBet actually said (no secrets in it) */
+      this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, owner, status, limited: true, sample: String(text || "").replace(/\s+/g, " ").slice(0, 240) }; /* what SportyBet actually said (no secrets in it) */
       await this.save();
       return { gate: "limited", status, text: text.slice(0, 300), retryAt: L.pausedUntil, reason: "SportyBet rate limit; " + (book ? "booking" : "SportyBet reads") + " paused for " + Math.round(L.pauseMs / 60000) + " min" };
     }
-    L.pauseMs = 0; if (!book) this.s.gap = narrowGap(this.gap(), gapMs()); this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, status };
+    L.pauseMs = 0; if (!book) this.s.gap = narrowGap(this.gap(), gapMs()); this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, owner, status };
     if ((req.method || "GET") === "GET" && status === 200 && req.reuseMs > 0) { this.memo.set(key, { at, status, text }); if (this.memo.size > 12) this.memo.delete(this.memo.keys().next().value); }
     await this.save();
     return { gate: "ok", status, text, at };
@@ -126,6 +153,7 @@ let localGate = null;
    it starts a fresh gate there. /tt/health shows the colo the gate's requests leave from (gate.where). */
 export const GATE_PLACE = "weur";
 export function gatePlace(env) { const p = String((env && env.TT_GATE_PLACE) || GATE_PLACE).trim().toLowerCase(); return /^(wnam|enam|sam|weur|eeur|apac|oc|afr|me)$/.test(p) ? p : GATE_PLACE; }
+/* The ice hockey worker reaches this object by the same name ("tabletennis-" + place); keep them in step. */
 function gateStub(env) { const place = gatePlace(env); return env.TT_GATE.get(env.TT_GATE.idFromName("tabletennis-" + place), { locationHint: place }); }
 export function gateMode(env) { return env && env.TT_GATE && typeof env.TT_GATE.idFromName === "function" ? "durable-object" : "in-process (one worker copy only)"; }
 export async function sbGate(env, req) {
