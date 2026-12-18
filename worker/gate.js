@@ -1,6 +1,6 @@
 /* SbGate (bound as TT_GATE, class TtGate): the ONLY door to SportyBet for the table tennis worker. Ported from the
    tennis worker, which measured SportyBet's limit on 17 Dec 2026 (below).
-   SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis") serialises every SportyBet
+   SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis-<region>", see gatePlace) serialises every SportyBet
    request from every copy of the worker, so SportyBet never sees a burst from us.
 
      - two lanes, each with its own queue: "read" (factsCenter lists and results, all background work and
@@ -53,7 +53,17 @@ export class SbGate {
   gap() { return Math.max(gapMs(), Math.min(GAP_MAX_MS, this.s.gap || 0)); }
   laneOf(req) { return req.kind === "book" ? "book" : "read"; }
   async save() { if (this.state && this.state.storage) await this.state.storage.put("gate", this.s); }
-  status() { return { nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book }; }
+  /* the Cloudflare colo (and country) this gate's outgoing requests leave from; not a SportyBet request. Re-checked every 6 h */
+  async locate() {
+    const w = this.s.where; if (w && Date.now() - w.at < 6 * 3600e3) return;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+      const txt = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: ctl.signal })).text(); clearTimeout(t);
+      const kv = Object.fromEntries(txt.split("\n").map((l) => l.split("=")).filter((a) => a.length === 2));
+      this.s.where = { at: Date.now(), colo: kv.colo || null, loc: kv.loc || null }; await this.save();
+    } catch (_e) { /* unknown is fine */ }
+  }
+  status() { return { where: this.s.where || null, nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book }; }
 
   /* req = { path, method, body, kind, reuseMs, maxWaitMs } -> { gate, status, text, at, reused } */
   run(req) {
@@ -99,7 +109,7 @@ export class SbGate {
      response body (no re-encoding: that would cost CPU on large pages); the gate verdict rides in X-Gate. */
   async fetch(request) {
     const u = new URL(request.url);
-    if (u.pathname === "/status") { await this.ready; return Response.json(this.status()); }
+    if (u.pathname === "/status") { await this.ready; await this.locate(); return Response.json(this.status()); }
     const req = await request.json();
     const r = await this.run(req); const text = r.text || ""; const meta = Object.assign({}, r); delete meta.text;
     return new Response(text, { headers: { "X-Gate": JSON.stringify(meta) } });
@@ -108,10 +118,19 @@ export class SbGate {
 
 /* Worker-side helper: send one SportyBet request through the gate. */
 let localGate = null;
+/* Where the gate runs decides which address SportyBet sees. The first gate ("tabletennis", created without a
+   location hint by the deploy check from GitHub's US runners) got bizCode 19411 on EVERY request SportyBet did not
+   reject as "Invalid": 3 of 3 between 22:50 and 00:05 UTC on 17/18 Dec 2026, the last two 30 min after the request
+   before. The tennis gate, reading the same lists with the same headers at a 10-min spacing, is answered. So the gate
+   is pinned to a region (TT_GATE_PLACE, default western Europe); the region is part of the object's name, so changing
+   it starts a fresh gate there. /tt/health shows the colo the gate's requests leave from (gate.where). */
+export const GATE_PLACE = "weur";
+export function gatePlace(env) { const p = String((env && env.TT_GATE_PLACE) || GATE_PLACE).trim().toLowerCase(); return /^(wnam|enam|sam|weur|eeur|apac|oc|afr|me)$/.test(p) ? p : GATE_PLACE; }
+function gateStub(env) { const place = gatePlace(env); return env.TT_GATE.get(env.TT_GATE.idFromName("tabletennis-" + place), { locationHint: place }); }
 export function gateMode(env) { return env && env.TT_GATE && typeof env.TT_GATE.idFromName === "function" ? "durable-object" : "in-process (one worker copy only)"; }
 export async function sbGate(env, req) {
   if (gateMode(env) === "durable-object") {
-    const stub = env.TT_GATE.get(env.TT_GATE.idFromName("tabletennis"));
+    const stub = gateStub(env);
     const r = await stub.fetch("https://gate/run", { method: "POST", body: JSON.stringify(req) });
     let meta; try { meta = JSON.parse(r.headers.get("X-Gate") || "{}"); } catch (_e) { meta = { gate: "error", error: "gate_reply_unreadable" }; }
     meta.text = await r.text(); return meta;
@@ -120,7 +139,7 @@ export async function sbGate(env, req) {
   return localGate.run(req);
 }
 export async function gateStatus(env) {
-  if (gateMode(env) === "durable-object") { const stub = env.TT_GATE.get(env.TT_GATE.idFromName("tabletennis")); return (await stub.fetch("https://gate/status")).json(); }
+  if (gateMode(env) === "durable-object") { const st = await (await gateStub(env).fetch("https://gate/status")).json(); st.place = gatePlace(env); return st; }
   if (!localGate) localGate = new SbGate(null, env);
   return localGate.status();
 }

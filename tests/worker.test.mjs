@@ -24,6 +24,8 @@ const env = { TT_BUCKET: memBucket(), TT_ADMIN_KEY: "secret-admin-key", TT_BACKF
 
 /* ---- fake upstream ---- */
 const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+/* every final must fall on today's UTC day: 3 min apart, closer together in the first 2 h after midnight UTC */
+const STEP = Math.max(1, Math.min(3 * 60e3, Math.floor((now - Date.parse(day + "T00:00:00Z")) / 45)));
 const tour = { id: "sr:tournament:36349", name: "Czech Liga Pro", categoryName: "Czech Republic" };
 const players = Array.from({ length: 8 }, (_, i) => ({ id: "sr:competitor:" + (100 + i), name: "Player " + String.fromCharCode(65 + i) }));
 const finals = [];
@@ -31,9 +33,9 @@ for (let k = 0; k < 40; k++) {
   const h = players[k % 8], a = players[(k * 3 + 1) % 8]; if (h === a) continue;
   const strong = (k % 8) < 4, games = strong ? ["11:7", "11:9", "8:11", "11:6"] : ["9:11", "11:13", "11:5", "7:11"];
   const sa = games.filter((g) => { const [x, y] = g.split(":").map(Number); return x > y; }).length;
-  finals.push({ eventId: "sr:match:" + (5000 + k), estimateStartTime: now - (k + 1) * 3 * 60e3, homeTeamName: h.name, awayTeamName: a.name, homeTeamId: h.id, awayTeamId: a.id, matchStatus: "Ended", setScore: sa + ":" + (4 - sa), gameScore: games, sport: { category: { name: "Czech Republic", tournament: { id: tour.id, name: tour.name } } } });
+  finals.push({ eventId: "sr:match:" + (5000 + k), estimateStartTime: now - (k + 1) * STEP, homeTeamName: h.name, awayTeamName: a.name, homeTeamId: h.id, awayTeamId: a.id, matchStatus: "Ended", setScore: sa + ":" + (4 - sa), gameScore: games, sport: { category: { name: "Czech Republic", tournament: { id: tour.id, name: tour.name } } } });
 }
-finals.push({ eventId: "sr:match:9999", estimateStartTime: now - 60e3, homeTeamName: "X/Y", awayTeamName: "Z/W", matchStatus: "Ended", setScore: "3:0", gameScore: ["11:1", "11:2", "11:3"] });
+finals.push({ eventId: "sr:match:9999", estimateStartTime: now - Math.min(60e3, STEP / 2), homeTeamName: "X/Y", awayTeamName: "Z/W", matchStatus: "Ended", setScore: "3:0", gameScore: ["11:1", "11:2", "11:3"] });
 const market = (id, spec, a, b, ids) => ({ id, specifier: spec, status: 0, favourite: 1, outcomes: [{ id: ids[0], desc: a, odds: "1.85", isActive: 1 }, { id: ids[1], desc: b, odds: "1.90", isActive: 1 }] });
 const setkaTour = { id: "sr:tournament:BOjA9suwrRkalOvNR2CJm-g-BcTtBBBFDQUWdehQXOA7aZw", name: "Setka Cup", categoryName: "Moldova" };
 const setkaCat = { name: "Moldova", tournament: { id: setkaTour.id, name: "Setka Cup" } };
