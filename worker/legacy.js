@@ -9,6 +9,7 @@
      GET /sporty/tt/results?start=&end=&page=&tids=
                                         stored Setka Cup finals in eventResultList shape. Page 1 carries every row of the window
                                         (pageSize says how many); later pages are empty
+     POST /sporty/book, GET /sporty/booking?code=   Book on SportyBet / booking-code lookup (book.js, gate booking lane)
      GET /sr/gismo/<path>               Sportradar gismo pass-through (edge cached)
      GET /tt/health                     build, gate, what SportyBet accepted, snapshot and results coverage, last cron jobs
      GET /tt/results                    {ok, rows: []}  (the page's archive call; the page rebuilds from /sporty/tt/results)
@@ -22,6 +23,7 @@
         else backfill of older Setka finals, newest day first, back to BACK_DAYS. */
 import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, update, PREFIX } from "./store.js";
+import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
 
 export const LEGACY_BUILD = "tt-legacy-routes-1.0.0";
 export const SPORT = "sr:sport:20";
@@ -352,6 +354,14 @@ export async function legacyRoute(request, env, ctx, build) {
   const url = new URL(request.url), p = url.pathname;
   if (p.startsWith("/sr/gismo/")) return gismoRoute(p.slice(10), ctx);
   if (p === "/tt/health") return healthRoute(env, build);
+  if (p === "/sporty/book" || p === "/sporty/booking") {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: Object.assign({ "Access-Control-Max-Age": "86400" }, CORS) });
+    if (p === "/sporty/booking") { if (request.method !== "GET") return jres({ ok: false, error: "method_not_allowed" }, 405); const r = await bookingLookup(env, url.searchParams.get("code")); const st = r.status; delete r.status; return jres(r, st); }
+    if (request.method !== "POST") return jres({ ok: false, error: "method_not_allowed" }, 405);
+    let body = null; try { body = await request.json(); } catch (_e) {}
+    const c = cleanSelections(body && body.selections); if (c.error) return jres({ ok: false, error: c.error }, 400);
+    const r = await bookSelections(env, c.selections); const st = r.status; delete r.status; return jres(r, st);
+  }
   const isSporty = p.startsWith("/sporty/tt/");
   if (!isSporty && !["/tt/results", "/tt/history", "/tt/offsets", "/tt/thresholds", "/tt/picks"].includes(p)) return null;
   if (!hasStore(env)) return jres({ ok: false, error: "no_r2_binding" }, 503);

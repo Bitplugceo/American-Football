@@ -3777,7 +3777,7 @@ body.dark-mode .tracker-analytics-section-head {
    Unicode-safe name matching; strict series parsing; sample SD; WAT day bounds; tracker stale-pick handling; honest report stats. */
 function isFiniteVal(v) { if (typeof v === "number") return Number.isFinite(v); if (typeof v === "string") return v.trim() !== "" && Number.isFinite(Number(v)); return false; }
 const TT_BUILD = "tt-engine-v2.2-20261119-sportybet-first-targeted-history-v2";
-const WORKER_URL = "https://thebetceo-engine.ridwantunde636.workers.dev/";
+const WORKER_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/"; /* the table tennis worker (own Cloudflare account); the basketball worker is never used by this page */
 const WORKER_BASE_URL = WORKER_URL.replace(/\/+$/, "");
 const SR_GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
 const TT_LEAGUE_DATA = {"window":"2026-09-13 00:40 WAT to 2026-10-13 00:20 WAT","validMatches":25859,"noData":[],"leagues":{"Czechia - Czech Liga Pro|bo5":{"league":"Czechia - Czech Liga Pro","bestOf":5,"n":5671,"days":31,"players":334,"avgTotal":75.79,"sdTotal":16.7,"medTotal":75,"avgSet1":18.77,"sdSet1":3.3,"medSet1":19,"ptsPerSet":18.735,"deuceRate":0.1739,"sets":{"3":{"p":0.292,"mean":55.54,"sd":5.8,"n":1656},"4":{"p":0.3707,"mean":74.97,"sd":6.72,"n":2102},"5":{"p":0.3373,"mean":94.22,"sd":7.25,"n":1913}},"tier":"A","minEdgeTotal":4,"minEdgeSet1":1.5,"tids":["sr:tournament:36349"],"gismo":true,"underFactor":1,"source":"Sportradar","from":"2026-11-17 22:30 WAT","asOf":"2026-12-17 22:00 WAT"},"Czechia - Setka Cup|bo5":{"league":"Czechia - Setka Cup","bestOf":5,"n":1915,"days":30,"players":134,"avgTotal":77.73,"sdTotal":15.87,"medTotal":77,"avgSet1":18.89,"sdSet1":3.39,"medSet1":19,"ptsPerSet":18.898,"deuceRate":0.0917,"sets":{"3":{"p":0.2418,"mean":56.98,"sd":5.77,"n":463},"4":{"p":0.4031,"mean":75.32,"sd":6.42,"n":772},"5":{"p":0.3551,"mean":94.6,"sd":7.44,"n":680}},"tier":"A","minEdgeTotal":3,"minEdgeSet1":1.5,"tids":["sr:tournament:BOjA9suwrRkalOvNR2CJm-g-1017"],"gismo":false,"underFactor":1,"from":"2026-09-13 00:40 WAT","asOf":"2026-10-13 00:20 WAT"},"International - TT Elite Series|bo5":{"league":"International - TT Elite Series","bestOf":5,"n":8751,"days":31,"players":262,"avgTotal":74.54,"sdTotal":16.5,"medTotal":74,"avgSet1":18.8,"sdSet1":3.18,"medSet1":19,"ptsPerSet":18.796,"deuceRate":0.1723,"sets":{"3":{"p":0.3216,"mean":55.65,"sd":5.7,"n":2814},"4":{"p":0.3914,"mean":75.37,"sd":6.42,"n":3425},"5":{"p":0.2871,"mean":94.56,"sd":7.37,"n":2512}},"tier":"A","minEdgeTotal":3,"minEdgeSet1":1.5,"tids":["sr:tournament:36377"],"gismo":true,"underFactor":1,"source":"Sportradar","from":"2026-11-17 22:20 WAT","asOf":"2026-12-17 22:05 WAT"},"Moldova - Setka Cup|bo5":{"league":"Moldova - Setka Cup","bestOf":5,"n":1435,"days":31,"players":94,"avgTotal":74.68,"sdTotal":16.65,"medTotal":74,"avgSet1":18.64,"sdSet1":3.31,"medSet1":18,"ptsPerSet":18.657,"deuceRate":0.0843,"sets":{"3":{"p":0.3087,"mean":55.16,"sd":5.42,"n":443},"4":{"p":0.3798,"mean":74.71,"sd":6.79,"n":545},"5":{"p":0.3115,"mean":93.99,"sd":7.37,"n":447}},"tier":"A","minEdgeTotal":3,"minEdgeSet1":1.5,"tids":["sr:tournament:BOjA9suwrRkalOvNR2CJm-g-BcTtBBBFDQUWdehQXOA7aZw"],"gismo":false,"underFactor":1,"from":"2026-09-13 00:40 WAT","asOf":"2026-10-13 00:20 WAT"},"Ukraine - Setka Cup|bo5":{"league":"Ukraine - Setka Cup","bestOf":5,"n":8087,"days":31,"players":385,"avgTotal":74.78,"sdTotal":16.56,"medTotal":74,"avgSet1":18.74,"sdSet1":3.27,"medSet1":18,"ptsPerSet":18.723,"deuceRate":0.0873,"sets":{"3":{"p":0.3143,"mean":55.58,"sd":5.84,"n":2542},"4":{"p":0.3773,"mean":75.05,"sd":6.66,"n":3051},"5":{"p":0.3084,"mean":94.02,"sd":7.35,"n":2494}},"tier":"A","minEdgeTotal":2,"minEdgeSet1":1.5,"tids":["sr:tournament:BOjA9suwrRkalOvNR2CJm-g-B||-im7UeSR6||PVvnM9H1g"],"gismo":false,"underFactor":1,"from":"2026-09-13 00:40 WAT","asOf":"2026-10-13 00:20 WAT"}}};
@@ -9270,7 +9270,7 @@ function parlayText(sel, dk) {
     lines.push(slipEvLine(sel, st));
     return lines.join("\n");
   }
-function bookBaseUrl() { return (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev"; }
+function bookBaseUrl() { return (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-tabletennis.dianatiaseca06.workers.dev"; }
 function legName(g) { return (g && g.home) + " vs " + (g && g.away); }
 function bookIdOf(g) { var k = g && g.best && g.best.book; return String((k && k.eventId) || (g && g.key) || ""); }
 function skipHtmlOf(skipped) { return skipped.length ? '<div class="apMuted" style="padding:6px 0">Not booked (skipped): ' + skipped.map(esc).join(" · ") + "</div>" : ""; }
@@ -9317,18 +9317,21 @@ async function validateLegs(candidates, skipped) {
   return accepted;
 }
 async function postBook(accepted) {
-  var clientRequestId = (root.crypto && typeof root.crypto.randomUUID === "function") ? root.crypto.randomUUID() : (String(Date.now()) + "-" + Math.random().toString(36).slice(2));
-  var legs = accepted.map(function (v) { return Object.assign({}, v.book, { expectedOdds: Number(v.liveOdds), line: Number(v.line) }); });
+  var legs = accepted.map(function (v) { return v.book; });
   var want = accepted.map(function (v) { var k = v.game.best.book; return [String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId)]; });
   var got = legs.map(function (k) { return [String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId)]; });
   if (JSON.stringify(want) !== JSON.stringify(got)) throw new Error("booking payload did not match the validated legs exactly");
-  var res = await fetchT(bookBaseUrl() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: legs, clientRequestId: clientRequestId }), cache: "no-store" }, 20000);
-  var js = await res.json().catch(function () { return null; });
-  var data = js && js.data && typeof js.data === "object" ? js.data : js;
-  var code = data && (data.bookingCode || data.code || data.shareCode);
-  if (!res.ok || !code) throw new Error((js && (js.error || js.message)) || ("worker answered " + res.status));
-  if (!data || data.priceVerified !== true || String(data.clientRequestId || "") !== clientRequestId) throw new Error("Worker did not confirm live-price verification for this exact booking request. No success is reported.");
-  return String(code);
+  /* one POST to the table tennis worker, which sends it to SportyBet through its gate (booking lane); same contract as tennis */
+  var lastErr = "";
+  try {
+    var res = await fetchT(bookBaseUrl() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: legs }), cache: "no-store" }, 45000);
+    var js = await res.json().catch(function () { return null; });
+    var code = js && js.ok && js.data && js.data.shareCode;
+    if (res.ok && code) return String(code);
+    lastErr = js && js.error === "rate_limited" ? "SportyBet queue busy or paused; nothing was sent" + (js.retryAt ? ". Try again after " + new Date(js.retryAt).toLocaleTimeString() : "") + (js.message ? " (" + js.message + ")" : "")
+      : (js && (js.message || js.reason || js.error)) || ("worker answered " + res.status);
+  } catch (e) { lastErr = e && e.message ? e.message : String(e); }
+  throw new Error(lastErr || "booking failed");
 }
 function sortByKickoff(items, gameOf) {
   return items.map(function (x, i) { var t = startMs(gameOf(x)); return { x: x, i: i, t: isFinite(t) ? t : 9e15 }; })

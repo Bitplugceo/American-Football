@@ -27,3 +27,5 @@ jobs:
         run: node tests/backtest.test.mjs
       - name: Shared SportyBet gate (table tennis + ice hockey take turns)
         run: node tests/gate-turns.test.mjs
+      - name: Book on SportyBet routes
+        run: node tests/book.test.mjs
