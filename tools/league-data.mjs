@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Rebuild the page's embedded league figures (TT_LEAGUE_DATA in index.html) from the last 30 days of finished matches.
    Sources: Sportradar's day files for the Sportradar leagues (Czech Liga Pro, TT Elite Series: entries with gismo:true;
-   one request per day, no rate limit), SportyBet factsCenter/eventResultList filtered by tournament for the others
-   (the three Setka Cups).
+   one request per day, no rate limit), the table tennis worker's stored SportyBet finals for the others (the three Setka Cups;
+   the worker's gate is the only door to SportyBet, so this tool sends SportyBet nothing).
 
    Recomputed from results:  n, days, players, avgTotal, sdTotal, medTotal, avgSet1, sdSet1, medSet1, ptsPerSet,
                               deuceRate, sets{3,4,5...: p, mean, sd, n}
@@ -51,17 +51,18 @@ async function getJson(url) {
   }
 }
 
-/* every finished match of one tournament between start and end (ms) */
+/* every finished match of one Setka tournament between start and end (ms), from the finals the table tennis worker
+   already stores (/sporty/tt/results: one request, every row of the window on page 1). This tool never calls SportyBet
+   itself: the worker's gate is the only door to SportyBet (shared with the ice hockey engine, owner order 18 Dec 2026). */
+const TT_WORKER = String(process.env.TT_WORKER_URL || "https://thebetceo-tabletennis.dianatiaseca06.workers.dev").replace(/\/+$/, "");
 async function tournamentResults(tid, start, end) {
-  const rows = [];
-  for (let page = 1; page <= 50; page++) {
-    const url = "https://www.sportybet.com/api/ng/factsCenter/eventResultList?sportId=" + encodeURIComponent(SPORT_ID) + "&tournamentId=" + encodeURIComponent(tid) +
-      "&startTime=" + start + "&endTime=" + end + "&pageNum=" + page + "&pageSize=100";
-    const j = await getJson(url); await sleep(PAUSE);
-    const d = j.data || {}, tours = Array.isArray(d.tournaments) ? d.tournaments : [];
-    tours.forEach((t) => (t.events || []).forEach((e) => rows.push(fromSporty(e, t))));
-    if (page * 100 >= (Number(d.totalNum) || 0)) break;
-  }
+  const url = TT_WORKER + "/sporty/tt/results?start=" + Math.floor(start) + "&end=" + Math.floor(end) + "&page=1&tids=" + encodeURIComponent(tid);
+  const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(90000) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || j.ok !== true) throw new Error("worker results HTTP " + r.status + " " + String(j && (j.error || j.message) || ""));
+  const d = j.data || {}, tours = Array.isArray(d.tournaments) ? d.tournaments : [], rows = [];
+  tours.forEach((t) => (t.events || []).forEach((e) => rows.push(fromSporty(e, t))));
+  if (j.coverage) console.log("  worker store " + tid.slice(-12) + ": " + rows.length + " finals, " + new Date(Number(j.coverage.from) || start).toISOString().slice(0, 10) + " to " + new Date(Number(j.coverage.to) || end).toISOString().slice(0, 16));
   return rows;
 }
 
@@ -126,7 +127,7 @@ async function main() {
     const source = info.gismo && utids.length ? "Sportradar" : "SportyBet";
     try {
       if (source === "Sportradar") rows = await sportradarResults(utids, start, end);
-      else for (const tid of info.tids) for (let t = start; t < end; t += 864e5) rows.push(...await tournamentResults(tid, t, Math.min(end, t + 864e5)));
+      else for (const tid of info.tids) rows.push(...await tournamentResults(tid, start, end));
     } catch (e) { error = String(e && e.message || e); }
     const seen = new Set();
     rows = rows.filter((r) => r.ok && r.league === league && r.games.length && !seen.has(r.id) && seen.add(r.id));

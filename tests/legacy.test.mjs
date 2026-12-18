@@ -119,7 +119,7 @@ async function runAll(honour, maxRuns, refuse) {
   ok(h.ok && h.caps.resultsMulti === true && h.results["Ukraine - Setka Cup"].days >= 2 && h.snapshot.upcoming["Czechia - Czech Liga Pro"] === 1, "health reports coverage");
   ok(h.snapshot.otherTournaments && Object.keys(h.snapshot.otherTournaments).length === 0, "multi mode: no other tournaments fetched");
   ok((await call("/tt/results?league=x&days=31")).body.rows.length === 0, "/tt/results answers empty at once");
-  ok((await call("/tt/history?league=x")).status === 404, "/tt/history: page falls back");
+  { const h = await call("/tt/history?league=x"); ok(h.status === 200 && h.body.ok === false, "/tt/history: ok:false (200), page falls back"); }
   ok((await call("/tt/picks")).body.ok === true, "/tt/picks GET");
   ok((await call("/health")).body.ok === true, "v3 /health still served");
 }

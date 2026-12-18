@@ -398,5 +398,6 @@ export async function legacyRoute(request, env, ctx, build) {
   if (p === "/sporty/tt/results") return resultsRoute(url, env);
   if (isSporty) return jres({ ok: false, error: "not_found" }, 404);
   if (p === "/tt/results") return jres({ ok: true, rows: [], note: "the page rebuilds Setka history from /sporty/tt/results and Sportradar leagues from gismo" });
-  return jres({ ok: false, error: "not_served", message: "The page uses its own fallback for " + p }, 404);
+  /* 200, not 404: the page reads ok:false and uses its own fallback at once, without a red network error in the debug log */
+  return jres({ ok: false, error: "not_served", message: "The page uses its own fallback for " + p });
 }
