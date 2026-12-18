@@ -6050,24 +6050,25 @@ function runEngine() {
   setTimeout(() => { try { table.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_e) {} }, 300);
 }
 function explainDetails(p, L, nameA, nameB) {
+  /* [TT-WHY-V2] 18 Dec 2026 (owner: "all the UI, labels and notes exactly like basketball"): short basketball-style
+     bullets, one fact per line: the reason, projection vs line with the edge, H2H, the league's averages, the line's
+     source. The model's internal working (offsets, slopes, set-share cross-checks) is no longer listed here. */
   const d = document.createElement("details"); d.className = "why-pick-details";
   const s = document.createElement("summary"); s.style.display = "none"; d.appendChild(s);
   const b = document.createElement("div"); b.className = "why-pick-body";
-  const m = p.model; const lines = [p.reason];
-  if (m) {
-    if (m.hidden) lines.push(`Point model: P(${nameA} wins a point) ${fmtPct(m.hidden.p)}; exact set-length distribution; league offset ${fmt1(m.hidden.ot)} total / ${fmt1(m.hidden.o1)} set 1 from ${m.hidden.offN} matches (${m.hidden.offSrc || "loaded history"}).`); else lines.push("Point model unavailable (stats typed manually) — fallback set-share model used.");
-    const Hm = m.hidden, Cm = Hm ? ttCalOffsets(Hm, (L && L.league) || "") : null, s1Shown = Hm ? (isFiniteVal(Hm.o1) ? ttFair(Hm.d1, Cm.off1) : NaNv) : (m.s1d && isFiniteVal(m.s1off) ? ttFair(m.s1d, m.s1off) : m.s1), totShown = Hm && isFiniteVal(Hm.ot) ? ttFair(Hm.dist, Cm.offT) : NaNv;
-    if (Hm) lines.push(`Point-model projections (used for the pick, model ${TT_MODEL_VERSION}): total ${fmt1(totShown)} = calibrated fair line (offset ${fmt1(Hm.ot)}, matchup pull ${fmt1(Cm.sT)}, slope ${Cm.lamT}); set 1 ${fmt1(s1Shown)} = calibrated fair line (offset ${fmt1(Hm.o1)}, matchup pull ${fmt1(Cm.s1)}, slope ${Cm.lam1}).`);
-    lines.push(`${Hm && p.marketKey !== "win" ? "Set-share cross-check (not used for the pick): " : (p.marketKey === "win" ? "Winner basis (set-share model): " : "")}Set-win strength ${nameA} ${fmtPct(m.sA)} vs ${nameB} ${fmtPct(m.sB)} → P(${nameA} wins a set) ${fmtPct(m.p)}.`);
-    lines.push((Hm ? "Cross-check set-count probabilities: " : "Set-count probabilities: ") + Object.keys(m.sc).map((k) => k + " sets " + fmtPct(m.sc[k])).join(", ") + ".");
-    lines.push(`Points-per-set adjustment ${fmt1(m.adj)} per set; set 1 projection ${fmt1(s1Shown)} (league ${L ? L.avgSet1 : "NaN"}).`);
-    if (m.h2hInfo && m.h2hInfo.n) lines.push(`H2H ${m.h2hInfo.n} meetings = ${fmt1(m.h2hInfo.eff)} effective (same-day repeats merged)${m.h2hInfo.sameDay ? ", " + m.h2hInfo.sameDay + " today" : ""}; ${m.h2hInfo.used ? "used" : "not used"}.`);
-  }
-  if (L) lines.push(`${L.league} bo${L.bestOf}: n=${L.n}, avg total ${L.avgTotal} (sd ${L.sdTotal}), avg set 1 ${L.avgSet1} (sd ${L.sdSet1}); tier ${L.tier}.`);
-  const ul = document.createElement("ul"); ul.className = "why-pick-list"; lines.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); b.appendChild(ul); d.appendChild(b); return d;
+  const facts = String(p.reason || "").split(/(?<=[.:])\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
+  const m = p.model;
+  if (isFiniteVal(p.proj) && isFiniteVal(p.line) && p.predictionOnly !== true) facts.push("Projection " + fmt1(p.proj) + " vs line " + p.line + (isFiniteVal(p.edge) ? " (edge " + (p.edge > 0 ? "+" : "") + (Math.round(p.edge * 10) / 10).toFixed(1) + ")" : "") + ".");
+  if (m && m.h2hInfo && m.h2hInfo.n) facts.push("H2H: " + m.h2hInfo.n + " meeting" + (m.h2hInfo.n === 1 ? "" : "s") + (m.h2hInfo.used ? ", used in the projection" : ", not used") + ".");
+  if (L) facts.push(L.league + " average: total " + L.avgTotal + ", 1st set " + L.avgSet1 + " (" + L.n + " matches).");
+  const lineSrc = window.__ttEngineBridge && window.__ttEngineBridge.bookComplete && window.__ttEngineBridge.bookComplete(p.book) ? "SportyBet" : p.manualLine ? "typed by hand" : "";
+  if (lineSrc && isFiniteVal(p.line)) facts.push("Line: " + lineSrc + ".");
+  const ul = document.createElement("ul"); ul.className = "why-pick-list"; facts.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); b.appendChild(ul); d.appendChild(b); return d;
 }
 function renderRows(table, rows, lg, nameA, nameB, L) {
   const toTrack = [];
+  /* [TT-LOCK-V1] like basketball and tennis: the playable pick with the best value carries the 🔒 */
+  let lock = null; rows.forEach((p) => { if (p.pick !== "NO PLAY" && p.predictionOnly !== true && isFiniteVal(p.ev) && (!lock || p.ev > lock.ev)) lock = p; });
   rows.forEach((p) => {
     const predictionOnly = p.predictionOnly === true, isNo = p.pick === "NO PLAY" || predictionOnly;
     const row = table.insertRow();
@@ -6078,6 +6079,7 @@ function renderRows(table, rows, lg, nameA, nameB, L) {
     const td5 = document.createElement("td"); td5.className = isNo ? "pred-noplay" : p.side === "UNDER" ? "pred-under" : "pred-over"; td5.style.whiteSpace = "nowrap"; td5.style.fontSize = "11px"; if (isNo) td5.style.opacity = "0.85";
     const wrap = document.createElement("div"); wrap.style.display = "inline-block"; const sp = document.createElement("span");
     sp.textContent = predictionOnly ? (p.side + " · " + p.pick) : isNo ? "NO PLAY ⓘ" : p.pick; sp.style.cursor = "pointer";
+    p.isLock = p === lock; if (p.isLock && !isNo) { sp.appendChild(document.createTextNode(" ")); const lk = document.createElement("span"); lk.className = "lock"; lk.textContent = "🔒"; sp.appendChild(lk); }
     const det = explainDetails(p, L, nameA, nameB); det.open = false; sp.tabIndex = 0; sp.setAttribute("role", "button"); sp.setAttribute("aria-expanded", "false");
     const toggleWhy = (e) => { e.stopPropagation(); det.open = !det.open; sp.setAttribute("aria-expanded", det.open ? "true" : "false"); };
     sp.addEventListener("click", toggleWhy); sp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleWhy(e); } });
