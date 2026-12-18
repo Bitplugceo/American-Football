@@ -7390,7 +7390,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
     <div id="apStatus">Choose leagues and tap Predict.</div>
     <!-- UI change: tap the grey mode label itself to switch between Normal and Hard qualification. -->
     <div id="bbStrictQualificationControl">
-      <button type="button" id="bbDisableStrictQualification" data-mode="normal" aria-pressed="true" aria-label="Normal prediction mode. Tap to switch to Hard mode.">Normal</button>
+      <button type="button" id="bbDisableStrictQualification" hidden style="display:none" data-mode="normal" aria-pressed="true" aria-label="Normal prediction mode. Tap to switch to Hard mode.">Normal</button>
     </div>
     <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
   </div>
@@ -9163,7 +9163,7 @@ function renderAllGames(dk, c) {
       return;
     }
 
-    var countHead = '<div class="apSectionTitle">Active total-market rows · ' + (rowRank + marketRows.length) + '</div><div class="apMuted">Fixture coverage is not certified: provider pagination and full-league completeness have not been independently verified.</div>';
+    var countHead = '<div class="apSectionTitle">Active total-market rows · ' + (rowRank + marketRows.length) + '</div>';
     wrap.innerHTML = countHead + '<div class="apTblWrap"><table id="apAllTbl"' + (ctx.fullView === true ? ' class="apFull"' : '') + '><thead><tr>'
       + '<th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th>'
       + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
@@ -9677,6 +9677,7 @@ var TT_AP_NOTIFY_ASKED_KEY = "TT_AP_NOTIFY_ASKED_V1";
 var TT_AP_RI_HISTORY_KEY = "TT_AP_REVERSE_AUDITS_V1";
 var ttApRi = { running: false, last: null };
 function apHardModeEnabled() {
+  return false; /* no modes (owner order, same as the tennis Auto Parlay): one qualification rule; the Normal/Hard button is hidden */
   try {
     var control = $("bbDisableStrictQualification");
     if (control) return String(control.dataset.mode || "normal").toLowerCase() === "hard";
