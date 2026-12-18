@@ -210,7 +210,7 @@ export default {
      are not scheduled; they stay callable through /tt/admin/cron. */
   async scheduled(event, env, ctx) {
     const at = (event && event.scheduledTime) || Date.now();
-    /* 70k background / 30k app: past 70,000 requests today the cron rests until 00:00 UTC */
+    /* 90k background / 10k app: past 90,000 requests today the cron rests until 00:00 UTC */
     const bg = await backgroundAllowed(env);
     if (!bg.ok) { console.log("background paused: account used " + bg.used + " of the " + bg.cap + " background share today"); return; }
     /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */

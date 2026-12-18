@@ -51,8 +51,8 @@ jobs:
           J="$(printf '{"pin":"%s"}' "$P" | curl -s -X POST -H 'Content-Type: text/plain' --data-binary @- "$URL/lock/v1/unlock")"
           T="$(printf '%s' "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true)"
           if [ -n "$T" ]; then echo "::add-mask::$T"; echo "ENGINE_LOCK_TOKEN=$T" >> "$GITHUB_ENV"; echo "unlocked for this run"; else echo "::warning::could not unlock the worker: $(printf '%s' "$J" | head -c 160)"; fi
-      # 70k background / 30k app (owner order 18 Dec 2026): the worker reports the whole table tennis + ice hockey account's
-      # real count for today (Cloudflare analytics); the run is skipped at 70,000. A run costs about 8 worker requests a match.
+      # 90k background / 10k app (owner order 18 Dec 2026): the worker reports the whole table tennis + ice hockey account's
+      # real count for today (Cloudflare analytics); the run is skipped at 90,000. A run costs about 8 worker requests a match.
       - name: Check today's Cloudflare usage
         id: cf
         env:
@@ -61,8 +61,8 @@ jobs:
           J="$(curl -s "$URL/usage/v1?lk=${ENGINE_LOCK_TOKEN:-}" || true)"
           U="$(printf '%s' "$J" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(int(d["used"]) if d.get("ok") else "")' 2>/dev/null || true)"
           if [ -z "$U" ]; then echo "usage unreadable: run allowed"; exit 0; fi
-          echo "table tennis account requests today: $U of 100,000 (background stops at 70,000)"
-          if [ "$U" -ge 70000 ]; then echo "over=1" >> "$GITHUB_OUTPUT"; fi
+          echo "table tennis account requests today: $U of 100,000 (background stops at 90,000)"
+          if [ "$U" -ge 90000 ]; then echo "over=1" >> "$GITHUB_OUTPUT"; fi
       - name: Run the slate
         if: steps.cf.outputs.over != '1'
         env:

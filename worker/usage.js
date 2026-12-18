@@ -26,10 +26,10 @@ export async function usageRoute(env, json, fetchImpl) {
   return json(out, out.ok ? 200 : 503);
 }
 
-/* Background stop (owner order 18 Dec 2026: "70k for background and 30k for me using the app"): the cron's own work
+/* Background stop (owner order 18 Dec 2026: "70k for background and 30k for me using the app", later "90k background and 10k for me"): the cron's own work
    pauses for the rest of the UTC day once the whole account has used BACKGROUND_CAP requests, so the app always
-   keeps 30,000. The count is read at most every 5 minutes (edge cache). Unreadable usage never stops the cron. */
-export const BACKGROUND_CAP = 70000;
+   keeps 10,000. The count is read at most every 5 minutes (edge cache). Unreadable usage never stops the cron. */
+export const BACKGROUND_CAP = 90000;
 export async function backgroundAllowed(env, fetchImpl) {
   const cache = typeof caches !== "undefined" && caches.default ? caches.default : null, key = new Request("https://usage.cache/v1");
   let u = null;
