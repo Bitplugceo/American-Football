@@ -79,12 +79,23 @@ async function putText(env, key, text) { return env.TT_BUCKET.put(PREFIX + key, 
 
 /* ---------- SportyBet request builders ---------- */
 const tidParam = (tids) => "&tournamentId=" + encodeURIComponent(tids.join(","));
-export const upcomingPath = (tids, page) => "factsCenter/pcUpcomingEvents?sportId=" + encodeURIComponent(SPORT) + "&marketId=" + LIST_MARKETS + "&pageSize=100&pageNum=" + page + (tids && tids.length ? tidParam(tids) : "");
-export const resultsPath = (tids, start, end, page) => "factsCenter/eventResultList?sportId=" + encodeURIComponent(SPORT) + (tids && tids.length ? tidParam(tids) : "") + "&startTime=" + Math.floor(start) + "&endTime=" + Math.floor(end) + "&pageNum=" + page + "&pageSize=100";
+/* Bigger pages, fewer requests (owner order 18 Dec 2026: "accumulate past results faster" under the same limit): the
+   first page of a read asks for BIG_PAGE rows. If SportyBet sends more than 100, every later read uses BIG_PAGE (half
+   the requests for the same history and match list); if it sends 100 of more than 100, or refuses the size, the reads
+   stay at 100. No extra request is spent finding out: the answer is a normal page 1 either way. */
+export const BIG_PAGE = 200;
+export function pageSizeFor(caps, kind, page) { const c = caps && caps[kind + "PageSize"]; return c || (page === 1 ? BIG_PAGE : 100); }
+export function learnPageSize(caps, kind, asked, rows, total) {
+  if (!caps || caps[kind + "PageSize"] || asked !== BIG_PAGE) return;
+  if (rows > 100) caps[kind + "PageSize"] = BIG_PAGE; else if (total > 100) caps[kind + "PageSize"] = 100;
+}
+const rowsOf = (body) => tournamentsOf(body).reduce((n, t) => n + ((t && t.events) || []).length, 0);
+export const upcomingPath = (tids, page, size) => "factsCenter/pcUpcomingEvents?sportId=" + encodeURIComponent(SPORT) + "&marketId=" + LIST_MARKETS + "&pageSize=" + (size || 100) + "&pageNum=" + page + (tids && tids.length ? tidParam(tids) : "");
+export const resultsPath = (tids, start, end, page, size) => "factsCenter/eventResultList?sportId=" + encodeURIComponent(SPORT) + (tids && tids.length ? tidParam(tids) : "") + "&startTime=" + Math.floor(start) + "&endTime=" + Math.floor(end) + "&pageNum=" + page + "&pageSize=" + (size || 100);
 
 /* ---------- the upcoming snapshot ---------- */
 /* Merge one page into the snapshot (pure). Events of our five leagues only; every other tournament is counted for /tt/health. */
-export function mergeUpcoming(snap, body, page, at, mode) {
+export function mergeUpcoming(snap, body, page, at, mode, pageSize) {
   const s = snap && snap.mode === mode ? snap : { mode, pages: {}, totalNum: 0, nPages: 1, other: {} };
   const events = [], other = {};
   tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
@@ -93,7 +104,7 @@ export function mergeUpcoming(snap, body, page, at, mode) {
     if (ev && ev.eventId) events.push(compactUpcoming(ev, L));
   }));
   s.totalNum = Number(body && body.data && body.data.totalNum) || 0;
-  s.nPages = Math.max(1, Math.min(MAX_WINDOW_PAGES, Math.ceil(s.totalNum / 100)));
+  s.nPages = Math.max(1, Math.min(MAX_WINDOW_PAGES, Math.ceil(s.totalNum / (pageSize || 100))));
   s.pages[page] = { at, events };
   Object.keys(s.pages).forEach((p) => { if (Number(p) > s.nPages) delete s.pages[p]; });
   if (page === 1) s.other = other; else Object.entries(other).forEach(([k, v]) => { s.other[k] = (s.other[k] || 0) + v; });
@@ -222,23 +233,29 @@ async function runJob(env, state, job, now) {
   }
   if (job.kind === "snapshot") {
     const mode = state.caps.upcomingMulti ? "multi" : "slate";
-    const r = await sbJson(env, upcomingPath(upcomingTids(state), job.page), opt);
-    if (!r.body) return { ok: false, page: job.page, error: r.error, reason: r.reason };
-    const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, job.page, r.at || now, mode);
+    const size = pageSizeFor(state.caps, "upcoming", job.page);
+    const r = await sbJson(env, upcomingPath(upcomingTids(state), job.page, size), opt);
+    if (!r.body) { if (size === BIG_PAGE && /^sportybet_bizcode_/.test(String(r.error))) state.caps.upcomingPageSize = 100; return { ok: false, page: job.page, error: r.error, reason: r.reason }; }
+    learnPageSize(state.caps, "upcoming", size, rowsOf(r.body), Number(r.body.data && r.body.data.totalNum) || 0);
+    const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, job.page, r.at || now, mode, state.caps.upcomingPageSize || 100);
     await putJson(env, K.snap, snap);
     state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum, done: !!(state.snap.done || snap.next === 1) };
     return { ok: true, page: job.page, nPages: snap.nPages, totalNum: snap.totalNum, lists: await writeLists(env, snap) };
   }
   /* recent / backfill: one page of a results window */
   const st = state.streams[job.stream.id] = state.streams[job.stream.id] || {};
-  const r = await sbJson(env, resultsPath(job.stream.tids, job.win[0], job.win[1], job.page), opt);
+  const size = pageSizeFor(state.caps, "results", job.page);
+  const r = await sbJson(env, resultsPath(job.stream.tids, job.win[0], job.win[1], job.page, size), opt);
   if (!r.body) {
+    if (size === BIG_PAGE && /^sportybet_bizcode_/.test(String(r.error))) { state.caps.resultsPageSize = 100; return { ok: false, stream: job.stream.id, page: job.page, error: r.error, reason: r.reason, pageSize: "200 refused; 100 from now on" }; }
     /* "Invalid" (bizCode 19000) for a single tournament id: SportyBet does not take the filter here; read unfiltered */
     if (job.stream.tids.length === 1 && /^sportybet_bizcode_19000/.test(String(r.error))) { state.caps.resultsSingle = false; state.caps.resultsSingleAt = now; }
     return { ok: false, stream: job.stream.id, page: job.page, error: r.error, reason: r.reason };
   }
   if (job.stream.tids.length === 1) state.caps.resultsSingle = true;
-  const total = Number(r.body.data && r.body.data.totalNum) || 0, nPages = Math.min(MAX_WINDOW_PAGES, Math.ceil(total / 100));
+  const total = Number(r.body.data && r.body.data.totalNum) || 0;
+  learnPageSize(state.caps, "results", size, rowsOf(r.body), total);
+  const nPages = Math.min(MAX_WINDOW_PAGES, Math.ceil(total / (state.caps.resultsPageSize || 100)));
   const ing = await ingestResults(env, r.body), more = job.page < nPages;
   if (Object.keys(ing.other).length) st.filterIgnored = { at: now, other: ing.other };
   if (job.kind === "recent") {
@@ -248,7 +265,7 @@ async function runJob(env, state, job, now) {
     if (more) st.bPage = job.page + 1;
     else { st.backTo = job.win[0]; st.bPage = 1; st.backDone = dayOf(job.win[0]); }
   }
-  return { ok: true, stream: job.stream.id, kind: job.kind, page: job.page, nPages, totalNum: total, kept: ing.kept, days: ing.days };
+  return { ok: true, stream: job.stream.id, kind: job.kind, page: job.page, pageSize: size, nPages, totalNum: total, kept: ing.kept, days: ing.days };
 }
 export async function legacyCron(env, when) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };

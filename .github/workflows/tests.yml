@@ -31,3 +31,5 @@ jobs:
         run: node tests/book.test.mjs
       - name: N/100k usage route
         run: node tests/usage.test.mjs
+      - name: Bigger SportyBet pages (learnt, never an extra request)
+        run: node tests/pagesize.test.mjs
