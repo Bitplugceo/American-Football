@@ -26,7 +26,7 @@
    Secrets: TT_ADMIN_KEY (admin routes; without it they are closed). */
 import { getJson, putJson, hasStore, update } from "./store.js";
 import { gateStatus, gateMode } from "./gate.js";
-import { usageRoute } from "./usage.js";
+import { usageRoute, backgroundAllowed } from "./usage.js";
 import { picksGet, picksPost, settlePicks, SETTLE_EVERY_MIN } from "./picks.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
 import { sportyResults, sportyUpcoming, gismoDay } from "./sources.js";
@@ -204,8 +204,11 @@ export default {
      full-slate snapshots, every results page, backfill pages, ratings) would spend that budget many times over, so they
      are not scheduled; they stay callable through /tt/admin/cron. */
   async scheduled(event, env, ctx) {
-    /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */
     const at = (event && event.scheduledTime) || Date.now();
+    /* 70k background / 30k app: past 70,000 requests today the cron rests until 00:00 UTC */
+    const bg = await backgroundAllowed(env);
+    if (!bg.ok) { console.log("background paused: account used " + bg.used + " of the " + bg.cap + " background share today"); return; }
+    /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */
     if (hasStore(env) && new Date(at).getUTCMinutes() % SETTLE_EVERY_MIN === 0) ctx.waitUntil(settlePicks(env, at).then((r) => console.log("settle", JSON.stringify(r))).catch((e) => console.log("settle failed", String(e && e.message || e))));
     ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
 };

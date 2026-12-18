@@ -11,4 +11,11 @@ r = await readUsage({}, fake);
 ok("no token: says so, asks nothing", !r.ok && r.error === "usage_token_not_set");
 const res = await usageRoute({ CF_USAGE_TOKEN: "t", CF_USAGE_ACCOUNT: "acc" }, json, fake); const j = await res.json();
 ok("route answers the count, never the token", res.status === 200 && j.used === 1545 && !JSON.stringify(j).includes("\"t\""), JSON.stringify(j));
+/* background share: 70,000 */
+{ const { backgroundAllowed } = await import("../worker/usage.js");
+  const at = (n) => async () => new Response(JSON.stringify({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: [{ sum: { requests: n } }] }] } } }));
+  const E = { CF_USAGE_TOKEN: "t", CF_USAGE_ACCOUNT: "acc" };
+  ok("69,999 used: background runs", (await backgroundAllowed(E, at(69999))).ok === true);
+  ok("70,000 used: background rests (30k kept for the app)", (await backgroundAllowed(E, at(70000))).ok === false);
+  ok("usage unreadable: background runs", (await backgroundAllowed({}, at(99999))).ok === true); }
 console.log(`usage tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

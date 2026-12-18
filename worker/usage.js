@@ -25,3 +25,19 @@ export async function usageRoute(env, json, fetchImpl) {
   if (cache && out.ok) { try { await cache.put(key, new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=" + USAGE_CACHE_S } })); } catch (_e) {} }
   return json(out, out.ok ? 200 : 503);
 }
+
+/* Background stop (owner order 18 Dec 2026: "70k for background and 30k for me using the app"): the cron's own work
+   pauses for the rest of the UTC day once the whole account has used BACKGROUND_CAP requests, so the app always
+   keeps 30,000. The count is read at most every 5 minutes (edge cache). Unreadable usage never stops the cron. */
+export const BACKGROUND_CAP = 70000;
+export async function backgroundAllowed(env, fetchImpl) {
+  const cache = typeof caches !== "undefined" && caches.default ? caches.default : null, key = new Request("https://usage.cache/v1");
+  let u = null;
+  if (cache) { try { const hit = await cache.match(key); if (hit) u = await hit.json(); } catch (_e) {} }
+  if (!u) {
+    try { u = await readUsage(env, fetchImpl); } catch (_e) { u = null; }
+    if (cache && u && u.ok) { try { await cache.put(key, new Response(JSON.stringify(u), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=" + USAGE_CACHE_S } })); } catch (_e) {} }
+  }
+  if (!u || !u.ok) return { ok: true, why: "usage unreadable" };
+  return { ok: u.used < BACKGROUND_CAP, used: u.used, cap: BACKGROUND_CAP };
+}
