@@ -73,7 +73,12 @@ ok(L.nextJob({ caps: {}, snap: {}, streams: {} }, now).kind === "probe-results",
   ok(j2.kind === "recent", "a backfill just ran: the overdue recent finals go next (" + j2.kind + ")");
   const deep = JSON.parse(JSON.stringify(streams)); L.SETKA.forEach((l) => { deep[l.key].backTo = day0 - 40 * DAY; });
   const j3 = L.nextJob(Object.assign({}, base, { streams: deep, jobs: [{ kind: "recent", res: { ok: true } }, { kind: "snapshot", res: { ok: true } }] }), now, 10 * 60e3);
-  ok(j3.kind === "recent", "archive deeper than " + L.BACK_TURN_DAYS + " days: no guaranteed turn (" + j3.kind + ")"); }
+  ok(j3.kind === "recent", "archive deeper than " + L.BACK_TURN_DAYS + " days: no guaranteed turn (" + j3.kind + ")");
+  const paging = JSON.parse(JSON.stringify(streams)); paging.recent.rWin = [now - 7200e3, now]; paging.recent.rPage = 4;
+  const j4 = L.nextJob(Object.assign({}, base, { streams: paging, jobs: [{ kind: "recent", res: { ok: true } }, { kind: "snapshot", res: { ok: true } }] }), now, 10 * 60e3);
+  ok(j4.kind === "backfill", "a half-read recent window does not take the backfill's turn (" + j4.kind + ")");
+  const j5 = L.nextJob(Object.assign({}, base, { streams: paging, jobs: [{ kind: "backfill", res: { ok: true } }, { kind: "recent", res: { ok: true } }] }), now, 10 * 60e3);
+  ok(j5.kind === "recent" && j5.page === 4, "after the backfill turn the recent window carries on at its page (" + j5.kind + " p" + j5.page + ")"); }
 
 /* ---------- run the cron to completion with SportyBet honouring several ids ---------- */
 async function runAll(honour, maxRuns, refuse) {
