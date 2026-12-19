@@ -6454,7 +6454,7 @@ const AFDB = (function () {
       '<div><b style="color:#49d45f;">ISSUE-TT-04</b> &mdash; Engine Report / Debug / Health pages blank. Fixed: analytics view toggles restored.</div>' +
       '<div><b style="color:#49d45f;">ISSUE-TT-05</b> &mdash; Settlement on 0-0 / unfinished scores. Fixed: only a valid final (every set &ge;11 with a 2-point margin, winner reached the format set count) settles; otherwise the pick stays pending and is retried.</div>' +
       "</div></details>";
-    panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + ttUsageBadgeHtml() + '<div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">\ud83d\udd2c AUTO-FETCH DEBUG BRAIN (TT)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" + driftHtml + knownIssuesHtml +
+    panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + ttUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">\ud83d\udd2c AUTO-FETCH DEBUG BRAIN (TT)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" + driftHtml + knownIssuesHtml +
       '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>\ud83d\udce1 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' +
       (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
   }
@@ -9784,8 +9784,9 @@ function apAskNotifyOnce() {
 }
 function apNotifyDone() {
   try {
-    if (!root.Notification || Notification.permission !== "granted" || !document.hidden) return;
+    if (!root.Notification || Notification.permission !== "granted") return; /* APP-NOTIFY-V2: in or out of the app */
     var c = counts(dayKeyOf(S.cfg.day)), body = c.play + " play" + (c.play === 1 ? "" : "s") + " found from " + c.total + " fixtures";
+    if (typeof window.ttApDone === "function") { window.ttApDone(body); return; }
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("Table Tennis Auto Parlay finished", { body: body, tag: "tt-ap-done" }); })
         .catch(function () { try { new Notification("Table Tennis Auto Parlay finished", { body: body }); } catch (_e) {} });
@@ -10715,88 +10716,223 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
   }
   measure(); addEventListener("resize", measure); addEventListener("orientationchange", function () { setTimeout(measure, 300); });
 })();</script>
-<script id="tt-notify-v1">/* [APP-NOTIFY-V1] 19 Dec 2026 (owner: "put the notifications in all the engines too so it won't be in basketball only.
-   Check how it's implemented in basketball"). As in basketball: a phone notification when a tracked pick settles
-   (✅ WIN / ❌ LOSS / ➖ PUSH) and when an Auto Parlay run finishes while the app is in the background. The 🔔 button in
-   the Tracked Picks header turns them on (the phone asks once), sends a test and switches each kind on or off.
-   iPhone shows web notifications only for apps opened from the Home Screen, through the service worker. */
+<script id="tt-sw-register-v1">/* TT-SW-V1 19 Dec 2026: service worker (network-first page shell) so notifications work from the Home Screen app, as in the other engines */
+if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { navigator.serviceWorker.register("sw-app.js?v=20261219a").catch(function () {}); } catch (_e) {} }
+</script>
+<script id="app-notify-v2">/* [APP-NOTIFY-V2] 19 Dec 2026 (owner: "for the notifications, they shouldn't send only if I'm inside the app, it should
+   be working normally ... remove it from that header middle, put it in the debug page at the top immediately in front of
+   the yellow labels"; same in all four engines). The 🔔 sits before the gold title of the debug page.
+   - Background (app closed): the phone subscribes to Web Push from this engine's worker (/push-v1/*). The worker sends
+     the push itself, so it arrives with the app closed. iPhone allows this only for the Home Screen app (iOS 16.4+).
+   - Pick settled: tennis and table tennis settle tracked picks on the worker, which pushes after each settle pass.
+     Basketball and ice hockey settle on the page, so the page sends its pending picks to the worker, which reads the
+     Sportradar final after the game and pushes the result (full-game, period and team totals, handicaps; other markets
+     get the final score).
+   - Auto Parlay finished: shown when a run ends, in or out of the app.
+   - While background push is off (not allowed yet, or not a Home Screen app) the page keeps watching settled picks
+     itself, as before. */
 (function () {
   "use strict";
-  var KEY = "TT_NOTIFY_V1", NAME = "Table Tennis";
+  var P = "tt", NAME = "Table Tennis", W = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev", WATCH = false;
+  var KEY = P.toUpperCase() + "_NOTIFY_V1", SUBKEY = P.toUpperCase() + "_PUSH_SUB_V2";
   function cfg() { try { var o = JSON.parse(localStorage.getItem(KEY) || "null"); return o && typeof o === "object" ? o : { settled: true, ap: true }; } catch (_e) { return { settled: true, ap: true }; } }
   function saveCfg(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (_e) {} }
   function perm() { return typeof Notification === "undefined" ? "unsupported" : Notification.permission; }
+  function swReg() { try { return navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null); } catch (_e) { return Promise.resolve(null); } }
   async function show(kind, title, body, tag) {
     try {
       if (kind !== "test" && !cfg()[kind]) return false;
       if (perm() !== "granted") return false;
-      var reg = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? await navigator.serviceWorker.getRegistration() : null;
+      var reg = await swReg();
       if (reg && reg.showNotification) { await reg.showNotification(title, { body: body, tag: tag || kind, icon: "icons/app-192.png" }); return true; }
       new Notification(title, { body: body, tag: tag || kind }); return true;
     } catch (_e) { return false; }
   }
-  window.ttNotify = show;
-  function picks() { try { return typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks) ? g_tracker.picks : []; } catch (_e) { return []; } }
+  window[P + "Notify"] = show;
+  async function api(path, body) {
+    try {
+      var r = await fetch(W + "/push-v1/" + path, body ? { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body), cache: "no-store" } : { cache: "no-store" });
+      var j = null; try { j = await r.json(); } catch (_e) {} return j || { ok: false, error: "http_" + r.status };
+    } catch (e) { return { ok: false, error: "network" }; }
+  }
+  function keyBytes(s) { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); var b = atob(s + "===".slice((s.length + 3) % 4)), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
+  var push = { on: false, err: "", checked: false };
+  function saved() { try { return JSON.parse(localStorage.getItem(SUBKEY) || "null"); } catch (_e) { return null; } }
+  /* subscribe (or re-confirm) this phone with the worker; needs notification permission already granted */
+  async function ensurePush(force) {
+    try {
+      var reg = await swReg();
+      if (!reg || !reg.pushManager) { push.on = false; push.err = "Background notifications need the Home Screen app (iPhone iOS 16.4 or newer)."; return false; }
+      var s0 = saved(), sub = await reg.pushManager.getSubscription();
+      if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 12 * 3600e3) { push.on = true; push.err = ""; return true; }
+      var k = await api("key"); if (!k || !k.key) { push.err = "The worker did not answer (" + (k && k.error || "network") + ")."; return false; }
+      if (sub && s0 && s0.key && s0.key !== k.key) { try { await sub.unsubscribe(); } catch (_e) {} sub = null; }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) });
+      var r = await api("subscribe", { sub: sub.toJSON() });
+      push.on = !!(r && r.ok); push.err = push.on ? "" : "The worker refused the phone (" + (r && r.error || "?") + ").";
+      if (push.on) { try { localStorage.setItem(SUBKEY, JSON.stringify({ ep: sub.endpoint, key: k.key, at: Date.now() })); } catch (_e) {} }
+      return push.on;
+    } catch (e) { push.on = false; push.err = "Could not turn on background notifications: " + String(e && e.message || e).slice(0, 120); return false; }
+    finally { push.checked = true; window.__appPushOn = push.on; }
+  }
+  /* ---- the tracked picks (each engine keeps them in its own place) ---- */
+  function picks() {
+    try { if (typeof AppState !== "undefined" && AppState && AppState.tracker && AppState.tracker.state && Array.isArray(AppState.tracker.state.activePicks)) return AppState.tracker.state.activePicks.filter(Boolean); } catch (_e) {}
+    try { if (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) return g_tracker.picks.filter(Boolean); } catch (_e) {}
+    try { if (typeof g_trackerState !== "undefined" && g_trackerState && Array.isArray(g_trackerState.activePicks)) return g_trackerState.activePicks.filter(Boolean); } catch (_e) {}
+    return [];
+  }
   function matchLabel(p) {
     var a = p.homeTeam || p.home || p.teamA || p.playerA || p.p1 || "", b = p.awayTeam || p.away || p.teamB || p.playerB || p.p2 || "";
-    return a && b ? a + " vs " + b : String(p.match || p.matchLabel || p.fixture || "");
+    return a && b && a !== "—" && b !== "—" ? a + " vs " + b : String(p.fixtureLabel || p.match || p.matchLabel || p.fixture || "");
   }
   function pickLabel(p) {
-    var t = String(p.displayPick || p.pick || p.side || "");
-    var ln = Number(p.line); if (isFinite(ln) && t.indexOf(String(ln)) < 0) t += " " + ln;
-    var m = String(p.marketLabel || p.market || p.marketKey || "");
+    var t = String(p.predictionText || p.displayPick || p.pick || p.side || "").trim();
+    var ln = Number(p.line); if (isFinite(ln) && t.indexOf(String(Math.abs(ln))) < 0) t += " " + ln;
+    var m = String(p.marketName || p.marketLabel || p.market || p.marketKey || "").split("<")[0].trim();
     return (m ? m + " · " : "") + t;
   }
+  function keyOf(p) { return String(p.signature || p.id || p.pickId || (p.eventId + "|" + p.marketKey + "|" + p.line + "|" + p.side)); }
+  function statusOf(p) { return String(p.resultStatus || p.status || "pending").toLowerCase(); }
+  /* in-page fallback while background push is off */
   var seen = null;
   function settledWatch() {
     try {
+      if (push.on) { seen = null; return; }
       var cur = {}, first = seen === null;
       picks().forEach(function (p) {
         if (!p || p.lean) return;
-        var k = String(p.signature || p.id || (p.eventId + "|" + p.marketKey + "|" + p.line + "|" + p.side));
-        var st = String(p.resultStatus || "pending").toLowerCase();
-        cur[k] = st;
-        if (!first && seen[k] === "pending" && /^(win|loss|push)$/.test(st)) show("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), "settled-" + k);
+        var k = keyOf(p), st = statusOf(p); cur[k] = st;
+        if (!first && seen[k] === "pending" && /^(win|loss|push)$/.test(st)) show("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), P + "-settled-" + k);
       });
       seen = cur;
     } catch (_e) {}
   }
-  setInterval(settledWatch, 30000); setTimeout(settledWatch, 4000);
-  /* Auto Parlay finished: the engine calls window.ttApDone(body) when a run ends */
-  window.ttApDone = function (body) { if (document.hidden) show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), "tt-ap-done"); };
+  /* basketball / ice hockey: pending picks go to the worker, which reads the finals */
+  function srIdOf(p) {
+    var c = [p.sbEventId, p.srEventId, p.sportyEventId, p.eventId];
+    for (var i = 0; i < c.length; i++) { var m = /^sr:match:(\d{4,12})$/.exec(String(c[i] || "")); if (m) return m[1]; }
+    var id = String(p.eventId || "");
+    if (/^\d{6,10}$/.test(id) && (P === "ih" || /^sportradar/i.test(String(p.competitionId || "")) || /^sportradar$/i.test(String(p.inputSource || "")))) return id;
+    return "";
+  }
+  function koOf(p) { var c = [p.startTimestamp, p.startTime, p.commenceTime, p.eventDate, p.tipoff]; for (var i = 0; i < c.length; i++) { var v = c[i]; var t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(String(v || "")); if (t > 0) return t; } return 0; }
+  function recipe(p) {
+    var mk = String(p.marketKey || "").toLowerCase(), side = String(p.side || "").toLowerCase();
+    if (P === "ih") {
+      var reg = ["p1", "p2", "p3"];
+      if (mk === "ft") return { s: "sum", p: reg };
+      if (mk === "team_a") return { s: "home", p: reg };
+      if (mk === "team_b") return { s: "away", p: reg };
+      if (mk === "p1") return { s: "sum", p: ["p1"] };
+      return null;
+    }
+    var rp = 0; try { rp = typeof getLeagueRegulationPeriods === "function" ? Number(getLeagueRegulationPeriods(p.league)) : 0; } catch (_e) { rp = 0; }
+    var h1 = rp === 4 ? ["p1", "p2"] : rp === 2 ? ["p1"] : null, h2 = rp === 4 ? ["p3", "p4"] : rp === 2 ? ["p2"] : null;
+    var per = /^q([1-4])/.exec(mk), qp = rp === 4 && per ? ["p" + per[1]] : null;
+    var hcap = side === "home" || side === "away";
+    if (mk === "ft" || mk === "ft_total") return { s: "sum", p: "res", noOt: true };
+    if (mk === "team_a") return { s: "home", p: "res", noOt: true };
+    if (mk === "team_b") return { s: "away", p: "res", noOt: true };
+    if (mk === "handicap" && hcap) return { s: "hcap", p: "res", noOt: true };
+    if (mk === "h1") return h1 && { s: "sum", p: h1 };
+    if (mk === "h2") return h2 && { s: "sum", p: h2 };
+    if (mk === "h1_team_a") return h1 && { s: "home", p: h1 };
+    if (mk === "h1_team_b") return h1 && { s: "away", p: h1 };
+    if (mk === "handicap_h1" && hcap) return h1 && { s: "hcap", p: h1 };
+    if (mk === "handicap_h2" && hcap) return h2 && { s: "hcap", p: h2 };
+    if (/^q[1-4]$/.test(mk)) return qp && { s: "sum", p: qp };
+    if (/^q[1-4]_team_a$/.test(mk)) return qp && { s: "home", p: qp };
+    if (/^q[1-4]_team_b$/.test(mk)) return qp && { s: "away", p: qp };
+    return null;
+  }
+  var lastWatch = { h: "", at: 0 };
+  async function sendWatch() {
+    if (!WATCH || !push.on) return;
+    var list = picks().filter(function (p) { return p && !p.lean && statusOf(p) === "pending"; }).map(function (p) {
+      var ev = srIdOf(p), t = koOf(p); if (!ev || !t) return null;
+      return { k: keyOf(p), ev: ev, t: t, pk: pickLabel(p).slice(0, 60), mt: matchLabel(p).slice(0, 80), side: String(p.side || "").toLowerCase(), line: Number(p.line), g: recipe(p) || null };
+    }).filter(Boolean).slice(0, 600);
+    var h = JSON.stringify(list.map(function (x) { return [x.k, x.ev, x.t, x.line]; }));
+    if (h === lastWatch.h && Date.now() - lastWatch.at < 6 * 3600e3) return;
+    var r = await api("watch", { picks: list });
+    if (r && r.ok) lastWatch = { h: h, at: Date.now() };
+  }
+  setInterval(function () { settledWatch(); sendWatch(); }, 30000); setTimeout(function () { settledWatch(); }, 4000);
+  /* Auto Parlay finished: the engine calls window.<p>ApDone(body) when a run ends (in or out of the app) */
+  window[P + "ApDone"] = function (body) { show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), P + "-ap-done"); };
+  /* on open: a phone that already allowed notifications re-confirms its push address (at most every 12 h) */
+  setTimeout(function () { if (perm() === "granted") ensurePush(false).then(function () { sendWatch(); }); }, 6000);
   function panel() {
-    var old = document.getElementById("ttNotifyPanel"); if (old) { old.remove(); return; }
+    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); return; }
     var c = cfg(), p = perm(), d = document.createElement("div");
-    d.id = "ttNotifyPanel";
+    d.id = "appNotifyPanel";
     d.setAttribute("style", "position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2147483001;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:14px;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)");
-    d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
-      (p === "unsupported" ? "<p style=\"margin:0 0 8px\">This browser cannot show notifications. On iPhone, open the app from its Home Screen icon.</p>" : "") +
+    var bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+    d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
+      "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg + "</div>" +
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0\"><input type=\"checkbox\" data-k=\"settled\"" + (c.settled ? " checked" : "") + "> Pick settled (win / loss / push)</label>" +
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0\"><input type=\"checkbox\" data-k=\"ap\"" + (c.ap ? " checked" : "") + "> Auto Parlay finished</label>" +
-      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + (p === "granted" ? "Send test" : p === "denied" ? "Blocked in phone settings" : "Enable notifications") + "</button>";
+      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + (p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications") + "</button>" +
+      "<div data-msg style=\"font-size:12px;color:#cbd5e1;margin-top:8px\"></div>";
     document.body.appendChild(d);
+    var msg = d.querySelector("[data-msg]");
     d.querySelector("[data-x]").onclick = function () { d.remove(); };
     Array.prototype.forEach.call(d.querySelectorAll("[data-k]"), function (el) { el.onchange = function () { var o = cfg(); o[el.getAttribute("data-k")] = el.checked; saveCfg(o); }; });
     d.querySelector("[data-go]").onclick = async function () {
-      var b = this;
-      if (perm() === "granted") { var ok = await show("test", NAME, "Notifications are working.", "test"); b.textContent = ok ? "Sent ✓" : "Could not send"; return; }
-      try { if (typeof Notification !== "undefined") await Notification.requestPermission(); } catch (_e) {}
-      d.remove(); panel();
+      var b = this; b.disabled = true;
+      try {
+        if (perm() === "default") { try { await Notification.requestPermission(); } catch (_e) {} }
+        if (perm() !== "granted") { msg.textContent = perm() === "denied" ? "Notifications are blocked: Settings → Notifications → " + NAME + "." : "Notifications are not available here."; return; }
+        if (!push.on) { msg.textContent = "Turning on…"; await ensurePush(true); sendWatch(); }
+        if (push.on) {
+          msg.textContent = "Asking the server to send a test…";
+          var r = await api("test", {});
+          msg.textContent = r && r.ok ? "Sent from the server ✓ — it also arrives with the app closed." : "The server could not deliver it (" + (r && (r.error || (r.codes || []).join(",")) || "?") + ").";
+        } else { var ok = await show("test", NAME, "Notifications are working (in the app only).", "test"); msg.textContent = (ok ? "Shown in the app. " : "") + (push.err || "Background notifications are off."); }
+      } finally { b.disabled = false; }
     };
   }
-  function addButton() {
-    var t = document.getElementById("trackerHeadTitle"); if (!t || document.getElementById("ttNotifyBtn")) return;
-    var b = document.createElement("button");
-    b.id = "ttNotifyBtn"; b.type = "button"; b.textContent = "🔔"; b.title = "Notifications";
-    b.setAttribute("style", "background:none;border:0;font-size:18px;padding:0 6px;cursor:pointer;line-height:1");
-    b.onclick = panel;
-    t.parentNode.insertBefore(b, t.nextSibling);
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButton); else addButton();
+  window.appNotifyPanel = panel;
 })();
 </script>
-<script id="tt-sw-register-v1">/* TT-SW-V1 19 Dec 2026: service worker (network-first page shell) so notifications work from the Home Screen app, as in the other engines */
-if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { navigator.serviceWorker.register("sw-app.js?v=20261219a").catch(function () {}); } catch (_e) {} }
+<style id="app-fullbleed-v1">html.app-ov-open,html.app-ov-open body{background:var(--app-ov-bg)!important;background-image:none!important}</style>
+<script id="app-fullbleed-v1-js">/* [APP-FULLBLEED-V1] 19 Dec 2026 (owner: "i said you should not let the white stuff cover the down part self, for all
+   engines, let them be full into the screen"). On the iPhone Home Screen app a full-screen page (Tracked Picks, Auto
+   Parlay, Learner, Debug, Settings) can stop short of the bottom edge, and the light page behind showed there as a white
+   strip. While such a page is open, the page behind takes that page's own colour, so the bottom is the same colour
+   whatever height iOS gives it. Nothing changes when no full-screen page is open. */
+(function () {
+  "use strict";
+  var root = document.documentElement, cur = "", busy = false;
+  function solid(c) { var m = /rgba?\(([^)]+)\)/.exec(String(c || "")); if (!m) return ""; var p = m[1].split(",").map(function (x) { return parseFloat(x); }); if (p.length > 3 && !(p[3] > 0.05)) return ""; return "rgb(" + Math.round(p[0]) + "," + Math.round(p[1]) + "," + Math.round(p[2]) + ")"; }
+  function bgOf(el, stop) { for (var e = el; e && e !== document.body && e !== root; e = e.parentElement) { var c = solid(getComputedStyle(e).backgroundColor); if (c) return c; if (e === stop) break; } return ""; }
+  function fixedAncestor(el) { for (var e = el; e && e !== document.body && e !== root; e = e.parentElement) { var cs = getComputedStyle(e); if (cs.position === "fixed" && cs.display !== "none" && cs.visibility !== "hidden") return e; } return null; }
+  function check() {
+    busy = false;
+    try {
+      var w = window.innerWidth, h = window.innerHeight, ov = null;
+      var el = document.elementFromPoint(w / 2, h / 2), f = el && fixedAncestor(el);
+      if (f) { var r = f.getBoundingClientRect(); if (r.width >= w * 0.9 && r.height >= h * 0.6) ov = f; }
+      var col = "";
+      if (ov) {
+        var rb = ov.getBoundingClientRect(), y = Math.min(h - 2, rb.bottom - 2);
+        var low = document.elementFromPoint(w / 2, Math.max(0, y));
+        col = (low && ov.contains(low) ? bgOf(low, ov) : "") || bgOf(ov, ov);
+      }
+      if (col === cur) return; cur = col;
+      if (col) { root.style.setProperty("--app-ov-bg", col); root.classList.add("app-ov-open"); }
+      else root.classList.remove("app-ov-open");
+    } catch (_e) {}
+  }
+  function soon() { if (busy) return; busy = true; setTimeout(check, 60); }
+  function start() {
+    try { new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "hidden", "open"] }); } catch (_e) {}
+    window.addEventListener("resize", soon); window.addEventListener("orientationchange", soon); document.addEventListener("click", soon, true);
+    setInterval(check, 1500); check();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
 </script>
 </body>
 <!-- TN-BLK-001 END -->

@@ -10,6 +10,7 @@
    retirement or cancellation settles void; anything else stays pending (the page re-checks every row it gets). */
 import { getJson, update, list } from "./store.js";
 import { findStoredFinal } from "./legacy.js";
+import { pushItemOf } from "./push.js";
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -119,7 +120,7 @@ async function gismoMatch(id, fetchImpl) {
 export async function settlePicks(env, now, fetchImpl) {
   now = now || Date.now();
   const users = Object.keys(((await getJson(env, "picks/users.json", { users: {} })).value || {}).users || {}).slice(0, 30);
-  const out = { users: users.length, checked: 0, settled: 0, void: 0, gismo: 0, waiting: 0 };
+  const out = { users: users.length, checked: 0, settled: 0, void: 0, gismo: 0, waiting: 0, notify: [] }; /* notify: PUSH-V1 */
   for (const user of users) {
     for (let i = 0; i < SETTLE_DAYS; i++) {
       const d = dayOf(now - i * DAY), doc = (await getJson(env, key(user, d), null)).value;
@@ -140,7 +141,7 @@ export async function settlePicks(env, now, fetchImpl) {
       if (!got.size) continue;
       await update(env, key(user, d), { rows: {} }, (cur) => {
         let n = 0;
-        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending") return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; if (v.status === "void") out.void++; else out.settled++; });
+        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending") return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; out.notify.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") out.void++; else out.settled++; });
         return n ? cur : false;
       });
     }

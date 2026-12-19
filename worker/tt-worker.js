@@ -39,6 +39,8 @@ import { ratingPass, ratingState, queueDays, rebuildProfiles, predictFixture, re
 import { matchFixture, canonName, IdentityBook } from "../engine/tt-identity.js";
 import { MODEL_VERSION } from "../engine/tt-model.js";
 import { DATA_VERSION } from "../engine/tt-data.js";
+import { pushRoute, pushSettled } from "./push.js";
+const TT_PUSH_CFG = { engine: "tt", name: "Table Tennis", subject: "https://bitplugceo.github.io/Table-tennis/", watch: false }; /* PUSH-V1 */
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "tt-worker-v3.2.0";
@@ -198,6 +200,7 @@ export default {
     try {
       { const u0 = new URL(request.url); const lr = await TT_LOCK.route(request, env, u0); if (lr) return lr;
         const g = await TT_LOCK.gate(request, env, u0); if (g.response) return g.response; request = g.request; }
+      { const _pu = new URL(request.url); const pr = await pushRoute(request, _pu, env, TT_PUSH_CFG); if (pr) return pr; } /* PUSH-V1: phone notifications with the app closed */
       if (new URL(request.url).pathname === "/tt/picks") {
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         const r = request.method === "POST" ? await picksPost(request, env) : request.method === "GET" ? await picksGet(request, new URL(request.url), env) : { status: 405, body: { ok: false, error: "method_not_allowed" } };
@@ -215,7 +218,8 @@ export default {
     const bg = await backgroundAllowed(env);
     if (!bg.ok) { console.log("background paused: account used " + bg.used + " of the " + bg.cap + " background share today"); return; }
     /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */
-    if (hasStore(env) && new Date(at).getUTCMinutes() % SETTLE_EVERY_MIN === 0) ctx.waitUntil(settlePicks(env, at).then((r) => console.log("settle", JSON.stringify(r))).catch((e) => console.log("settle failed", String(e && e.message || e))));
+    /* PUSH-V1: one grouped phone notification for what the pass settled (works with the app closed) */
+    if (hasStore(env) && new Date(at).getUTCMinutes() % SETTLE_EVERY_MIN === 0) ctx.waitUntil(settlePicks(env, at).then(async (r) => { const items = r.notify || []; delete r.notify; if (items.length) r.push = await pushSettled(env, TT_PUSH_CFG, items); console.log("settle", JSON.stringify(r)); }).catch((e) => console.log("settle failed", String(e && e.message || e))));
     ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
 };
 
