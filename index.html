@@ -8154,6 +8154,38 @@ function setErr(g, msg, diagnostic) {
   g.diagnostic = diagnostic || ttDiagnostic("autop-run", g.errorDetail, /timeout|network|HTTP (408|429|5\d\d)/i.test(g.errorDetail));
   g.at = Date.now();
 }
+/* AP-REUSE-TRACKED-V1 19 Dec 2026 (owner: "no need for it to start predicting all over again if the games have already
+   been predicted and already in tracked picks ... it will just fill the current auto parlay table with them"). A game
+   whose picks are already in Tracked Picks (pending, not started) is filled from them, priced and booked on the line
+   check this run already made. If SportyBet has moved the line of a tracked market since, the game is predicted again. */
+function ttTrackedResult(g, ms) {
+  if (!ms || !ms.eligible || !ms.books || !g) return null;
+  var ids = [g.value, g.eventId, g.bookEventId, g.sourceEventId].map(function (v) { return String(v == null ? "" : v).replace(/^sr:match:/i, "").trim(); }).filter(Boolean);
+  var byMk = {};
+  (g_tracker && Array.isArray(g_tracker.picks) ? g_tracker.picks : []).forEach(function (p) {
+    if (!p || p.lean || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+    var pid = [p.eventId, p.bookEventId, p.sourceEventId].map(function (v) { return String(v == null ? "" : v).replace(/^sr:match:/i, "").trim(); });
+    if (!pid.some(function (x) { return x && ids.indexOf(x) >= 0; })) return;
+    var mk = String(p.marketKey || ""); if (mk !== "ft" && mk !== "h1") return;
+    if (Number(p.eventDate) && Number(p.eventDate) <= Date.now()) return;
+    if (!byMk[mk] || Number(p.createdAt) >= Number(byMk[mk].createdAt)) byMk[mk] = p;
+  });
+  var mks = Object.keys(byMk); if (!mks.length) return null;
+  var legs = [];
+  for (var i = 0; i < mks.length; i++) {
+    var mk = mks[i], t = byMk[mk], bk = ms.books[mk], side = String(t.side || "").toUpperCase();
+    if (!bk) continue;
+    var cur = mk === "ft" ? ms.ftLine : ms.h1Line;
+    if (!(Number(cur) === Number(t.line))) return null; /* the line moved: predict this game again */
+    var book = bk[side], odds = side === "OVER" ? bk.over : bk.under;
+    legs.push({ mk: mk, marketKey: mk, pick: String(t.pick || ""), side: side, line: Number(t.line), proj: t.proj, edge: t.edge,
+      pSide: Number(t.prob), pAdj: isFiniteVal(t.probAdj) ? Number(t.probAdj) : Number(t.prob), pPush: Number(t.pPush) || 0, odds: Number(odds),
+      grade: t.grade, noHistory: t.noHistory === true, noVig: t.noVig, mEdge: t.mEdge, book: book || null, fromTracked: true });
+  }
+  if (!legs.length) return null;
+  return { status: "play", legs: legs, alts: legs.filter(isFullPlay), bo: g.bo, boSource: g.boSource || "", sig: null, lineLookupError: "",
+    availableMarkets: ms.availableMarkets, marketLines: { ft: ms.ftLine, h1: ms.h1Line }, reason: "" };
+}
 async function predictOne(g) {
   var off = keyToOffset(g.dayKey);
   if (!isFinite(off) || off < 0) { g.status = "gone"; g.err = "Match day already passed"; g.at = Date.now(); return; }
@@ -8189,7 +8221,9 @@ async function predictOne(g) {
     g.at = Date.now(); g.prediction = null; delete g.projections; g.best = null; g.alts = []; return;
   }
 
-  var r = await ttPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: window.ttPredMode() !== "normal" });
+  var r = null; try { r = ttTrackedResult(g, marketState); } catch (_eTr) { r = null; } /* AP-REUSE-TRACKED-V1 */
+  g.src = r ? "tracked" : "";
+  if (!r) r = await ttPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: window.ttPredMode() !== "normal" });
   if (!ctx.want) return;
   g.at = Date.now(); g.err = ""; g.errorDetail = ""; g.diagnostic = r.diagnostic || null; g.eventId = String(g.value);
   if (isFinite(Number(r.bo))) g.bo = Number(r.bo);
@@ -8213,7 +8247,7 @@ async function predictOne(g) {
   g.marketResults = legs.map(function (x) { return Object.assign({}, x); });
   delete g.prediction;
   delete g.projections;
-  g.lineStatus = r.lineLookupError ? "unverified" : (r.sig ? "loaded" : "no-open-markets");
+  g.lineStatus = r.lineLookupError ? "unverified" : (r.sig || g.src === "tracked" ? "loaded" : "no-open-markets");
   g.sig = r.sig || null; g.sbId = String(g.value); g.chk = Date.now();
   g.bkTried = 1; g.ptried = AP_PV;
   if (r.status === "noplay" && /^no .* data for best-of|^no results history|^recent history/i.test(String(r.reason || ""))) {
@@ -8336,6 +8370,8 @@ async function autoTotalMarketStatus(f, fresh) {
     ftLine: ftOk ? Number(ft.line) : null,
     h1Line: h1Ok ? Number(h1.line) : null,
     bookEventId: String(checked.bookEventId || ""),
+    books: { ft: ftOk ? { OVER: ft.overBook || null, UNDER: ft.underBook || null, over: Number(ft.over), under: Number(ft.under) } : null,
+      h1: h1Ok ? { OVER: h1.overBook || null, UNDER: h1.underBook || null, over: Number(h1.over), under: Number(h1.under) } : null }, /* AP-REUSE-TRACKED-V1 */
     checkedAt: checkedAt,
     verifiedEvent: verifiedEvent,
     marketSnapshot: { "238": ftOk ? { found:true, active:true, line:ft.line, specifier:ft.overBook.specifier, overId:ft.overBook.outcomeId, underId:ft.underBook.outcomeId, overOdds:ft.over, underOdds:ft.under, selectionsVerified:true } : null,
