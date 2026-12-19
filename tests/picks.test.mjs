@@ -84,5 +84,9 @@ ok(/X-TT-Key/.test(o.headers.get("Access-Control-Allow-Headers") || ""), "prefli
   await call("/tt/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ picks: [pk({ eventId: "sr:match:77990003", marketKey: "ft", side: "OVER", line: 70.5, eventDate: fut, src: "worker-diag" })] }) });
   g = (await call("/tt/picks?since=" + (now - 864e5))).body.rows.find((x) => x.id === "sr:match:77990003");
   ok(g && g.src === "", "any other src is not stored (only the page's own run is Auto)"); }
+/* TT-SETKA-ID-V1: a Setka Cup pick listed by its Setka number is kept under its SportyBet id (the id of its stored final) */
+{ const c = P.cleanPick({ eventId: "47539", eventDate: Date.now() + 3600e3, marketKey: "ft", side: "UNDER", line: 75.5, book: { eventId: "sr:match:BeoGqU8pKSZq-0Kx7DLZ3rQ", marketId: "238" } });
+  ok(c && c.p.eventId === "sr:match:BeoGqU8pKSZq-0Kx7DLZ3rQ", "Setka pick keyed by its SportyBet id: " + JSON.stringify(c && c.p.eventId));
+  ok(P.cleanPick({ eventId: "47539", eventDate: Date.now() + 3600e3, marketKey: "ft", side: "UNDER", line: 75.5 }) === null, "no SportyBet id anywhere: still refused"); }
 console.log("tracked picks tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

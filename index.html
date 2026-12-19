@@ -5786,7 +5786,9 @@ function ttLearnRecord(f, L, bo, mk, p, info) {
     const play = p.pick !== "NO PLAY" && info && info.play === true, side = p.edge > 0 ? "OVER" : "UNDER", o = info && info.odds;
     const price = o ? Number(side === "OVER" ? o.over : o.under) : NaNv;
     const capped = /exceeds the sanity cap/i.test(String(p.reason || ""));
-    const row = { id: String(f.eventId), mk, t: Number(f.start), line: Number(p.line), edge: Number(p.edge), need, thr, base, proj: Number(p.proj), play,
+    /* TT-SETKA-ID-V1: a Setka Cup fixture is listed by its Setka number; its stored final uses the SportyBet id */
+    const sbId = [f.eventId, f.bookEventId, f.sourceEventId].map((x) => String(x || "")).find((x) => /^sr:match:/.test(x)) || String(f.eventId);
+    const row = { id: sbId, mk, t: Number(f.start), line: Number(p.line), edge: Number(p.edge), need, thr, base, proj: Number(p.proj), play,
       use: !capped && !(info && info.blocked), price: price > 1 ? price : null, lg: L.league, bo: Number(bo) || Number(L.bestOf) || null,
       mode: typeof window.ttPredMode === "function" ? window.ttPredMode() : "", mv: TT_MODEL_VERSION, src: window.TT_SHADOW || window.__ttShadowRun ? "shadow" : (info && info.src) || "app", at: Date.now() };
     const q = ttLearnLoad(); q[row.id + "|" + mk] = row;

@@ -23,10 +23,17 @@ export async function userOf(request) {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tt-picks|" + k));
   return [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+/* TT-SETKA-ID-V1 (19 Dec 2026: Setka Cup picks never reached the worker). A Setka Cup fixture is listed by its Setka game
+   number ("47539"), but its stored final and its SportyBet booking use the SportyBet id ("sr:match:B..."). The pick
+   already carries that id in its booking selection, so the worker keys the pick by it. */
+export function sbIdOf(p) {
+  const ids = [p && p.eventId, p && p.bookEventId, p && p.sourceEventId, p && p.book && p.book.eventId].map((x) => String(x || ""));
+  return ids.find((x) => /^sr:match:[\w|+=-]{1,80}$/.test(x)) || ids[0];
+}
 /* the parts of a page pick the settler needs (the page keeps its full copy) */
 export function cleanPick(p) {
   if (!p || typeof p !== "object") return null;
-  const mk = String(p.marketKey || ""), side = String(p.side || "").toUpperCase(), line = Number(p.line), t = Number(p.eventDate), id = String(p.eventId || "");
+  const mk = String(p.marketKey || ""), side = String(p.side || "").toUpperCase(), line = Number(p.line), t = Number(p.eventDate), id = sbIdOf(p);
   if (!["ft", "h1"].includes(mk) || !["OVER", "UNDER"].includes(side) || !Number.isFinite(line) || !(t > 0) || !/^sr:match:[\w|+=-]{1,80}$/.test(id)) return null;
   const sig = String(p.signature || id + "|" + mk); if (sig.length > 140) return null;
   const bo = Number(p.bo);

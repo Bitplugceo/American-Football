@@ -46,6 +46,12 @@ export const RECENT_OVERLAP = 90 * 60e3;
 /* until the backfill reaches FIRST_BACK_DAYS (enough for a last 10 in Setka, where players play in blocks a few days
    apart), the match list gets at most SNAP_SHARE_EARLY of the requests, so the history builds faster */
 export const FIRST_BACK_DAYS = 14, SNAP_SHARE_EARLY = 0.34;
+/* TT-BACKFILL-TURN-V1 (19 Dec 2026, owner: "table tennis has never predicted a single game ... not even shadow").
+   With the gate's 10-min floor shared with ice hockey, table tennis gets about one SportyBet request every 20 min, and the
+   recent finals (due every 30 min, 2 pages each) took nearly all of them: the backfill never ran, the archive stayed at
+   9 days, and every player with fewer than 10 stored games was predicted NO-HIST (never a play). Until the archive
+   reaches BACK_TURN_DAYS, one request in every BACK_TURN_EVERY goes to the backfill. Same number of SportyBet requests. */
+export const BACK_TURN_DAYS = 30, BACK_TURN_EVERY = 3;
 const MAX_WINDOW_PAGES = 30;
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const LEAGUE_BY_NAME = new Map(LEAGUES.map((l) => [norm(l.name), l]));
@@ -216,9 +222,13 @@ export function nextJob(state, now, gapMs) {
        at today 00:00 UTC, where the backfill (yesterday and older) takes over, so no day is left out */
     return { kind: "recent", stream: s, win: [st.recentTo ? st.recentTo - RECENT_OVERLAP : todayStart(now), now], page: 1, over: (now - (st.recentAt || 0)) / (RECENT_EVERY * stretch) };
   }).filter((j) => j.over >= 1).sort((a, b) => b.over - a.over);
-  if (due.length) return due[0];
   const back = streams.map((s) => { const st = state.streams[s.id] || {}, backTo = st.backTo || todayStart(now); return { kind: "backfill", stream: s, win: [backTo - DAY, backTo - 1], page: st.bPage || 1, backTo }; })
     .filter((j) => j.backTo > todayStart(now) - BACK_DAYS * DAY).sort((a, b) => b.backTo - a.backTo || (b.page - a.page));
+  /* TT-BACKFILL-TURN-V1: the backfill's guaranteed turn while the archive is short */
+  const okJobs = (state.jobs || []).filter((j) => j && j.res && j.res.ok);
+  const shortArchive = back.some((j) => j.backTo > todayStart(now) - BACK_TURN_DAYS * DAY);
+  if (back.length && shortArchive && !okJobs.slice(0, BACK_TURN_EVERY - 1).some((j) => j.kind === "backfill")) { const b = back[0]; delete b.backTo; return b; }
+  if (due.length) return due[0];
   const recent = (state.jobs || []).slice(0, 12), share = recent.length ? recent.filter((j) => j.kind === "snapshot").length / recent.length : 0;
   const early = back.some((j) => j.backTo > todayStart(now) - FIRST_BACK_DAYS * DAY);
   if (snapDue && (!back.length || share < (early ? SNAP_SHARE_EARLY : SNAP_SHARE))) return snapJob;

@@ -63,6 +63,17 @@ const c = L.compactResult(finals[0].ev, T.czechia_setka_cup);
 ok(!c.giftGrabActivityResultVO && !c.regularTimeScore && c.gameScore.length === 4 && c.sport.category.tournament.id === T.czechia_setka_cup.tid, "compact result keeps what the page reads");
 ok(L.resultsPath([T.ukraine_setka_cup.tid], 1, 2, 3).includes("tournamentId=sr%3Atournament%3ABOjA9suwrRkalOvNR2CJm-g-B%7C%7C-im7UeSR6%7C%7CPVvnM9H1g"), "tournament id encoded");
 ok(L.nextJob({ caps: {}, snap: {}, streams: {} }, now).kind === "probe-results", "probes first");
+/* TT-BACKFILL-TURN-V1: recent finals that are always due no longer starve the backfill while the archive is short */
+{ const caps = { resultsMulti: false, upcomingMulti: false }, day0 = Date.parse(new Date(now).toISOString().slice(0, 10) + "T00:00:00Z");
+  const streams = { recent: { recentAt: 0, recentTo: now - 3600e3 } }; L.SETKA.forEach((l) => { streams[l.key] = { backTo: day0 - 9 * DAY }; });
+  const base = { caps, snap: { cycleAt: now - 60e3, page: 1, done: true }, streams };
+  const j1 = L.nextJob(Object.assign({}, base, { jobs: [{ kind: "recent", res: { ok: true } }, { kind: "snapshot", res: { ok: true } }] }), now, 10 * 60e3);
+  ok(j1.kind === "backfill", "short archive, no backfill in the last 2 jobs: backfill (" + j1.kind + ")");
+  const j2 = L.nextJob(Object.assign({}, base, { jobs: [{ kind: "backfill", res: { ok: true } }, { kind: "recent", res: { ok: true } }] }), now, 10 * 60e3);
+  ok(j2.kind === "recent", "a backfill just ran: the overdue recent finals go next (" + j2.kind + ")");
+  const deep = JSON.parse(JSON.stringify(streams)); L.SETKA.forEach((l) => { deep[l.key].backTo = day0 - 40 * DAY; });
+  const j3 = L.nextJob(Object.assign({}, base, { streams: deep, jobs: [{ kind: "recent", res: { ok: true } }, { kind: "snapshot", res: { ok: true } }] }), now, 10 * 60e3);
+  ok(j3.kind === "recent", "archive deeper than " + L.BACK_TURN_DAYS + " days: no guaranteed turn (" + j3.kind + ")"); }
 
 /* ---------- run the cron to completion with SportyBet honouring several ids ---------- */
 async function runAll(honour, maxRuns, refuse) {
