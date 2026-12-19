@@ -31,6 +31,7 @@ jobs:
           node tests/book.test.mjs
           node tests/usage.test.mjs
           node tests/pagesize.test.mjs
+          node tests/cb-fallback.test.mjs
           node tests/picks.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
@@ -90,6 +91,7 @@ jobs:
         working-directory: worker
         env:
           ADMIN: ${{ secrets.TT_ADMIN_KEY }}
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
           TT_PIN: ${{ secrets.TT_ENGINE_PIN || secrets.ENGINE_PIN || secrets.BB_ENGINE_PIN || secrets.PIN || secrets.ENGINE_LOCK_PIN || secrets.LOCK_PIN || secrets.APP_PIN }}
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -101,6 +103,9 @@ jobs:
           # LOCK_PIN / APP_PIN, whichever repo secret exists; with it the worker refuses every request without the PIN token
           PIN="$(printf '%s' "$TT_PIN" | tr -d '[:space:]')"
           if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the table tennis worker has NO lock"; fi
+          # TT-CB-FALLBACK-V1: Cloudbet backup lines (Liga Pro / Elite) while SportyBet's list is old
+          CBK="$(printf '%s' "$CB_KEY" | tr -d '[:space:]')"
+          if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: the Cloudbet backup stays off (SportyBet is the line source)"; fi
           # the debug page's N/100k badge: the worker reads today's request count from Cloudflare's analytics (read-only use)
           printf '%s' "$CLOUDFLARE_API_TOKEN" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@latest secret put CF_USAGE_ACCOUNT --config wrangler.toml

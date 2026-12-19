@@ -25,6 +25,8 @@
 import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, update, PREFIX } from "./store.js";
 import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
+import { cbFixtures, buildCloudbetEvents, FALLBACK_AGE_MS } from "./cb-fallback.js"; /* TT-CB-FALLBACK-V1 */
+import { gismoDay } from "./sources.js";
 
 export const LEGACY_BUILD = "tt-legacy-routes-1.0.0";
 export const SPORT = "sr:sport:20";
@@ -279,6 +281,28 @@ async function runJob(env, state, job, now) {
   }
   return { ok: true, stream: job.stream.id, kind: job.kind, page: job.page, pageSize: size, nPages, totalNum: total, kept: ing.kept, days: ing.days };
 }
+/* TT-CB-FALLBACK-V1 (worker/cb-fallback.js). While the newest SportyBet list page is older than FALLBACK_AGE_MS the
+   snapshot holds one extra page "cb": Cloudbet's matches of the Sportradar-fed leagues that SportyBet's pages do not
+   hold, in SportyBet's shape and ids. It is rebuilt every CB_REBUILD_MS and dropped as soon as SportyBet answers. */
+export const CB_REBUILD_MS = 10 * 60e3;
+export async function cloudbetStep(env, state, now, deps) {
+  const snap = (await getJson(env, K.snap, null)).value;
+  const sbAt = snap ? Math.max(0, ...Object.entries(snap.pages || {}).filter(([k]) => k !== "cb").map(([, p]) => Number(p.at) || 0)) : 0;
+  const stale = now - sbAt > FALLBACK_AGE_MS, keyed = !!String(env && env.CLOUDBET_API_KEY || "").trim();
+  if (!snap || !stale || !keyed) {
+    if (snap && snap.pages && snap.pages.cb) { delete snap.pages.cb; await putJson(env, K.snap, snap); await writeLists(env, snap); return { cleared: true }; }
+    return null;
+  }
+  if (snap.pages && snap.pages.cb && now - Number(snap.pages.cb.builtAt || 0) < CB_REBUILD_MS) return null;
+  const have = new Set(); Object.entries(snap.pages || {}).forEach(([k, p]) => { if (k !== "cb") (p.events || []).forEach((e) => have.add(e.eventId)); });
+  const byTid = new Map(LEAGUES.map((l) => [l.tid, l]));
+  const d = Object.assign({ cbFixtures: (dates) => cbFixtures(env, dates), srDay: async (day) => (await gismoDay(day)).rows }, deps || {});
+  const out = await buildCloudbetEvents({ cbFixtures: d.cbFixtures, srDay: d.srDay, leagueOf: (r) => byTid.get("sr:tournament:" + r.tid) || null }, have, now);
+  snap.pages = snap.pages || {};
+  snap.pages.cb = { at: now, builtAt: now, events: out.events.map((x) => Object.assign(compactUpcoming(x.ev, x.L), { provider: "cloudbet", cbId: x.ev.cbId })) };
+  await putJson(env, K.snap, snap);
+  return { sportyAgeMin: Math.round((now - sbAt) / 60e3), events: out.events.length, skipped: out.skipped, errors: out.errors, lists: await writeLists(env, snap) };
+}
 export async function legacyCron(env, when) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };
   const now = when || Date.now();
@@ -288,6 +312,8 @@ export async function legacyCron(env, when) {
   const state = Object.assign(freshState(), (await getJson(env, K.state, null)).value || {});
   const job = nextJob(state, now, g.gapMs);
   let res; try { res = await runJob(env, state, job, now); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  /* TT-CB-FALLBACK-V1: SportyBet's list is old -> Cloudbet's Liga Pro / Elite matches under their SportyBet ids */
+  try { const cbr = await cloudbetStep(env, state, now); if (cbr) res = Object.assign({}, res, { cloudbet: cbr }); } catch (e) { res = Object.assign({}, res, { cloudbet: { error: String(e && e.message || e) } }); }
   state.jobs = [{ at: now, kind: job.kind, stream: job.stream && job.stream.id || null, page: job.page || null, res }].concat(state.jobs || []).slice(0, 30);
   await putJson(env, K.state, state);
   return { job: job.kind, res };
