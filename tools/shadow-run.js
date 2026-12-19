@@ -56,6 +56,9 @@ function serve() {
     return r.fulfill(f);
   });
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
+  /* APP-SETTINGS-V1: predict in the mode the app saved on the worker (normal / hard / strong; Hard when none is saved) */
+  { const ms = await page.evaluate(() => (window.appSettings ? window.appSettings.loadForShadow() : { ok: false, mode: "hard", error: "no appSettings" })).catch((e) => ({ ok: false, mode: "hard", error: String(e && e.message || e) }));
+    console.log("Prediction mode saved by the app: " + ms.mode + (ms.ok ? "" : " (default; " + ms.error + ")")); }
 
   const out = []; let left = MAX; const leaguesSeen = [];
   const leagueKeys = await page.evaluate(() => Object.keys(TT_LEAGUES));

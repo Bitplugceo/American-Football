@@ -8747,7 +8747,7 @@ function ttH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavail
 var TT_PRED_MODE_KEY = "TT_PRED_MODE_V1";
 function ttPredMode() {
   try {
-    if (window.TT_SHADOW) return "hard";
+    if (window.TT_SHADOW) return window.__APP_SHADOW_MODE || "hard"; /* APP-SETTINGS-V1: the mode saved by the app */
     var c = document.getElementById("bbDisableStrictQualification");
     var m = c && c.dataset.mode ? String(c.dataset.mode).toLowerCase() : String(localStorage.getItem(TT_PRED_MODE_KEY) || "hard").toLowerCase();
     return m === "normal" || m === "strong" ? m : "hard";
@@ -10981,6 +10981,36 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     };
   }
   window.appNotifyPanel = panel;
+  /* APP-SETTINGS-V1 (owner 19 Dec 2026: "All engines predict in the current mode (Normal/Hard/Strong), including
+     shadow"): the app saves its prediction mode on this engine's worker whenever it changes; the 24/7 whole-slate run
+     reads it (appSettings.loadForShadow) so its picks use the same mode. */
+  function curMode() {
+    try {
+      var m = P === "tn" && typeof tnPredMode === "function" ? tnPredMode() : P === "tt" && typeof window.ttPredMode === "function" ? window.ttPredMode()
+        : P === "ih" && typeof ihPredMode === "function" ? ihPredMode() : P === "bb" && typeof bbStrictModeFromStorage === "function" ? bbStrictModeFromStorage() : "";
+      m = String(m || "").toLowerCase(); return m === "normal" || m === "hard" || m === "strong" ? m : "";
+    } catch (_e) { return ""; }
+  }
+  var MODEKEY = P.toUpperCase() + "_MODE_SAVED_V1";
+  async function pushMode() {
+    try {
+      if (window.TN_SHADOW || window.TT_SHADOW || window.IH_SHADOW || window.BB_SHADOW || window.__BB_SHADOW__ || navigator.webdriver) return;
+      var m = curMode(); if (!m || localStorage.getItem(MODEKEY) === m) return;
+      var r = await fetch(W + "/app-settings-v1", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ mode: m }), cache: "no-store" });
+      var j = null; try { j = await r.json(); } catch (_e) {}
+      if (j && j.ok) localStorage.setItem(MODEKEY, m);
+    } catch (_e) {}
+  }
+  async function loadForShadow() {
+    var r = await fetch(W + "/app-settings-v1", { cache: "no-store" }), j = await r.json();
+    var m = j && j.ok ? String(j.mode || "").toLowerCase() : "";
+    if (m !== "normal" && m !== "hard" && m !== "strong") return { ok: false, mode: "hard", error: (j && j.error) || "no_mode" };
+    window.__APP_SHADOW_MODE = m;
+    if (P === "bb") { try { var c = document.getElementById("bbDisableStrictQualification"); if (typeof bbSetStrictQualificationMode === "function") bbSetStrictQualificationMode(c, m, true); } catch (_e) {} }
+    return { ok: true, mode: m, at: j.at };
+  }
+  window.appSettings = { mode: curMode, push: pushMode, loadForShadow: loadForShadow };
+  setTimeout(pushMode, 4000); setInterval(pushMode, 20000);
 })();
 </script>
 <style id="app-fullbleed-v1">html.app-ov-open,html.app-ov-open body{background:var(--app-ov-bg)!important;background-image:none!important}</style>
