@@ -5396,7 +5396,36 @@ function pickMainLine(markets, id, gameOne, eventId) {
     return Number.isFinite(tot) && !ttIsQuarterLine(tot) && oo > 1 && uo > 1 ? { line: tot, bal: Math.abs(oo - uo), over: oo, under: uo, overBook: os.length === 1 ? ttBookSelection(eventId, m, o) : null, underBook: us.length === 1 ? ttBookSelection(eventId, m, u) : null } : null;
   }).filter(Boolean);
   cands.sort((a, b) => a.bal - b.bal || a.line - b.line);
-  return cands[0] ? { line: cands[0].line, over: cands[0].over, under: cands[0].under, overBook: cands[0].overBook, underBook: cands[0].underBook } : null;
+  /* TT-BUFFER-LINE-V1: every priced listed line of this market, by line */
+  const ladder = cands.map((c) => ({ line: c.line, over: c.over, under: c.under, overBook: c.overBook, underBook: c.underBook })).sort((a, b) => a.line - b.line);
+  return cands[0] ? { line: cands[0].line, over: cands[0].over, under: cands[0].under, overBook: cands[0].overBook, underBook: cands[0].underBook, ladder } : null;
+}
+/* TT-BUFFER-LINE-V1 (owner order 19 Dec 2026, same rule as the other engines): Over -> next lower listed line,
+   Under -> next higher listed line, one step, side price 1.55 or more, re-evaluated by the model at that line with
+   that line's own prices; otherwise the main line stays. Grade, tracking, booking and settlement use the moved line. */
+var TT_BUFFER_MAX_STEPS = 1, TT_BUFFER_MIN_PRICE = 1.55;
+function ttBufferCandidates(ladder, mainLine, side, maxSteps, minPrice) {
+  var out = [], rows = (ladder || []).filter(function (x) { return x && Number.isFinite(Number(x.line)); }).slice().sort(function (a, b) { return a.line - b.line; });
+  if (rows.length < 2 || (side !== "OVER" && side !== "UNDER")) return out;
+  var i0 = rows.findIndex(function (x) { return Math.abs(Number(x.line) - Number(mainLine)) < 1e-6; }); if (i0 < 0) return out;
+  for (var k = 1; k <= maxSteps; k++) {
+    var r = rows[side === "OVER" ? i0 - k : i0 + k]; if (!r) break;
+    var pr = Number(side === "OVER" ? r.over : r.under); if (!(Number.isFinite(pr) && pr >= minPrice)) break;
+    if (!(side === "OVER" ? r.overBook : r.underBook)) break;
+    out.push(Object.assign({ price: pr, steps: k }, r));
+  }
+  return out;
+}
+function ttBufferLeg(o, side, decAt) {
+  if (!o || !Array.isArray(o.ladder) || typeof decAt !== "function") return null;
+  var cands = ttBufferCandidates(o.ladder, o.line, side, TT_BUFFER_MAX_STEPS, TT_BUFFER_MIN_PRICE);
+  for (var i = cands.length - 1; i >= 0; i--) {
+    var c = cands[i], alt = { line: c.line, over: c.over, under: c.under, overBook: c.overBook, underBook: c.underBook, ladder: o.ladder };
+    var d = decAt(alt);
+    if (!d || d.gated || !d.p || d.p.pick === "NO PLAY" || d.p.side !== side) continue;
+    return { dec: d, o: alt, steps: c.steps, price: c.price };
+  }
+  return null;
 }
 async function fetchLines(forceRefresh) {
   const f = AppState.fixture, lg = curLeague();
@@ -8176,8 +8205,16 @@ function ttTrackedResult(g, ms) {
     var mk = mks[i], t = byMk[mk], bk = ms.books[mk], side = String(t.side || "").toUpperCase();
     if (!bk) continue;
     var cur = mk === "ft" ? ms.ftLine : ms.h1Line;
-    if (!(Number(cur) === Number(t.line))) return null; /* the line moved: predict this game again */
-    var book = bk[side], odds = side === "OVER" ? bk.over : bk.under;
+    var book, odds;
+    /* TT-BUFFER-LINE-V1: a buffered tracked pick stays valid while its main line is unchanged and its own line is listed */
+    if (Number(cur) !== Number(t.line) && Number(cur) === Number(t.midLine) && ms.ladders && Array.isArray(ms.ladders[mk])) {
+      var lr = ms.ladders[mk].filter(function (y) { return Number(y.line) === Number(t.line); })[0];
+      if (!lr) return null;
+      book = side === "OVER" ? lr.overBook : lr.underBook; odds = side === "OVER" ? lr.over : lr.under;
+    } else {
+      if (!(Number(cur) === Number(t.line))) return null; /* the line moved: predict this game again */
+      book = bk[side]; odds = side === "OVER" ? bk.over : bk.under;
+    }
     legs.push({ mk: mk, marketKey: mk, pick: String(t.pick || ""), side: side, line: Number(t.line), proj: t.proj, edge: t.edge,
       pSide: Number(t.prob), pAdj: isFiniteVal(t.probAdj) ? Number(t.probAdj) : Number(t.prob), pPush: Number(t.pPush) || 0, odds: Number(odds),
       grade: t.grade, noHistory: t.noHistory === true, noVig: t.noVig, mEdge: t.mEdge, book: book || null, fromTracked: true });
@@ -8372,6 +8409,7 @@ async function autoTotalMarketStatus(f, fresh) {
     bookEventId: String(checked.bookEventId || ""),
     books: { ft: ftOk ? { OVER: ft.overBook || null, UNDER: ft.underBook || null, over: Number(ft.over), under: Number(ft.under) } : null,
       h1: h1Ok ? { OVER: h1.overBook || null, UNDER: h1.underBook || null, over: Number(h1.over), under: Number(h1.under) } : null }, /* AP-REUSE-TRACKED-V1 */
+    ladders: { ft: ftOk && Array.isArray(ft.ladder) ? ft.ladder : null, h1: h1Ok && Array.isArray(h1.ladder) ? h1.ladder : null }, /* TT-BUFFER-LINE-V1 */
     checkedAt: checkedAt,
     verifiedEvent: verifiedEvent,
     marketSnapshot: { "238": ftOk ? { found:true, active:true, line:ft.line, specifier:ft.overBook.specifier, overId:ft.overBook.outcomeId, underId:ft.underBook.outcomeId, overOdds:ft.over, underOdds:ft.under, selectionsVerified:true } : null,
@@ -8610,6 +8648,7 @@ function trackIt(r, f, lg, plays) {
   plays.forEach((p) => {
     const sig = f.eventId + "|" + p.mk, ex = g_tracker.picks.find((x) => x.signature === sig);
     const fields = { bo: r.bo, line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, noVig: isFiniteVal(p.noVig) ? p.noVig : null, mEdge: isFiniteVal(p.mEdge) ? p.mEdge : null, mv: TT_MODEL_VERSION, modelVersion: TT_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0), odds: r1(p.odds), ev: r1(p.ev) };
+    if (isFiniteVal(p.midLine)) Object.assign(fields, { midLine: Number(p.midLine), midPick: p.midPick || null, bufferSteps: p.bufferSteps || null, bufferPrice: isFiniteVal(p.bufferPrice) ? Number(p.bufferPrice) : null }); /* TT-BUFFER-LINE-V1 */
     if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { Object.assign(ex, fields); ex.synced = false; } return; }
     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: TT_MARKETS[p.mk].label, sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, window.TT_SHADOW ? { src: "shadow", autoPick: true } : {}, fields)); /* TT-SHADOW-V1: the whole-slate run's picks are Auto */
   });
@@ -8831,11 +8870,20 @@ async function ttPredictCore(f, opts) {
   const vA = sd(A.games.map((g) => g.total)), vB = sd(B.games.map((g) => g.total)), cap = TT_CONFIG.volatilityMult * L.sdTotal;
   const blk = H.truncated ? "partial history load" : (vA > cap || vB > cap) ? "volatility guard" : null;
   const pushTotal = (mk) => {
-    const o = ln[mk]; if (!o) return;
-    const dec = ttDecideLeg(mk, L, model, Number(o.line), { blockReason: guardInfo[mk] || blk, odds: o, recentFormSamples }, h2, opts.strictH2H !== false), p = dec.p;
+    let o = ln[mk]; if (!o) return;
+    const decAt = (x) => ttDecideLeg(mk, L, model, Number(x.line), { blockReason: guardInfo[mk] || blk, odds: x, recentFormSamples }, h2, opts.strictH2H !== false);
+    let dec = decAt(o);
+    /* TT-BUFFER-LINE-V1: a played Over/Under moves to the next listed SportyBet line on its safe side when the model
+       still plays the same side there and that side's price is TT_BUFFER_MIN_PRICE or more */
+    let buf = null;
+    try { buf = !dec.gated && dec.p.pick !== "NO PLAY" ? ttBufferLeg(o, dec.p.side, decAt) : null; } catch (_bufE) { buf = null; }
+    const mid = buf ? { midLine: Number(o.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferPrice: buf.price, bufferVersion: "TT-BUFFER-LINE-V1" } : null;
+    if (buf) { dec = buf.dec; o = buf.o; }
+    const p = mid ? Object.assign(dec.p, mid) : dec.p;
     if (dec.gated || p.pick === "NO PLAY") { legs.push({ mk, marketKey: mk, no: dec.gated ? ttH2HGateReason(dec.hh) : p.reason, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: dec.hh || null }); return; }
     const book = p.side === "OVER" ? o.overBook : o.underBook, price = Number(p.side === "OVER" ? o.over : o.under);
     legs.push({ mk, marketKey: mk, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, pPush: p.pPush || 0, pAdj: 0.5 + TT_CONFIG.modelShrink * (p.pSide - 0.5), odds: p.oddsUsed, ev: p.ev, noVig: p.noVig, mEdge: p.mEdge, grade: p.grade, book, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: dec.hh });
+    if (mid) Object.assign(legs[legs.length - 1], mid);
   };
   pushTotal("ft"); pushTotal("h1");
   r.legs = legs; r.alts = legs.filter(isFullPlay);
@@ -8858,7 +8906,10 @@ function ttSameBookSelection(a, b) {
 function ttFreshBookPick(fresh, p) {
   if (!fresh || !p) return null;
   if (p.mk === "ft" || p.mk === "h1") {
-    const x = fresh[p.mk]; if (!x || Number(x.line) !== Number(p.line)) return null;
+    let x = fresh[p.mk];
+    /* TT-BUFFER-LINE-V1: a buffered pick re-checks its own listed line */
+    if (x && Number(x.line) !== Number(p.line) && Array.isArray(x.ladder)) x = x.ladder.find((y) => Number(y.line) === Number(p.line)) || null;
+    if (!x || Number(x.line) !== Number(p.line)) return null;
     return { odds: numericOdds(p.side === "OVER" ? x.over : x.under), book: p.side === "OVER" ? x.overBook : x.underBook };
   }
   /* Auto Parlay books only Total Points and 1st Set Total Points. */
