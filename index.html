@@ -7437,7 +7437,6 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
     <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
      
     <button type="button" class="apTool" id="apSettingsBtn">⚙ Settings</button>
-    <button type="button" class="apTool" id="apTicketBtn" title="Book all pending tracked picks on SportyBet" aria-label="Book all pending tracked picks on SportyBet">🎫</button>
   </div>
   <div id="apStatusRow">
     <div id="apStatus">Choose leagues and tap Predict.</div>
@@ -10593,9 +10592,7 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
    It should move only if I dragged it. Add it to the remaining engines also ... Make sure that refresh icon is powerful
    enough to update it"). Same button in every engine. A tap never moves it: only a press that travels more than 14 px
    is a drag, and its place is only saved after a real drag (screen size changes re-place it from that saved spot).
-   A tap updates hard: it asks the service worker for the newest version, removes this engine's service worker and every
-   saved page copy (Cache Storage), then loads the page again with a one-time ?r= stamp so neither the phone's cache nor
-   GitHub's cache can hand back the old page. Saved picks, learning and settings (localStorage / IndexedDB) are not touched. */
+   A tap updates: see REFRESH-FAB-V3 below (fresh copy through GitHub or the engine worker, then reload). Saved picks, learning and settings (localStorage / IndexedDB) are not touched. */
 (function () {
   "use strict";
   var KEY = "TT_REFRESH_FAB_POS_V2", OLDKEY = "TT_REFRESH_FAB_POS_V1", SIZE = 38, MARGIN = 6, DRAG_PX = 14, ID = "ttRefreshFab";
@@ -10622,20 +10619,25 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
   function save(pos) { try { localStorage.setItem(KEY, JSON.stringify({ x: pos.x, y: pos.y })); } catch (_e) {} }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function refreshToNewest(btn) {
+    /* REFRESH-FAB-V3 19 Dec 2026: never deletes the saved copy or the service worker (without VPN that left the app
+       unable to open). It asks the service worker for a fresh copy (GitHub or, when github.io is blocked, the engine's
+       worker), waits until it is saved, checks for a new service worker, then reloads. */
     btn.disabled = true; btn.classList.add("fabSpin");
     try {
-      var sw = navigator.serviceWorker;
-      var reg = sw && sw.getRegistration ? await sw.getRegistration() : null;
-      if (reg) {
-        try { await Promise.race([reg.update(), wait(5000)]); } catch (_u) {}
-        try { await Promise.race([reg.unregister(), wait(3000)]); } catch (_x) {}
+      var sw = navigator.serviceWorker, ctl = sw && sw.controller;
+      if (ctl) {
+        await Promise.race([new Promise(function (res) {
+          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); res(); } };
+          sw.addEventListener("message", on);
+          try { ctl.postMessage({ type: "APP_REFRESH" }); } catch (_p) { res(); }
+        }), wait(20000)]);
+      } else {
+        try { await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); } catch (_f) {}
       }
-      try {
-        if (window.caches && caches.keys) { var ks = await caches.keys(); await Promise.all(ks.map(function (k) { return caches.delete(k); })); }
-      } catch (_c) {}
+      var reg = sw && sw.getRegistration ? await sw.getRegistration() : null;
+      if (reg) { try { await Promise.race([reg.update(), wait(5000)]); } catch (_u) {} var w = reg.waiting || reg.installing; if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (_s) {} await wait(1500); } }
     } catch (_e) {}
-    var u = location.pathname + (location.search ? location.search + "&" : "?") + "r=" + Date.now() + location.hash;
-    try { location.replace(u); } catch (_l) { location.reload(); }
+    location.reload();
   }
   function install() {
     if (!document.body || document.getElementById(ID)) return;
@@ -10794,7 +10796,7 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
 })();
 </script>
 <script id="tt-sw-register-v1">/* TT-SW-V1 19 Dec 2026: service worker (network-first page shell) so notifications work from the Home Screen app, as in the other engines */
-if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { navigator.serviceWorker.register("sw.js?v=20261219").catch(function () {}); } catch (_e) {} }
+if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { navigator.serviceWorker.register("sw-app.js?v=20261219a").catch(function () {}); } catch (_e) {} }
 </script>
 </body>
 <!-- TN-BLK-001 END -->
