@@ -40,6 +40,7 @@ import { matchFixture, canonName, IdentityBook } from "../engine/tt-identity.js"
 import { MODEL_VERSION } from "../engine/tt-model.js";
 import { DATA_VERSION } from "../engine/tt-data.js";
 import { pushRoute, pushSettled } from "./push.js";
+import { learnPost, settleLearn, tuneThresholds, thresholdsGet } from "./learn.js"; /* TT-LEARN-V1 */
 const TT_PUSH_CFG = { engine: "tt", name: "Table Tennis", subject: "https://bitplugceo.github.io/Table-tennis/", watch: false }; /* PUSH-V1 */
 export { SbGate as TtGate } from "./gate.js";
 
@@ -188,7 +189,7 @@ async function route(request, env) {
       });
       return json(res, res.ok ? 200 : 404);
     }
-    if (p === "/tt/admin/cron") { const steps = { snapshot: stepSnapshot, recent: stepRecent, backfill: stepBackfill, model: stepModel, profiles: rebuildProfiles, ratings: (e) => ratingPass(e), rebuild: (e) => ratingPass(e, { forceRebuild: true }) }; const s = steps[q("step")]; if (!s) return json({ ok: false, error: "unknown_step", steps: Object.keys(steps) }, 400); const r = await s(env); await note(env, q("step"), r); return json({ ok: true, step: q("step"), result: r }); }
+    if (p === "/tt/admin/cron") { const steps = { learnSettle: (e) => settleLearn(e), learnTune: (e) => tuneThresholds(e), snapshot: stepSnapshot, recent: stepRecent, backfill: stepBackfill, model: stepModel, profiles: rebuildProfiles, ratings: (e) => ratingPass(e), rebuild: (e) => ratingPass(e, { forceRebuild: true }) }; const s = steps[q("step")]; if (!s) return json({ ok: false, error: "unknown_step", steps: Object.keys(steps) }, 400); const r = await s(env); await note(env, q("step"), r); return json({ ok: true, step: q("step"), result: r }); }
   }
   return json({ ok: false, error: "not_found" }, 404);
 }
@@ -201,6 +202,13 @@ export default {
       { const u0 = new URL(request.url); const lr = await TT_LOCK.route(request, env, u0); if (lr) return lr;
         const g = await TT_LOCK.gate(request, env, u0); if (g.response) return g.response; request = g.request; }
       { const _pu = new URL(request.url); const pr = await pushRoute(request, _pu, env, TT_PUSH_CFG); if (pr) return pr; } /* PUSH-V1: phone notifications with the app closed */
+      { const _lp = new URL(request.url).pathname; /* TT-LEARN-V1: learning rows in, tuned thresholds and change log out */
+        if (_lp === "/tt/learn" || _lp === "/tt/thresholds") {
+          if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
+          if (_lp === "/tt/thresholds") return json(await thresholdsGet(env));
+          if (request.method !== "POST") return json({ ok: false, error: "post_required" }, 405);
+          const r = await learnPost(request, env); return json(r.body, r.status);
+        } }
       if (new URL(request.url).pathname === "/tt/picks") {
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         const r = request.method === "POST" ? await picksPost(request, env) : request.method === "GET" ? await picksGet(request, new URL(request.url), env) : { status: 405, body: { ok: false, error: "method_not_allowed" } };
@@ -220,6 +228,10 @@ export default {
     /* tracked picks: settled every 10 minutes from stored finals and Sportradar (never SportyBet) */
     /* PUSH-V1: one grouped phone notification for what the pass settled (works with the app closed) */
     if (hasStore(env) && new Date(at).getUTCMinutes() % SETTLE_EVERY_MIN === 0) ctx.waitUntil(settlePicks(env, at).then(async (r) => { const items = r.notify || []; delete r.notify; if (items.length) r.push = await pushSettled(env, TT_PUSH_CFG, items); console.log("settle", JSON.stringify(r)); }).catch((e) => console.log("settle failed", String(e && e.message || e))));
+    /* TT-LEARN-V1: learning rows settled at :05 :15 :25 ... (the picks settle at :00 :10 ...); thresholds re-checked once a day at 02:25 UTC */
+    { const _d = new Date(at), _m = _d.getUTCMinutes();
+      if (hasStore(env) && _m % 10 === 5) ctx.waitUntil(settleLearn(env, at).then((r) => console.log("learn settle", JSON.stringify(r))).catch((e) => console.log("learn settle failed", String(e && e.message || e))));
+      if (hasStore(env) && _d.getUTCHours() === 2 && _m === 25) ctx.waitUntil(tuneThresholds(env, at).then((r) => console.log("learn tune", JSON.stringify(r))).catch((e) => console.log("learn tune failed", String(e && e.message || e)))); }
     ctx.waitUntil(legacyCron(env, event && event.scheduledTime).then((r) => console.log("cron", JSON.stringify(r).slice(0, 400))).catch((e) => console.log("cron failed", String(e && e.message || e)))); },
 };
 

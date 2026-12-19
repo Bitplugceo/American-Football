@@ -35,3 +35,5 @@ jobs:
         run: node tests/pagesize.test.mjs
       - name: Tracked picks stored and settled by the worker
         run: node tests/picks.test.mjs
+      - name: Automatic learner (rows, settlement, nightly thresholds, change log)
+        run: node tests/learn.test.mjs

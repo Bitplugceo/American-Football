@@ -42,6 +42,7 @@ function serve() {
   /* ENGINE-LOCK-V3: the workflow unlocks the worker once (ENGINE_LOCK_TOKEN, masked); the page uses it like a phone does */
   const LOCK = String(process.env.ENGINE_LOCK_TOKEN || "").trim();
   if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("TT_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { /* storage off */ } }, LOCK);
+  if (DRY) await page.route(/\/tt\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue()); /* TT-LEARN-V1 */
   if (DRY) await page.route(/\/tt\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
   /* one copy per run of the files every match re-reads (Sportradar day lists and the stored results pages): the same
      answers, far fewer worker requests (a dry run of 20 matches: 706 requests without this) */
@@ -101,7 +102,10 @@ function serve() {
     for (let k = 0; k < 10 && g_tracker.picks.some((p) => !p.synced && p.eventId && (p.marketKey === "ft" || p.marketKey === "h1")); k++) { syncPicksToWorker(); await new Promise((r) => setTimeout(r, 3000)); }
     return { unsynced: g_tracker.picks.filter((p) => !p.synced && (p.marketKey === "ft" || p.marketKey === "h1")).length, picks: g_tracker.picks.length };
   });
-  const summary = { at: new Date().toISOString(), dry: DRY, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
+  /* TT-LEARN-V1: every prediction made on a SportyBet line (NO PLAY included) goes to the learner in one request */
+  const learn = await page.evaluate(async () => (window.ttLearnFlush ? await window.ttLearnFlush(true) : { error: "no ttLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
+  console.log("Learning rows: " + JSON.stringify(learn));
+  const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
     ran: out.length, withPrice: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
   console.log("SUMMARY " + JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Table tennis whole-slate run\n\n```json\n" + JSON.stringify(summary, null, 1) + "\n```\n");

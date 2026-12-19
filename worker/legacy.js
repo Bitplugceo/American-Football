@@ -13,7 +13,8 @@
      GET /sr/gismo/<path>               Sportradar gismo pass-through (edge cached)
      GET /tt/health                     build, gate, what SportyBet accepted, snapshot and results coverage, last cron jobs
      GET /tt/results                    {ok, rows: []}  (the page's archive call; the page rebuilds from /sporty/tt/results)
-     /tt/history /tt/offsets /tt/thresholds  {ok:false} so the page uses its own fallbacks at once
+     /tt/history /tt/offsets            {ok:false} so the page uses its own fallbacks at once
+     GET /tt/thresholds, POST /tt/learn the automatic learner (learn.js, TT-LEARN-V1), routed before this module
      GET/POST /tt/picks                 tracked picks, stored and settled by the worker (picks.js)
 
    Cron (every 5 minutes; at most ONE SportyBet request per run, and only when the gate is free):
