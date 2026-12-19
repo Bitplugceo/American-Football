@@ -5794,6 +5794,44 @@ function ttLearnRecord(f, L, bo, mk, p, info) {
     localStorage.setItem(TT_LEARN_Q, JSON.stringify(q)); return true;
   } catch (_e) { return false; }
 }
+/* LEAGUE-TRUST-V1 (owner order 19 Dec 2026: "the learner is studying leagues critically too, not just markets ... pause a
+   league if it's performing very poorly till it gains the trust back"). The worker grades every league hourly from the
+   settled learner rows (worker/league-trust.js). A PAUSED league still predicts and still sends its learning rows, so its
+   shadow record keeps building; only its picks are held back as NO PLAY until the record earns probation. */
+const TT_TRUST_KEY = "TT_LEAGUE_TRUST_V1";
+let g_ttTrust = (() => { try { const v = JSON.parse(localStorage.getItem(TT_TRUST_KEY) || "null"); return v && v.leagues && Date.now() - Number(v.fetchedAt || 0) < 6 * 3600000 ? v : null; } catch (_e) { return null; } })();
+let g_ttTrustAt = 0;
+async function loadLeagueTrust(force) {
+  if (!force && Date.now() - g_ttTrustAt < 15 * 60000) return g_ttTrust;
+  g_ttTrustAt = Date.now();
+  try {
+    const r = await fetch(TT_WORKER_URL + "/tt/league-trust", { cache: "no-store" }); const j = await r.json();
+    if (j && j.ok && j.leagues) { g_ttTrust = Object.assign({}, j, { fetchedAt: Date.now() }); try { localStorage.setItem(TT_TRUST_KEY, JSON.stringify(g_ttTrust)); } catch (_s) {} }
+  } catch (e) { reportSoftFailure("league-trust", e); }
+  return g_ttTrust;
+}
+function ttLeaguePausedWhy(lg) {
+  const l = g_ttTrust && g_ttTrust.leagues && g_ttTrust.leagues[lg];
+  if (!l || l.state !== "paused") return "";
+  return "LEAGUE PAUSED by the learner: " + l.wins + "/" + l.plays + " (" + Math.round((l.hit || 0) * 100) + "% vs " + Math.round((l.be || 0) * 100) + "% needed), " + l.units + " units. Shadow since pause: " + (l.sincePlays || 0) + " plays, " + (l.sinceUnits || 0) + " units.";
+}
+function ttLeaguePauseGate(L, dec) {
+  const why = ttLeaguePausedWhy(L && L.league);
+  if (!why || !dec || !dec.p || dec.gated || dec.p.pick === "NO PLAY") return dec;
+  return { p: Object.assign({}, dec.p, { pick: "NO PLAY", grade: "NaN", reason: why, blockedPick: dec.p.pick }), hh: dec.hh, gated: true, paused: why };
+}
+function leagueTrustHtml() {
+  const T = g_ttTrust, E = escapeHtml;
+  if (!T || !T.leagues) return '<div class="tracker-empty-note">League trust not loaded yet. The worker checks every league hourly.</div>';
+  const R = T.rules || {}, order = { paused: 0, probation: 1, trusted: 2, ok: 3, new: 4 };
+  const lab = { paused: "⛔ PAUSED", probation: "🟡 PROBATION", trusted: "🟢 TRUSTED", ok: "OK", new: "NEW (learning)" };
+  const rows = Object.keys(T.leagues).map((k) => Object.assign({ lg: k }, T.leagues[k])).sort((a, b) => (order[a.state] - order[b.state]) || (b.plays - a.plays)).map((l) =>
+    `<tr><td>${E(l.lg)}</td><td>${lab[l.state] || E(l.state)}</td><td>${l.plays}</td><td>${Math.round((l.hit || 0) * 100)}% vs ${Math.round((l.be || 0) * 100)}%</td><td>${l.units}</td><td>${E(l.consistency || "—")}${l.blocks ? " (" + Math.round((l.blockScore || 0) * 100) + "% of " + l.blocks + " blocks)" : ""}</td><td>${l.state === "paused" || l.state === "probation" ? (l.sincePlays || 0) + " plays · " + (l.sinceUnits || 0) + "u" : "—"}</td></tr>`).join("");
+  const log = (T.log || []).slice(0, 30).map((e) => `<tr><td>${E(fmtDT(e.at))}</td><td>${E(e.lg)}</td><td>${E(e.from)} → ${E(e.to)}</td><td>${E(e.why || "")}</td></tr>`).join("");
+  return `<div class="tracker-analytics-heading"><div class="tracker-analytics-title">League trust</div><div class="tracker-analytics-subtitle">Automatic. Every hour each league's last ${R.WINDOW_DAYS || 60} days of settled plays are graded. A league with ${R.MIN_JUDGE || 20}+ plays that is losing units and whose 80% confidence hit rate stays below break-even, or that collapses over its last ${R.RECENT || 20} plays, is PAUSED: its picks show NO PLAY but it keeps predicting in the shadow. After ${R.REGAIN_PLAYS || 15}+ shadow plays in profit at or above break-even it goes on PROBATION (picks back on); ${R.PROBATION_PLAYS || 15} probation plays without loss return it to OK, a ${R.PROBATION_LOSS || 4}-unit loss pauses it again. Consistent = 60%+ of 10-play blocks at or above break-even.</div></div>
+  <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>State</th><th>Plays</th><th>Hit vs needs</th><th>Units</th><th>Consistency</th><th>Shadow since pause</th></tr>${rows || '<tr><td colspan="7">No settled plays yet.</td></tr>'}</table></div>
+  <div class="tracker-report-table-wrap" style="margin-top:8px"><table class="tracker-report-table"><tr><th>When</th><th>League</th><th>Change</th><th>Why</th></tr>${log || '<tr><td colspan="4">No changes yet.</td></tr>'}</table></div>`;
+}
 let g_ttLearnFlushAt = 0, g_ttLearnBusy = false;
 async function ttLearnFlush(force) {
   if (g_ttLearnBusy || (!force && Date.now() - g_ttLearnFlushAt < 120000)) return { skipped: true };
@@ -6104,6 +6142,7 @@ function runEngine() {
       let dec = bridge.decideLeg(mk, L, model, line, Object.assign({}, ctx, { odds: bookOdds, recentFormSamples }, corr[mk] ? { blockReason: corr[mk] } : {}), h2h);
       /* TT-LEARN-V1: the main-line prediction, NO PLAY included, is a learning row when it was made on a real SportyBet line */
       if (bookOdds && !odds.manual && odds.verified === true) ttLearnRecord(AppState.fixture, L, AppState.bo, mk, dec.gated ? Object.assign({}, dec.p, { pick: "NO PLAY" }) : dec.p, { play: !dec.gated && dec.p.pick !== "NO PLAY" && (dec.p.grade === "A" || dec.p.grade === "B"), odds: bookOdds, blocked: !!ctx.blockReason });
+      dec = ttLeaguePauseGate(L, dec); /* LEAGUE-TRUST-V1: the row above keeps learning; a paused league's pick is held back */
       /* TT-BUFFER-LINE-V1, same as Auto Parlay: a played Over/Under moves one listed SportyBet line to its safe side
          when the model still plays that side there and the side's price is 1.55 or more */
       let mid = null;
@@ -6112,7 +6151,7 @@ function runEngine() {
         if (buf) { mid = { midLine: Number(line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferPrice: buf.price, bufferVersion: "TT-BUFFER-LINE-V1" }; dec = buf.dec; bookOdds = buf.o; }
       }
       const p = Object.assign({}, dec.p, { model, marketKey: mk }, mid || {});
-      if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = bridge.h2hGateReason(dec.hh); }
+      if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = dec.paused || bridge.h2hGateReason(dec.hh); }
       if (p.pick !== "NO PLAY") {
         const actualBook = bookOdds && (p.side === "OVER" ? bookOdds.overBook : bookOdds.underBook);
         p.book = actualBook || null; p.oddsUsed = bookOdds ? Number(p.side === "OVER" ? bookOdds.over : bookOdds.under) : NaNv;
@@ -6682,7 +6721,7 @@ function ttLearnRefresh(force) {
   if (!base) return;
   g_ttLearn.busy = true;
   const get = (path) => fetch(base + path, { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-  Promise.all([get("/tt/status"), get("/tt/identity"), loadWorkerThresholds().catch(() => null)]).then(([st, id]) => { /* TT-LEARN-V1: the change log too */
+  Promise.all([get("/tt/status"), get("/tt/identity"), loadWorkerThresholds().catch(() => null), loadLeagueTrust(force).catch(() => null)]).then(([st, id]) => { /* TT-LEARN-V1: the change log too */
     g_ttLearn = { at: Date.now(), status: st && st.ok ? st : null, identity: id && id.ok ? id : null, err: st && st.ok ? "" : "worker not reachable", busy: false };
     if (isTrackerConfigsView()) renderTracker();
   });
@@ -6784,7 +6823,8 @@ function configPageHtml() {
     ttNameReviewHtml(idn));
   const legacy = sec("Legacy thresholds (old engine, read-only)", `<div class="tt-learn-legacy">${configHtml()}</div>`);
   const learnLog = sec("Learner change log", `<div class="tt-learn-legacy">${changeLogHtml()}</div>`); /* TT-LEARN-V1 */
-  return `<div class="tracker-analytics-shell tt-learn">${glance}${evidence}<div class="bbom">${hero}${grid}${hub}${learnLog}${recovery}${settle}${names}${legacy}</div></div>`;
+  const trustSec = sec("League trust (consistent, inconsistent, paused)", `<div class="tt-learn-legacy">${leagueTrustHtml()}</div>`); /* LEAGUE-TRUST-V1 */
+  return `<div class="tracker-analytics-shell tt-learn">${glance}${evidence}<div class="bbom">${hero}${grid}${hub}${trustSec}${learnLog}${recovery}${settle}${names}${legacy}</div></div>`;
 }
 /* TN-JS-0019 END */
 /* TN-JS-0020 START | RANGE=5771-5968 | CODE_LINES=193 | SHARE=2.51% | NAME=tracker-render-manual-settlement-export-and-runtime-boot | CLASS=TRACKER-UI-AND-BOOTSTRAP */
@@ -6926,6 +6966,7 @@ function closeTrackerExportChooser() { const modal = document.getElementById("tr
 function boot() {
   makeSectionsCollapsible();
   loadWorkerThresholds();
+  loadLeagueTrust(true); setInterval(() => loadLeagueTrust(false), 20 * 60000); /* LEAGUE-TRUST-V1 */
   document.querySelectorAll(".section").forEach((s) => { s.classList.add("collapsed"); s.classList.remove("locked"); });
   const ls = document.getElementById("leagueSelect"); ls.value = "";
   ls.addEventListener("change", onLeagueChange);
@@ -8944,6 +8985,7 @@ async function ttPredictCore(f, opts) {
     let dec = decAt(o);
     /* TT-LEARN-V1: the main-line prediction, NO PLAY included, is a learning row */
     ttLearnRecord(f, L, bo, mk, dec.gated ? Object.assign({}, dec.p, { pick: "NO PLAY" }) : dec.p, { play: !dec.gated && dec.p.pick !== "NO PLAY" && (dec.p.grade === "A" || dec.p.grade === "B"), odds: o, blocked: !!blk, src: "ap" });
+    dec = ttLeaguePauseGate(L, dec); /* LEAGUE-TRUST-V1 */
     /* TT-BUFFER-LINE-V1: a played Over/Under moves to the next listed SportyBet line on its safe side when the model
        still plays the same side there and that side's price is TT_BUFFER_MIN_PRICE or more */
     let buf = null;
@@ -8951,7 +8993,7 @@ async function ttPredictCore(f, opts) {
     const mid = buf ? { midLine: Number(o.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferPrice: buf.price, bufferVersion: "TT-BUFFER-LINE-V1" } : null;
     if (buf) { dec = buf.dec; o = buf.o; }
     const p = mid ? Object.assign(dec.p, mid) : dec.p;
-    if (dec.gated || p.pick === "NO PLAY") { legs.push({ mk, marketKey: mk, no: dec.gated ? ttH2HGateReason(dec.hh) : p.reason, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: dec.hh || null }); return; }
+    if (dec.gated || p.pick === "NO PLAY") { legs.push({ mk, marketKey: mk, no: dec.gated ? (dec.paused || ttH2HGateReason(dec.hh)) : p.reason, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: dec.hh || null }); return; }
     const book = p.side === "OVER" ? o.overBook : o.underBook, price = Number(p.side === "OVER" ? o.over : o.under);
     legs.push({ mk, marketKey: mk, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, pPush: p.pPush || 0, pAdj: 0.5 + TT_CONFIG.modelShrink * (p.pSide - 0.5), odds: p.oddsUsed, ev: p.ev, noVig: p.noVig, mEdge: p.mEdge, grade: p.grade, book, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: dec.hh });
     if (mid) Object.assign(legs[legs.length - 1], mid);

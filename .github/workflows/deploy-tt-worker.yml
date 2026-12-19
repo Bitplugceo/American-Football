@@ -32,6 +32,7 @@ jobs:
           node tests/usage.test.mjs
           node tests/pagesize.test.mjs
           node tests/cb-fallback.test.mjs
+          node tests/league-trust.test.mjs
           node tests/picks.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:

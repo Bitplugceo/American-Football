@@ -37,3 +37,5 @@ jobs:
         run: node tests/picks.test.mjs
       - name: Automatic learner (rows, settlement, nightly thresholds, change log)
         run: node tests/learn.test.mjs
+      - name: League trust
+        run: node tests/league-trust.test.mjs

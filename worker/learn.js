@@ -19,6 +19,7 @@
 import { getJson, putJson, update, list, del } from "./store.js";
 import { findStoredFinal } from "./legacy.js";
 import { verdict, finalFromSporty, finalFromGismo } from "./picks.js";
+import { evaluateLeagues, LEAGUE_TRUST_RULES } from "./league-trust.js"; /* LEAGUE-TRUST-V1 */
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -171,4 +172,25 @@ export async function thresholdsGet(env) {
   if (!d || !d.modelVersion) return { ok: false, error: "not_ready", message: "The learner has not run yet: rows are still being collected (50+ settled rows per league and market are needed).", rules: LEARN_RULES };
   const th = {}; Object.entries(d.leagues || {}).forEach(([lk, ms]) => { Object.entries(ms).forEach(([mk, s]) => { if (Number.isFinite(s.v) && s.n >= LEARN_RULES.minRows) (th[lk] = th[lk] || {})[mk] = { v: s.v, n: s.n, status: s.status }; }); });
   return { ok: true, modelVersion: d.modelVersion, dataVersion: "any", at: d.at, thresholds: { leagues: th }, changelog: d.changelog || [], counts: d.counts || {}, rules: LEARN_RULES };
+}
+
+/* LEAGUE-TRUST-V1: every hour, each league's record over the last 60 days of settled learner rows (worker/league-trust.js).
+   A row counts as a play when its edge reached the edge it needed when it was made: the engine's own verdict, not the
+   page's, so a paused league's predictions (sent while its picks are held back) keep counting toward its comeback. */
+export async function leagueTrustPass(env, now) {
+  now = now || Date.now();
+  const rows = [];
+  for (let i = 0; i <= LEAGUE_TRUST_RULES.WINDOW_DAYS; i++) {
+    const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value;
+    Object.values(doc && doc.rows || {}).forEach((r) => { if (r.use === false || (r.status !== "win" && r.status !== "loss")) return;
+      rows.push({ lg: r.lg, t: r.t, win: r.status === "win", odds: r.price || LEARN_RULES.defaultOdds, play: Math.abs(Number(r.edge)) >= Number(r.need) - 1e-9 }); });
+  }
+  const prev = (await getJson(env, "learn/league-trust.json", null)).value;
+  const next = evaluateLeagues(rows, prev, now);
+  await putJson(env, "learn/league-trust.json", next);
+  return { rows: rows.length, counts: next.counts, changes: next.log.length - ((prev && prev.log) || []).length };
+}
+export async function leagueTrustGet(env) {
+  const d = (await getJson(env, "learn/league-trust.json", null)).value;
+  return d ? Object.assign({ ok: true }, d) : { ok: true, at: 0, leagues: {}, log: [], counts: {}, rules: LEAGUE_TRUST_RULES, note: "first check runs within the hour" };
 }
