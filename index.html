@@ -11170,6 +11170,176 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
 </script>
+<script>
+/* === RESULTS-VIEW-V1 BEGIN === (owner 20 Dec 2026: "add a separate result table just like this to the tracked picks
+   table ... hidden and open only if I tap an icon ... in the header of the tracked picks table ... filter by league ...
+   it will comprise of all the entire games ... select leagues which I want to see their result alone").
+   The same code is in every engine; only the adapter (cfg.rows) differs. Read-only: it never changes a pick. */
+(function () {
+  "use strict";
+  if (window.ResultsView) return;
+  var PAGE = 40;
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var GRADE_SCORE = { "A+": 9, "A": 8, "A-": 7, "B+": 6, "B": 5, "B-": 4, "C+": 3, "C": 2, "C-": 1 };
+  function gradeScore(g) { var k = String(g || "").toUpperCase().replace(/GRADE|\s/g, ""); return GRADE_SCORE[k] || 0; }
+  /* the main pick of a match: a lock first, then the best grade, then the bigger edge; every other pick is a backup */
+  function rankOf(r) { return (r.isLock ? 1000 : 0) + gradeScore(r.grade) * 10 + Math.min(9.99, Math.abs(Number(r.edge) || 0)); }
+  function dayKey(t) { var d = new Date(Number(t) || 0); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function dayLabel(t) { try { return new Date(Number(t) || 0).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }); } catch (_e) { return dayKey(t); } }
+  var BADGE = { win: ["WON", "#1f7a3a", "rgba(46,160,67,.16)"], loss: ["LOST", "#b3261e", "rgba(217,48,37,.14)"], push: ["PUSH", "#8a6d00", "rgba(255,193,7,.18)"],
+    void: ["VOID", "#6b7280", "rgba(107,114,128,.16)"], live: ["LIVE", "#0b63c5", "rgba(33,150,243,.15)"], pending: ["PENDING", "#6b7280", "rgba(107,114,128,.12)"] };
+  function badge(st) { var b = BADGE[st] || BADGE.pending; return '<span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.3px;color:' + b[1] + ";background:" + b[2] + '">' + b[0] + "</span>"; }
+
+  function install(cfg) {
+    var storeKey = cfg.storageKey || "results_view_leagues_v1";
+    var S = { open: false, shown: PAGE, leagues: null };
+    try { var saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (Array.isArray(saved)) S.leagues = saved; } catch (_e) {}
+    var css = document.createElement("style");
+    css.textContent =
+      "#rvOverlay{position:fixed;top:0;left:0;right:0;bottom:auto;height:calc(100% + var(--bb-bottom-gap,0px));min-height:100vh;background:var(--panel,#fff);color:var(--text,#111);z-index:10050;display:none;flex-direction:column;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);box-sizing:border-box}" +
+      "#rvOverlay.open{display:flex}" +
+      "#rvOverlay .rv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:var(--tracker-head-bg,#3a404c);color:var(--tracker-head-text,#fff);font-weight:900;font-size:15px;flex-shrink:0}" +
+      "#rvOverlay .rv-head button{background:transparent;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:5px 10px;font-weight:900;cursor:pointer}" +
+      "#rvOverlay .rv-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}" +
+      "#rvOverlay .rv-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 6px}" +
+      "#rvOverlay .rv-card{background:var(--panel-soft,rgba(127,127,127,.1));border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:12px;padding:10px 12px}" +
+      "#rvOverlay .rv-card span{display:block;font-size:12px;color:var(--muted,#666);font-weight:700}#rvOverlay .rv-card b{display:block;font-size:26px;font-weight:900;line-height:1.2}" +
+      "#rvOverlay .rv-sub{font-size:11px;color:var(--muted,#666);margin:0 0 10px}" +
+      "#rvOverlay .rv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}" +
+      "#rvOverlay .rv-chip{font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px;border:1px solid var(--panel-border,rgba(127,127,127,.35));background:transparent;color:inherit;cursor:pointer}" +
+      "#rvOverlay .rv-chip.on{background:var(--tracker-head-bg,#333);color:var(--tracker-head-text,#fff);border-color:var(--tracker-head-bg,#333)}" +
+      "#rvOverlay .rv-fbtn{font-size:12px;font-weight:900;padding:7px 12px;border-radius:10px;border:1px solid var(--panel-border,rgba(127,127,127,.35));background:var(--panel-soft,transparent);color:inherit;cursor:pointer;margin:2px 0 6px}" +
+      "#rvOverlay table{width:100%;border-collapse:collapse;font-size:13px}#rvOverlay th{text-align:left;font-size:12px;font-weight:900;padding:8px 6px;border-bottom:1px solid var(--panel-border,rgba(127,127,127,.3))}" +
+      "#rvOverlay td{padding:9px 6px;vertical-align:top;border-bottom:1px solid var(--panel-border,rgba(127,127,127,.12))}" +
+      "#rvOverlay tr.rv-day td{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:var(--muted,#666);background:var(--panel-soft,rgba(127,127,127,.06));padding:7px 6px}" +
+      "#rvOverlay tr.rv-main td{font-weight:800}#rvOverlay tr.rv-bk td:first-child{color:var(--muted,#777);font-weight:600}#rvOverlay .rv-lg{display:block;font-size:10px;font-weight:700;color:var(--muted,#777);text-transform:uppercase;margin-top:2px}" +
+      "#rvOverlay .rv-more{display:block;margin:14px auto 0;font-weight:900;padding:9px 16px;border-radius:10px;border:1px solid var(--panel-border,#999);background:transparent;color:inherit;cursor:pointer}" +
+      "#rvOverlay .rv-empty{padding:24px 6px;text-align:center;color:var(--muted,#777);font-weight:700}";
+    document.head.appendChild(css);
+    var ov = document.createElement("div");
+    ov.id = "rvOverlay"; ov.setAttribute("aria-hidden", "true"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Results");
+    ov.innerHTML = '<div class="rv-head"><span>📊 Results</span><button type="button" data-rv="close" aria-label="Close results">✕</button></div><div class="rv-body" id="rvBody"></div>';
+    document.body.appendChild(ov);
+
+    function allRows() {
+      var rows = [];
+      try { rows = cfg.rows() || []; } catch (e) { rows = []; try { console.warn("results view rows", e); } catch (_e) {} }
+      return rows.filter(function (r) { return r && r.matchKey && r.pick; });
+    }
+    function build(rows) {
+      var by = new Map();
+      rows.forEach(function (r) { var g = by.get(r.matchKey); if (!g) { g = { key: r.matchKey, t: Number(r.t) || 0, league: r.league || "", leagueLabel: r.leagueLabel || r.league || "", match: r.match || "", picks: [] }; by.set(r.matchKey, g); } g.picks.push(r); if ((Number(r.t) || 0) > g.t) g.t = Number(r.t) || 0; });
+      var games = Array.from(by.values());
+      games.forEach(function (g) { g.picks.sort(function (a, b) { return rankOf(b) - rankOf(a) || String(a.pick).localeCompare(String(b.pick)); }); });
+      games.sort(function (a, b) { return b.t - a.t || String(a.match).localeCompare(String(b.match)); });
+      return games;
+    }
+    function render() {
+      var body = document.getElementById("rvBody"); if (!body) return;
+      var games = build(allRows());
+      var lgCount = {}, lgLabel = {};
+      games.forEach(function (g) { lgCount[g.league] = (lgCount[g.league] || 0) + 1; lgLabel[g.league] = g.leagueLabel; });
+      var lgs = Object.keys(lgCount).sort(function (a, b) { return String(lgLabel[a]).localeCompare(String(lgLabel[b])); });
+      var sel = Array.isArray(S.leagues) ? S.leagues.filter(function (x) { return lgCount[x]; }) : [];
+      var useSel = sel.length > 0, selSet = new Set(sel);
+      var shownGames = useSel ? games.filter(function (g) { return selSet.has(g.league); }) : games;
+      var m = { win: 0, loss: 0, push: 0, pending: 0, void: 0 }, a = { win: 0, loss: 0, push: 0 };
+      shownGames.forEach(function (g) { var s = g.picks[0].status; m[s === "live" ? "pending" : s] = (m[s === "live" ? "pending" : s] || 0) + 1; g.picks.forEach(function (p) { if (a[p.status] != null) a[p.status]++; }); });
+      var dec = m.win + m.loss, hit = dec ? Math.round(100 * m.win / dec) : null;
+      var html = '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + m.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + m.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + m.pending + "</b></div></div>";
+      html += '<div class="rv-sub">Main picks: ' + (hit == null ? "no settled games yet" : hit + "% won of " + dec + " settled") + (m.push ? " · " + m.push + " push" : "") + (m.void ? " · " + m.void + " void" : "") +
+        " · With backups: " + a.win + " won, " + a.loss + " lost" + (a.push ? ", " + a.push + " push" : "") + " · " + shownGames.length + " games</div>";
+      html += '<button type="button" class="rv-fbtn" data-rv="ftoggle">🏷️ Leagues: ' + (useSel ? esc(sel.length === 1 ? lgLabel[sel[0]] : sel.length + " selected") : "All") + " ▾</button>";
+      if (S.filterOpen) {
+        html += '<div class="rv-chips"><button type="button" class="rv-chip' + (useSel ? "" : " on") + '" data-rv="all">All leagues (' + games.length + ")</button>" +
+          lgs.map(function (k) { return '<button type="button" class="rv-chip' + (selSet.has(k) ? " on" : "") + '" data-rv="lg" data-lg="' + esc(encodeURIComponent(k)) + '">' + esc(lgLabel[k]) + " (" + lgCount[k] + ")</button>"; }).join("") + "</div>";
+      }
+      if (!shownGames.length) { body.innerHTML = html + '<div class="rv-empty">No tracked games' + (useSel ? " in the selected leagues" : " yet") + ".</div>"; return; }
+      html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Grade</th></tr></thead><tbody>";
+      var lastDay = "", n = 0;
+      shownGames.slice(0, S.shown).forEach(function (g) {
+        var dk = dayKey(g.t);
+        if (dk !== lastDay) { lastDay = dk; n = 0; html += '<tr class="rv-day"><td colspan="4">' + esc(dayLabel(g.t)) + "</td></tr>"; }
+        n++;
+        g.picks.forEach(function (p, i) {
+          html += '<tr class="' + (i ? "rv-bk" : "rv-main") + '"><td>' + (i ? "Backup" : "#" + n + " " + esc(g.match) + (useSel && sel.length === 1 ? "" : '<span class="rv-lg">' + esc(g.leagueLabel) + "</span>")) + "</td><td>" + esc(p.pick) + "</td><td>" + esc(p.actual || "—") + "</td><td>" + badge(p.status) + "</td></tr>";
+        });
+      });
+      html += "</tbody></table>";
+      if (shownGames.length > S.shown) html += '<button type="button" class="rv-more" data-rv="more">Show more (' + (shownGames.length - S.shown) + " games left)</button>";
+      body.innerHTML = html;
+    }
+    function save() { try { localStorage.setItem(storeKey, JSON.stringify(S.leagues || [])); } catch (_e) {} }
+    ov.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-rv]") : null; if (!b) return;
+      var act = b.getAttribute("data-rv");
+      if (act === "close") return close();
+      if (act === "ftoggle") S.filterOpen = !S.filterOpen;
+      else if (act === "all") { S.leagues = []; save(); S.shown = PAGE; }
+      else if (act === "lg") { var k = decodeURIComponent(b.getAttribute("data-lg") || ""); var cur = new Set(S.leagues || []); if (cur.has(k)) cur.delete(k); else cur.add(k); S.leagues = Array.from(cur); save(); S.shown = PAGE; }
+      else if (act === "more") S.shown += PAGE;
+      render();
+    });
+    /* while it is open it redraws every 10 s, so results settled meanwhile (or by the refresh button) show up */
+    var timer = null;
+    function open() { S.open = true; S.shown = PAGE; ov.classList.add("open"); ov.setAttribute("aria-hidden", "false"); render(); if (!timer) timer = setInterval(function () { if (S.open && !document.hidden) render(); }, 10000); }
+    function close() { S.open = false; ov.classList.remove("open"); ov.setAttribute("aria-hidden", "true"); if (timer) { clearInterval(timer); timer = null; } }
+    /* the icon in the Tracked Picks header */
+    function addButton() {
+      var host = document.querySelector(cfg.headSelector || "#trackerModal .tracker-head-actions");
+      if (!host || document.getElementById("trackerResultsBtn")) return !!host;
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.id = "trackerResultsBtn"; btn.className = "tracker-insights-btn"; btn.title = "Results by match (filter by league)"; btn.setAttribute("aria-label", "Results"); btn.textContent = "📊";
+      btn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); open(); });
+      host.insertBefore(btn, host.firstChild);
+      return true;
+    }
+    if (!addButton()) document.addEventListener("DOMContentLoaded", addButton);
+    document.addEventListener("keydown", function (e) { if (S.open && e.key === "Escape") close(); });
+    window.ResultsView = { open: open, close: close, render: render, _build: function () { return build(allRows()); } };
+    return window.ResultsView;
+  }
+  window.installResultsView = install;
+})();
+/* === RESULTS-VIEW-V1 END === */
+
+/* RESULTS-VIEW-V1 adapter (table tennis): one row per tracked pick; the module groups them by match. */
+(function () {
+  "use strict";
+  if (typeof window.installResultsView !== "function") return;
+  function actualText(p, A, B) {
+    var k = String(p.marketKey || "");
+    if (k === "win") return p.actual === "HOME" ? A + " won" : p.actual === "AWAY" ? B + " won" : "";
+    var a = Number(p.actual);
+    if (p.actual == null || p.actual === "" || !Number.isFinite(a)) return "";
+    if (k === "h1") return a + " points in set 1";
+    if (k === "oe") return a + " points in set 1 (" + (a % 2 ? "odd" : "even") + ")";
+    return a + " points";
+  }
+  function rows() {
+    var list = (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) ? g_tracker.picks : [];
+    return list.filter(function (p) {
+      var st = String((p && p.resultStatus) || "pending").toLowerCase();
+      return p && !p.lean && st !== "superseded" && st.indexOf("lean") !== 0 && !/^\s*(NO PLAY|NAN)?\s*$/i.test(String(p.pick || ""));
+    }).map(function (p) {
+      var A = p.homeTeam || "Player A", B = p.awayTeam || "Player B";
+      var st = String(p.resultStatus || "pending").toLowerCase();
+      var lv = null; try { lv = st === "pending" && p.eventId && typeof g_liveGameStatus !== "undefined" ? g_liveGameStatus.get(String(p.eventId)) : null; } catch (_e) { lv = null; }
+      var t = Number(p.eventDate) || Number(p.createdAt) || 0;
+      var act = actualText(p, A, B);
+      if (!act && lv) act = "Live" + (Array.isArray(lv.sets) ? " sets " + lv.sets.join("-") : "") + (Array.isArray(lv.cur) ? " (" + lv.cur.join("-") + ")" : "");
+      return {
+        matchKey: String(p.eventId || (A + "|" + B + "|" + new Date(t).toISOString().slice(0, 10))),
+        t: t, league: String(p.leagueKey || p.league || ""), leagueLabel: String(p.league || p.leagueKey || "Other"),
+        match: A + " vs " + B, pick: (p.market ? p.market + " · " : "") + String(p.pick || ""), actual: act,
+        status: /^(win|loss|push|void)$/.test(st) ? st : lv ? "live" : "pending",
+        grade: p.grade, edge: p.edge, isLock: !!p.isLock
+      };
+    });
+  }
+  window.installResultsView({ storageKey: "tt_results_leagues_v1", rows: rows });
+})();
+</script>
 </body>
 <!-- TN-BLK-001 END -->
 </html>
