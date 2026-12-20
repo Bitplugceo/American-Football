@@ -19,12 +19,12 @@ await page.evaluate(() => {
   const P = (o) => Object.assign({ resultStatus: "pending", grade: "B", edge: 1 }, o);
   g_tracker.picks.length = 0;
   g_tracker.picks.push(
-    P({ signature: "s1", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "ft", market: "Total Points", pick: "OVER 75.5", line: 75.5, side: "OVER", resultStatus: "win", actual: 80, grade: "A", edge: 3 }),
-    P({ signature: "s2", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "h1", market: "1st Set Total Points", pick: "OVER 18.5", line: 18.5, side: "OVER", resultStatus: "win", actual: 20 }),
-    P({ signature: "s3", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "win", market: "Winner", pick: "Petrov", side: "AWAY", resultStatus: "win", actual: "AWAY" }),
-    P({ signature: "s4", eventId: "e2", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Novak", awayTeam: "Svoboda", eventDate: t, marketKey: "ft", market: "Total Points", pick: "UNDER 74.5", line: 74.5, side: "UNDER", resultStatus: "loss", actual: 79 }),
+    P({ prob: 0.82, signature: "s1", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "ft", market: "Total Points", pick: "OVER 75.5", line: 75.5, side: "OVER", resultStatus: "win", actual: 80, grade: "A", edge: 3 }),
+    P({ prob: 0.81, signature: "s2", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "h1", market: "1st Set Total Points", pick: "OVER 18.5", line: 18.5, side: "OVER", resultStatus: "win", actual: 20 }),
+    P({ prob: 0.75, signature: "s3", eventId: "e1", leagueKey: "setka", league: "Setka Cup", homeTeam: "Ivanov", awayTeam: "Petrov", eventDate: t, marketKey: "win", market: "Winner", pick: "Petrov", side: "AWAY", resultStatus: "win", actual: "AWAY" }),
+    P({ prob: 0.6, signature: "s4", eventId: "e2", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Novak", awayTeam: "Svoboda", eventDate: t, marketKey: "ft", market: "Total Points", pick: "UNDER 74.5", line: 74.5, side: "UNDER", resultStatus: "loss", actual: 79 }),
     P({ signature: "s9", eventId: "e9", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Oldgame", awayTeam: "Svoboda", eventDate: y, marketKey: "ft", market: "Total Points", pick: "UNDER 74.5", line: 74.5, side: "UNDER", resultStatus: "loss", actual: 79 }),
-    P({ signature: "s5", eventId: "e3", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Dvorak", awayTeam: "Cerny", eventDate: t, marketKey: "ft", market: "Total Points", pick: "OVER 74.5", line: 74.5, side: "OVER" }),
+    P({ prob: 0.9, signature: "s5", eventId: "e3", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Dvorak", awayTeam: "Cerny", eventDate: t, marketKey: "ft", market: "Total Points", pick: "OVER 74.5", line: 74.5, side: "OVER" }),
     P({ signature: "s6", eventId: "e4", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "X", awayTeam: "Y", eventDate: t, marketKey: "ft", market: "Total Points", pick: "LEAN OVER 74.5", lean: true }),
     P({ signature: "s7", eventId: "e5", leagueKey: "czech", league: "Czech Liga Pro", homeTeam: "Z", awayTeam: "W", eventDate: t, marketKey: "ft", market: "Total Points", pick: "OVER 74.5", resultStatus: "superseded" })
   );
@@ -37,13 +37,17 @@ const v = await page.evaluate(() => {
 ok("tapping the icon opens the table", v.shown);
 ok("Won / Lost / Pending count one main pick per game (lean and retracted picks left out)", JSON.stringify(v.cards) === '["1","1","1"]', JSON.stringify(v.cards));
 const main = v.rows.find((r) => /Ivanov vs Petrov/.test(r[0])) || [];
-ok("main pick: Total Points OVER 75.5, actual 80 points, WON", /OVER 75\.5/.test(main[1]) && /^80 points$/.test(main[2]) && main[3] === "WON", JSON.stringify(main));
+ok("main pick: Total Points OVER 75.5, actual 80 points, WON", /OVER 75\.5/.test(main[1]) && /^Total points : 80$/.test(main[2]) && main[3] === "WON", JSON.stringify(main));
 ok("main picks only by default (no backups); yesterday's game left out", !v.rows.some((r) => r[0] === "Backup") && !v.rows.some((r) => /Oldgame/.test(r[0])) && v.rows.length === 3, JSON.stringify(v.rows.map((r) => r[0])));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="mode"][data-m="all"]').click());
 const va = await page.evaluate(() => { const ov = document.getElementById("rvOverlay"); return { cards: Array.from(ov.querySelectorAll(".rv-card b")).map((b) => b.textContent), rows: Array.from(ov.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.cells).map((c) => c.textContent.trim())) }; });
 ok("All picks: backups listed and every pick counted (3 won, 1 lost, 1 pending)", JSON.stringify(va.cards) === '["3","1","1"]', JSON.stringify(va.cards));
+const order = v.rows.map((r) => r[0]);
+ok("games run by start time, then by the main pick's Win% (Auto Parlay order)", /Dvorak/.test(order[0]) && /Ivanov/.test(order[1]) && /Novak/.test(order[2]), JSON.stringify(order));
+const iMain = va.rows.findIndex((r) => /Ivanov vs/.test(r[0]));
+ok("backups follow in Win% order (highest first)", va.rows[iMain + 1] && va.rows[iMain + 1][0] === "Backup" && va.rows[iMain + 1][1].indexOf("1st Set Total Points") === 0, JSON.stringify(va.rows[iMain + 1]));
 const bks = va.rows.filter((r) => r[0] === "Backup");
-ok("two backups under it: 1st set OVER 18.5 = 20 points in set 1, Winner Petrov = Petrov won", bks.length === 2 && bks.some((r) => /18\.5/.test(r[1]) && /20 points in set 1/.test(r[2])) && bks.some((r) => /Petrov/.test(r[1]) && /Petrov won/.test(r[2])), JSON.stringify(bks));
+ok("two backups under it: 1st set OVER 18.5 = 20 points in set 1, Winner Petrov = Petrov won", bks.length === 2 && bks.some((r) => /18\.5/.test(r[1]) && /^Set 1 points : 20$/.test(r[2])) && bks.some((r) => /Petrov/.test(r[1]) && /^Winner : Petrov$/.test(r[2])), JSON.stringify(bks));
 ok("lost and pending games show LOST / PENDING", v.rows.some((r) => /Novak/.test(r[0]) && r[3] === "LOST") && v.rows.some((r) => /Dvorak/.test(r[0]) && r[3] === "PENDING"));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="mode"][data-m="main"]').click());
 ok("the 🏷️ sits alone in the middle of the Results header", await page.evaluate(() => { const h = document.querySelector("#rvOverlay .rv-head"), t = h.querySelector('[data-rv="ftoggle"]'); const hr = h.getBoundingClientRect(), tr = t.getBoundingClientRect(); return t.textContent.trim() === "🏷️" && Math.abs((tr.left + tr.right) / 2 - (hr.left + hr.right) / 2) < 30; }));
@@ -57,6 +61,8 @@ ok("choosing one league shows only its games and counts", JSON.stringify(f.cards
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="lg"][data-lg="czech"]').click());
 const f2 = await page.evaluate(() => ({ cards: Array.from(document.querySelectorAll("#rvOverlay .rv-card b")).map((b) => b.textContent), games: document.querySelectorAll("#rvOverlay tr.rv-main").length }));
 ok("adding a second league shows both", JSON.stringify(f2.cards) === '["1","1","1"]' && f2.games === 3, JSON.stringify(f2));
+ok("the league list fills the page below the header", await page.evaluate(() => { const r = document.getElementById("rvLgPanel").getBoundingClientRect(); return r.bottom >= window.innerHeight - 2 && getComputedStyle(document.getElementById("rvLgPanel")).overflowY === "auto"; }));
+ok("header: plain Results title, 🏷️ with no box", await page.evaluate(() => { const h = document.querySelector("#rvOverlay .rv-head"), t = h.querySelector(".rv-tag"), cs = getComputedStyle(t); return h.firstElementChild.textContent === "Results" && cs.borderTopWidth === "0px" && cs.backgroundColor === "rgba(0, 0, 0, 0)"; }));
 const grid = await page.evaluate(() => { const c = Array.from(document.querySelectorAll("#rvOverlay .rv-grid .rv-chip")).map((b) => Math.round(b.getBoundingClientRect().top)); return { n: c.length, firstRow: c.filter((y) => y === c[0]).length }; });
 ok("league chips sit 3 to a row", grid.n === 3 && grid.firstRow === 3, JSON.stringify(grid));
 await page.evaluate(() => document.querySelector('#rvOverlay [data-rv="fclose"]').click());
