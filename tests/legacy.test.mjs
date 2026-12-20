@@ -78,7 +78,13 @@ ok(L.nextJob({ caps: {}, snap: {}, streams: {} }, now).kind === "probe-results",
   const j4 = L.nextJob(Object.assign({}, base, { streams: paging, jobs: [{ kind: "recent", res: { ok: true } }, { kind: "snapshot", res: { ok: true } }] }), now, 10 * 60e3);
   ok(j4.kind === "backfill", "a half-read recent window does not take the backfill's turn (" + j4.kind + ")");
   const j5 = L.nextJob(Object.assign({}, base, { streams: paging, jobs: [{ kind: "backfill", res: { ok: true } }, { kind: "recent", res: { ok: true } }] }), now, 10 * 60e3);
-  ok(j5.kind === "recent" && j5.page === 4, "after the backfill turn the recent window carries on at its page (" + j5.kind + " p" + j5.page + ")"); }
+  ok(j5.kind === "recent" && j5.page === 4, "after the backfill turn the recent window carries on at its page (" + j5.kind + " p" + j5.page + ")");
+  /* TT-SNAP-FRESH-V1: a stale upcoming list goes before the finals and the backfill turn */
+  const stale = Object.assign({}, base, { snap: { cycleAt: now - L.SNAP_STALE - 60e3, page: 1, done: true }, streams: paging, jobs: [{ kind: "recent", res: { ok: true } }, { kind: "recent", res: { ok: true } }] });
+  const j6 = L.nextJob(stale, now, 10 * 60e3);
+  ok(j6.kind === "snapshot", "an upcoming list older than " + L.SNAP_STALE / 60e3 + " min is read first (" + j6.kind + ")");
+  const j7 = L.nextJob(Object.assign({}, stale, { snap: { cycleAt: now - 30 * 60e3, page: 1, done: true } }), now, 10 * 60e3);
+  ok(j7.kind !== "snapshot", "a list read 30 min ago leaves the turn to the finals/backfill (" + j7.kind + ")"); }
 
 /* ---------- run the cron to completion with SportyBet honouring several ids ---------- */
 async function runAll(honour, maxRuns, refuse) {

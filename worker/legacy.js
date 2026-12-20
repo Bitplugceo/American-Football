@@ -203,7 +203,7 @@ const todayStart = (now) => Date.parse(dayOf(now) + "T00:00:00Z");
    then the snapshot, which may take at most SNAP_SHARE of the last 12 requests while older finals are still missing
    (on a big slate it would otherwise use every request and the backfill would never run); then the backfill, newest
    day first; with nothing else to do, the snapshot again. */
-export const SNAP_SHARE = 0.5;
+export const SNAP_SHARE = 0.5; export const SNAP_STALE = 75 * 60e3;
 export function nextJob(state, now, gapMs) {
   /* SportyBet's limit is not fixed (17 Dec: refused at 10 min; the gate widened to 30). Every interval stretches with
      the gate's current gap, so recent finals and the snapshot keep their share and the backfill keeps moving. */
@@ -214,6 +214,11 @@ export function nextJob(state, now, gapMs) {
   const snapJob = { kind: "snapshot", page: sn.page > 1 ? sn.page : 1 };
   const snapDue = sn.page > 1 || now - (sn.cycleAt || 0) >= SNAP_EVERY * stretch;
   if (!sn.cycleAt || (sn.page > 1 && !sn.done)) return snapJob; /* the match list first (users see it at once), and finish its first pass */
+  /* TT-SNAP-FRESH-V1 (20 Dec 2026): with the gate shared with ice hockey this engine gets one read every 20 min, and the
+     finals (2 pages every 30 min) plus the backfill turn took all of them: the upcoming list went 6 h without a refresh,
+     so no match had a line, nothing was predicted and the learner got no rows. A list older than SNAP_STALE goes first.
+     Same number of requests; only the order changes. */
+  if (now - (sn.cycleAt || 0) >= SNAP_STALE * stretch) return snapJob;
   /* TT-BACKFILL-TURN-V1: the backfill's guaranteed turn while the archive is short. Checked before a half-read recent
      window too: Setka's recent windows run to many pages and took every turn (19 Dec: no backfill job in 8 hours). */
   const back = streams.map((s) => { const st = state.streams[s.id] || {}, backTo = st.backTo || todayStart(now); return { kind: "backfill", stream: s, win: [backTo - DAY, backTo - 1], page: st.bPage || 1, backTo }; })
