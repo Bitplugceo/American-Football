@@ -6,6 +6,7 @@ on:
     paths:
       - "worker/**"
       - "engine/**" # bundled into the worker (model and data layer)
+      - "tests/**" # the deploy runs the tests first: a test fix must deploy again
       - ".github/workflows/deploy-tt-worker.yml"
   workflow_dispatch:
 
