@@ -6642,10 +6642,14 @@ function reportHtml() {
   const all = ttQualified(), settledAll = all.filter((p) => ["win", "loss", "push"].includes(String(p.resultStatus || "pending").toLowerCase())), at = _rec(settledAll);
   const cur = settledAll.filter((p) => p.build === TT_BUILD && String(p.resultStatus || "pending").toLowerCase() !== "push"), curRec = _rec(cur), active = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").length;
   const sorted = settledAll.slice().sort((a, b) => (a.eventDate || 0) - (b.eventDate || 0)); const cut = Math.floor(sorted.length * 0.7), test = sorted.slice(cut), testRec = _rec(test);
-  const withOdds = settledAll.filter((p) => !p.lean && isFiniteVal(p.odds) && p.odds > 1 && (p.resultStatus === "win" || p.resultStatus === "loss"));
+  /* TT-LEARN-NOPRICE-V1 (owner 20 Dec 2026: learn without the price): every decided pick counts; a pick without a stored
+     price is valued at the 1.80 learning reference used by every engine */
+  const TT_LEARN_REF = 1.80, oddsOf = (p) => (isFiniteVal(p.odds) && p.odds > 1.01 && p.odds < 15 ? p.odds : TT_LEARN_REF);
+  const withOdds = settledAll.filter((p) => !p.lean && (p.resultStatus === "win" || p.resultStatus === "loss"));
+  const nPriced = withOdds.filter((p) => isFiniteVal(p.odds) && p.odds > 1.01 && p.odds < 15).length;
   const decided = withOdds.length, ci = wilson(withOdds.filter((p) => p.resultStatus === "win").length, decided);
-  const be = withOdds.length ? (withOdds.reduce((s, p) => s + 1 / p.odds, 0) / withOdds.length) * 100 : 54.05;
-  const units = withOdds.reduce((s, p) => s + (p.resultStatus === "win" ? p.odds - 1 : -1), 0);
+  const be = withOdds.length ? (withOdds.reduce((s, p) => s + 1 / oddsOf(p), 0) / withOdds.length) * 100 : 100 / TT_LEARN_REF;
+  const units = withOdds.reduce((s, p) => s + (p.resultStatus === "win" ? oddsOf(p) - 1 : -1), 0);
   const status = decided < 30 ? "COLLECTING" : ci.lo * 100 > be ? "ABOVE BREAK-EVEN" : ci.hi * 100 < be ? "BELOW BREAK-EVEN" : "INCONCLUSIVE";
   const conf = _groupRows(settledAll, (p) => "Grade " + String(p.grade || "NaN").toUpperCase());
   const eb = (e) => { e = Math.abs(Number(e)); return !isFinite(e) ? null : e < 1 ? "< 1.0 pts" : e < 2 ? "1.0–2.0 pts" : e < 3 ? "2.0–3.0 pts" : e < 5 ? "3.0–5.0 pts" : "5.0+ pts"; };
@@ -6671,7 +6675,7 @@ function reportHtml() {
         <div class="tracker-kpi-card featured"><div class="tracker-kpi-label">Overall tracked results (all sources and grades)</div><div class="tracker-kpi-value">${at.wins}W</div><div class="tracker-kpi-sub">Losses ${at.losses} • Pushes ${at.pushes} • Win rate ${formatPctTT(at.winPct)} • ${at.settled} settled picks</div></div>
         <div class="tracker-kpi-card"><div class="tracker-kpi-label">Active picks</div><div class="tracker-kpi-value">${active}</div><div class="tracker-kpi-sub">Current model ${escapeHtml(TT_BUILD)}</div></div>
         <div class="tracker-kpi-card"><div class="tracker-kpi-label">Settled picks (learning-eligible)</div><div class="tracker-kpi-value">${curRec.settled}</div><div class="tracker-kpi-sub">of ${at.settled} settled picks • threshold tuning needs 50 settled rows per league/market (NO PLAY rows with a line count too; see Learner change log) • excludes pushes/other model versions</div></div>
-        <div class="tracker-kpi-card"><div class="tracker-kpi-label">Review status</div><div class="tracker-kpi-value">${escapeHtml(status)}</div><div class="tracker-kpi-sub">Break-even ${be.toFixed(1)}% (${withOdds.length ? withOdds.length + " picks with stored odds" : "assumed 1.85 odds"}) • 95% CI ${isFinite(ci.lo) ? (ci.lo * 100).toFixed(1) + "–" + (ci.hi * 100).toFixed(1) + "%" : "NaN"}${withOdds.length ? " • " + units.toFixed(2) + " units" : ""}</div></div>
+        <div class="tracker-kpi-card"><div class="tracker-kpi-label">Review status</div><div class="tracker-kpi-value">${escapeHtml(status)}</div><div class="tracker-kpi-sub">Break-even ${be.toFixed(1)}% (${withOdds.length} decided picks; ${nPriced} with a stored price, the rest at the 1.80 reference) • 95% CI ${isFinite(ci.lo) ? (ci.lo * 100).toFixed(1) + "–" + (ci.hi * 100).toFixed(1) + "%" : "NaN"}${withOdds.length ? " • " + units.toFixed(2) + " units" : ""}</div></div>
         <div class="tracker-kpi-card"><div class="tracker-kpi-label">All-time tracked results (all versions)</div><div class="tracker-kpi-value">${at.settled}</div><div class="tracker-kpi-sub">${at.wins}W-${at.losses}L-${at.pushes}P • every version, incl. pushes</div></div>
       </div>
       ${archive}

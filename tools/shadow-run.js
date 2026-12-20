@@ -86,7 +86,7 @@ function serve() {
           fs.value = String(i); await onFixtureSelect();
           if (!AppState.fixture || String(AppState.fixture.eventId) !== String(id)) return { skipped: "fixture not selected" };
           const odds = AppState.odds || {};
-          if (odds.verified !== true) return { skipped: "no verified SportyBet price" };
+          if (odds.verified !== true) return { skipped: "no SportyBet line (not in the worker's SportyBet list, or no totals offered)" };
           const before = g_tracker.picks.length;
           try { runEngine(); } catch (e) { return { error: String(e && e.message || e) }; }
           const rows = [...document.querySelectorAll("#results tr")].slice(1).map((tr) => [...tr.cells].map((c) => c.textContent.trim().replace(/\s+/g, " ")).slice(0, 5).join(" | "));

@@ -27,7 +27,7 @@
    A league is never paused on fewer than MIN_JUDGE plays and never on a single bad day. */
 export const LEAGUE_TRUST_RULES = Object.freeze({
   WINDOW_DAYS: 60, BLOCK: 10, MIN_JUDGE: 20, MIN_TRUST: 30, RECENT: 20, COLLAPSE: 0.12, RECENT_UNITS: 5,
-  REGAIN_PLAYS: 15, PROBATION_PLAYS: 15, PROBATION_LOSS: 4, SWING: 0.2, Z: 1.2816, PRICE_DEFAULT: 1.85, LOG_KEEP: 200,
+  REGAIN_PLAYS: 15, PROBATION_PLAYS: 15, PROBATION_LOSS: 4, SWING: 0.2, Z: 1.2816, PRICE_DEFAULT: 1.80, /* LEARN-NOPRICE-V1: the one learning reference of every engine (break-even 55.6%) */ LOG_KEEP: 200,
 });
 const R = LEAGUE_TRUST_RULES, DAY = 864e5;
 const r3 = (x) => Math.round(x * 1000) / 1000, r2 = (x) => Math.round(x * 100) / 100;

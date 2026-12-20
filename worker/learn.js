@@ -23,7 +23,7 @@ import { evaluateLeagues, LEAGUE_TRUST_RULES } from "./league-trust.js"; /* LEAG
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
-export const LEARN_RULES = Object.freeze({ minRows: 50, maxStep: 0.5, steps: [-0.5, -0.25, 0, 0.25, 0.5], trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, rollbackAfter: 20, windowDays: 60, keepDays: 120, defaultOdds: 1.85 });
+export const LEARN_RULES = Object.freeze({ minRows: 50, maxStep: 0.5, steps: [-0.5, -0.25, 0, 0.25, 0.5], trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, rollbackAfter: 20, windowDays: 60, keepDays: 120, defaultOdds: 1.80 }); /* LEARN-NOPRICE-V1: a row with a line but no price counts at 1.80, as in every engine */
 export const LEARN_SETTLE_AFTER_MS = 20 * 60e3, LEARN_SETTLE_DAYS = 3, LEARN_MAX_GISMO = 15;
 const key = (d) => "learn/" + d + ".json";
 const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v));
