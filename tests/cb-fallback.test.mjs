@@ -7,7 +7,7 @@ import { VERIFIED_KEYS, sbLines, srPair } from "../worker/cb-fallback.js";
 import { mapMarket } from "../worker/lines.js";
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL:", m); } };
 const store = new Map(); const env = { CLOUDBET_API_KEY: "test", TT_BUCKET: { get: async (k) => store.has(k) ? { text: async () => store.get(k), etag: "e" } : null, put: async (k, v) => { store.set(k, String(v)); return {}; } } };
-const now = Date.parse("2026-12-19T12:00:00Z"), t1 = now + 2 * 3600e3;
+const now = Math.floor(Date.now() / 3600e3) * 3600e3, t1 = now + 2 * 3600e3; /* relative to the real clock: the list writer drops matches that have started */
 const sel = (o, params, price) => ({ outcome: o, params, price, status: "SELECTION_ENABLED" });
 const mk = { "table_tennis.totals": { submarkets: { "period=ft": { selections: [sel("over", "total=74.5", 1.85), sel("under", "total=74.5", 1.95)] } } } };
 const cb = (id, h, a) => ({ id, home: { name: h }, away: { name: a }, status: "TRADING", cutoffTime: new Date(t1).toISOString(), markets: mk });
