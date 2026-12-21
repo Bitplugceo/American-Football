@@ -1,30 +1,4 @@
-/* LEAGUE-TRUST-V1 (19 Dec 2026, owner: "Make sure the learner is studying leagues critically too not just markets. It
-   should know the consistent and inconsistent ones, so it can pause a league if it's performing very poorly till it
-   gain the trust back"). The same file is used by every engine (basketball, tennis, American football, ice hockey).
-
-   Input: settled prediction rows of one engine, each { lg, t, win (true / false), play }:
-     play = the engine's own verdict was a PLAY (edge at or past the required edge). NO PLAY rows are not scored.
-     A paused league keeps being predicted and settled in the background (the shadow run and the learner rows do not
-     look at the pause), so its record keeps growing while its picks are held back.
-
-   Per league, over the last WINDOW_DAYS:
-     plays, wins, hit rate, score (no prices: a loss costs 1 point and a win earns (1 - m) / m, where m = MIN_WIN_RATE is
-     the lowest hit rate worth playing, so a league at exactly m scores 0), the Wilson 80 % interval of the hit rate, and
-     CONSISTENCY: the plays in time order cut into blocks of BLOCK plays; consistency = share of blocks at or above m. Consistent = 60 %+ of blocks, at
-     least 3 blocks; inconsistent = under 40 %, or the block hit rates swing more than SWING (std dev).
-
-   States and moves (each move is written to the change log with its numbers):
-     new        fewer than MIN_JUDGE plays: not judged
-     ok         judged, not trusted yet
-     trusted    MIN_TRUST+ plays, score > 0, consistent, Wilson low end within 3 pts of m
-     paused     ok/trusted/probation -> paused when EITHER
-                  (a) MIN_JUDGE+ plays, score < 0 and the Wilson HIGH end is below m (losing beyond bad luck), OR
-                  (b) the last RECENT plays hit COLLAPSE under m and scored -RECENT_SCORE or worse (a collapse)
-     probation  paused -> probation when the plays made SINCE the pause (shadow) reach REGAIN_PLAYS with score > 0 and a hit
-                rate at or above m: the league's picks come back
-     ok         probation -> ok after PROBATION_PLAYS more plays with score >= 0; probation -> paused if they lose
-                PROBATION_LOSS+ points first
-   A league is never paused on fewer than MIN_JUDGE plays and never on a single bad day. */
+/* Design: A league that performs poorly is paused by itself and reopened by itself when its shadow picks win again. */
 export const LEAGUE_TRUST_RULES = Object.freeze({
   WINDOW_DAYS: 60, BLOCK: 10, MIN_JUDGE: 20, MIN_TRUST: 30, RECENT: 20, COLLAPSE: 0.12, RECENT_SCORE: 5,
   REGAIN_PLAYS: 15, PROBATION_PLAYS: 15, PROBATION_LOSS: 4, SWING: 0.2, Z: 1.2816, MIN_WIN_RATE: 0.55, /* Design: the lowest win rate worth playing, the same in every engine */ LOG_KEEP: 200,
@@ -41,7 +15,6 @@ function tally(rows) {
   const n = rows.length, w = rows.filter((x) => x.win).length, m = R.MIN_WIN_RATE;
   return { n, w, hit: n ? w / n : 0, score: w * (1 - m) / m - (n - w), be: m };
 }
-/* one league's numbers from its scored plays (oldest first) */
 export function leagueStats(plays) {
   const s = tally(plays), [lo, hi] = wilson(s.w, s.n);
   const blocks = []; for (let i = 0; i + R.BLOCK <= plays.length; i += R.BLOCK) { const b = tally(plays.slice(i, i + R.BLOCK)); blocks.push(r3(b.hit - b.be)); }
@@ -54,8 +27,6 @@ export function leagueStats(plays) {
     consistency, recent: { plays: rec.n, hit: r3(rec.hit), be: r3(rec.be), score: r2(rec.score) } };
 }
 
-/* rows: every settled row of the engine; prev: the stored state { leagues: { lg: { state, since, ... } }, log: [] }.
-   Returns the new state (prev is not changed). */
 export function evaluateLeagues(rows, prev, now) {
   now = now || Date.now();
   const from = now - R.WINDOW_DAYS * DAY, by = new Map();
@@ -87,11 +58,10 @@ export function evaluateLeagues(rows, prev, now) {
       if (state === "paused" || state === "probation") since = now;
       if (why || state === "trusted" || (was.state === "trusted" && state === "ok")) log.unshift({ at: now, lg, from: was.state || "new", to: state, why: why || (state === "trusted" ? "consistent and winning: " + st.wins + "/" + st.plays + ", " + st.score + " points, " + Math.round((st.blockScore || 0) * 100) + "% of 10-play blocks at or above the line" : "no longer consistent enough to be trusted"), plays: st.plays, score: st.score });
     }
-    const held = state === "paused" || state === "probation", aftNow = since === Number(was.since) ? aft : tally(plays.filter((p) => p.t > since)); /* a pause or probation that starts now counts from now */
+    const held = state === "paused" || state === "probation", aftNow = since === Number(was.since) ? aft : tally(plays.filter((p) => p.t > since));
     leagues[lg] = Object.assign({ state, since: held ? since : 0, sincePlays: held ? aftNow.n : null, sinceScore: held ? r2(aftNow.score) : null }, st);
   });
   const counts = {}; Object.values(leagues).forEach((l) => { counts[l.state] = (counts[l.state] || 0) + 1; });
   return { v: 1, at: now, rules: R, counts, leagues, log: log.slice(0, R.LOG_KEEP) };
 }
-/* the page's question: are this league's picks held back right now? */
 export function leaguePaused(state, lg) { const l = state && state.leagues && state.leagues[lg]; return !!(l && l.state === "paused"); }

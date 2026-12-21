@@ -1,23 +1,5 @@
-/* PUSH-V1: Web Push for this engine (see the block comment below). */
 
-/* PUSH-V1 19 Dec 2026 (owner: "for the notifications, they shouldn't send only if I'm inside the app, it should be
-   working normally"). A phone shuts a Home Screen web app's code down soon after it leaves the screen, so a
-   notification with the app closed has to come from this worker as a Web Push message (iPhone 16.4+, Home Screen
-   apps only). This block is the same in all four engine workers:
-     GET  /push-v1/key          the worker's public VAPID key (made once, kept in R2 next to the engine's data)
-     POST /push-v1/subscribe    {sub: PushSubscription JSON}: the phone's push address (at most 6 kept)
-     POST /push-v1/unsubscribe  {endpoint}
-     POST /push-v1/test         sends "Notifications are working" to every saved phone, now
-     POST /push-v1/watch        {picks:[...]}: the page's pending tracked picks (basketball, ice hockey), checked here
-     GET  /push-v1/status
-   Behind the engine's PIN lock like every other route. Push addresses are only accepted on the real push services
-   (Apple, Google, Mozilla, Microsoft), so the worker never posts anywhere else. A message is encrypted for the phone
-   (RFC 8291, aes128gcm) and signed with the VAPID key (RFC 8292); no outside library.
-   Settled picks: tennis and American football settle tracked picks on this worker already, and each settle pass sends ONE
-   grouped push for what it settled. Basketball and ice hockey settle on the page, so the page sends its pending picks
-   here; after a game's expected end the cron reads the Sportradar final (match_info, never SportyBet; at most
-   PUSH_SR_PER_TICK reads a run) and pushes the result. A verdict is only stated where the final decides it plainly
-   (full-game total, ice hockey regulation total); otherwise the push gives the final score and the pick. */
+/* Design: Notifications are sent by this worker as web push, so they arrive with the app closed. */
 const PUSH_STATE_KEY = "push-v1/state.json";
 const PUSH_HOSTS = /^(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
 const PUSH_MAX_SUBS = 6, PUSH_MAX_WATCH = 600, PUSH_SR_PER_TICK = 8, PUSH_RECHECK_MS = 10 * 60e3, PUSH_GIVE_UP_MS = 30 * 3600e3;
@@ -34,7 +16,6 @@ async function pushLoad(env) {
   try { const o = await b.get(PUSH_STATE_KEY); if (!o) return def; const j = JSON.parse(await o.text()); return Object.assign(def, j && typeof j === "object" ? j : {}); } catch (_e) { return def; }
 }
 async function pushSave(env, st) { const b = pushBucket(env); if (b) await b.put(PUSH_STATE_KEY, JSON.stringify(st), { httpMetadata: { contentType: "application/json" } }); }
-/* the worker's VAPID key pair: made on first use, kept in the state file */
 async function pushVapid(env, st) {
   if (!st.vapid || !st.vapid.pub || !st.vapid.jwk) {
     const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
@@ -51,7 +32,6 @@ async function pushJwt(endpoint, vapid, subject) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, pushTxt(head + "." + body));
   return head + "." + body + "." + pushB64u(sig);
 }
-/* RFC 8291: one aes128gcm record. `fixed` (salt, server key pair) is only for the test vector. */
 async function pushEncrypt(p256dh, authSecret, plaintext, fixed) {
   const uaPub = pushUnb64u(p256dh), auth = pushUnb64u(authSecret);
   if (uaPub.length !== 65 || auth.length !== 16) throw new Error("bad subscription keys");
@@ -76,7 +56,6 @@ async function pushSendOne(sub, msg, vapid, subject) {
   const r = await fetch(sub.endpoint, { method: "POST", headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: "vapid t=" + jwt + ", k=" + vapid.pub }, body: body });
   return r.status;
 }
-/* send one message to every saved phone; addresses the push service calls gone (404/410) are dropped */
 async function pushSendAll(env, st, cfg, msg) {
   const subs = Array.isArray(st.subs) ? st.subs : []; if (!subs.length) return { sent: 0, subs: 0 };
   const vapid = await pushVapid(env, st); const res = []; const keep = [];
@@ -90,7 +69,6 @@ async function pushSendAll(env, st, cfg, msg) {
   return { sent: res.filter((c) => c >= 200 && c < 300).length, subs: subs.length, codes: res };
 }
 const PUSH_ICON = { win: "✅", loss: "❌", push: "➖", void: "⚪", final: "🏁" };
-/* items: [{st: win|loss|push|void|final, pk: "Over 172.5", mt: "A vs B", sc: "88–84"}] -> one grouped message */
 function pushSettledMessage(cfg, items) {
   items = (items || []).filter(Boolean); if (!items.length) return null;
   const line = (x) => (PUSH_ICON[x.st] || "") + " " + (x.pk || "pick") + (x.mt ? " · " + x.mt : "") + (x.sc ? " (" + x.sc + ")" : "");
@@ -107,7 +85,6 @@ async function pushSettled(env, cfg, items) {
   try { const msg = pushSettledMessage(cfg, items); if (!msg) return null; const st = await pushLoad(env); if (!st.subs || !st.subs.length) return { sent: 0, subs: 0 }; return await pushSendAll(env, st, cfg, msg); }
   catch (e) { return { error: String(e && e.message || e) }; }
 }
-/* ---- basketball / ice hockey: the page's pending picks, checked here after the game ---- */
 function pushCleanWatch(p) {
   if (!p || typeof p !== "object") return null;
   const k = String(p.k || "").slice(0, 160), ev = String(p.ev || ""), t = Number(p.t);
@@ -165,8 +142,7 @@ async function pushWatchTick(env, cfg) {
   else if (evs.length || keys.length !== Object.keys(watch).length) await pushSave(env, st);
   return { watch: Object.keys(watch).length, read: evs.length, pushed: items.length };
 }
-/* APP-SETTINGS-V1 (owner 19 Dec 2026: "All engines predict in the current mode ... including shadow"): the app saves its
-   prediction mode (normal / hard / strong) here; the 24/7 whole-slate run reads it so its picks use the same mode. */
+/* Design: The app saves its prediction mode here and the whole-slate run uses the same one. */
 const APP_SETTINGS_KEY = "app-settings-v1.json";
 async function appSettingsRoute(request, url, env) {
   const H = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
@@ -219,7 +195,6 @@ async function pushRoute(request, url, env, cfg) {
   }
   return out({ ok: false, error: "not_found" }, 404);
 }
-/* a settled pick stored on the worker (tennis, American football) -> one line of the grouped push */
 function pushItemOf(p, status, actual) {
   p = p || {}; const side = String(p.side || "").toLowerCase(), line = Number(p.line);
   const pk = String(p.displayPick || p.pick || ((side ? side.charAt(0).toUpperCase() + side.slice(1) : "") + (Number.isFinite(line) ? " " + line : ""))).slice(0, 60);

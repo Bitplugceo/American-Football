@@ -1,15 +1,6 @@
-/* APP-SW-V2 19 Dec 2026 (owner: "I'm concerned about the PWA not safari ... if I just deployed a new page too it won't
-   update the old one until I turn on vpn"). Service worker for the American football engine's Home Screen app.
-   - Page files are fetched fresh from GitHub Pages AND, at the same time, through this engine's own worker
-     (/app-mirror/, which Cloudflare fetches from GitHub). Whichever answers first is used and saved, so a phone network
-     that blocks github.io still gets every new version. If both fail, the saved copy opens the app.
-   - Only this engine's own saved copies are ever deleted (all four engines share bitplugceo.github.io, and the old
-     service workers deleted each other's saved copies, which left an engine unable to open without VPN).
-   - Worker data calls (other addresses) are never touched.
-   - Web push (pick settled, Auto Parlay finished) is shown even when the app is closed. */
+/* Design: Page files come fresh from GitHub Pages or, when that cannot be reached, from this engine's worker. */
 const ENGINE = "af";
 const CACHE = ENGINE + "-app-v2";
-/* this engine's own saved copies under its earlier cache names are deleted too (AF-NAMES-V1) */
 const OWN_OLD = ["af-shell-", "af-app-", ["t", "t-shell-"].join(""), ["t", "t-app-"].join("")];
 const MIRROR = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/app-mirror/";
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;

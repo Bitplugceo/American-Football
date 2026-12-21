@@ -1,20 +1,12 @@
-/* [ENGINE-LOCK-V3-CLIENT] 18 Dec 2026 (owner order: "all the locked must use cloudflare too"; one lock for every engine).
-   The basketball lock screen and rules: the PIN is checked by the Worker only (it is not in this public page), one
-   unlock lasts 12 hours on this device, and the Worker refuses its data without the token.
-   - Requests to the Worker carry the token as lk= (no preflight, so no extra Cloudflare request).
-   - While the lock screen is up, requests to the Worker WAIT for the unlock (up to 10 min or their own timeout), so
-     unlocking never reloads the page; a "PIN required" reply that arrives while you type never clears the box.
-   - A Worker without a PIN secret has no lock (the page opens as before).
-   Config before this script: window.ENGINE_LOCK_CFG = { base: "<worker url>", key: "<storage key>", title: "<name>" }.
-   window.engineRelock() locks now (header button). */
+/* Design: One lock for every engine; the PIN is checked by the worker only. */
 (function () {
   var C = window.ENGINE_LOCK_CFG || {}, base = String(C.base || "").replace(/\/+$/, ""), KEY = C.key || "ENGINE_LOCK_TOKEN_V3";
   if (!base || typeof window.fetch !== "function" || window.__engineLock) return;
   var nf = window.fetch, mode = "checking", mem = null, retries = 0, HOLD_MS = 6e5;
   function load() { if (mem) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
   function tok() { var t = load(); return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : ""; }
-  function save(t) { mem = t; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (_e) { /* memory copy still works */ } }
-  function clearTok() { mem = null; try { localStorage.removeItem(KEY); } catch (_e) { /* nothing stored */ } }
+  function save(t) { mem = t; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (_e) { } }
+  function clearTok() { mem = null; try { localStorage.removeItem(KEY); } catch (_e) { } }
   function open() { return mode === "legacy" || !!tok(); }
   var CSS = "#engineLockOverlay{position:fixed;inset:0;z-index:2147483646;background:#0c0c0e;display:flex;align-items:center;justify-content:center;padding:24px;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));box-sizing:border-box}"
     + "#engineLockOverlay.hidden{display:none!important}"
@@ -27,7 +19,7 @@
     + ".engine-lock-error{color:#ff5c61;font-size:12px;font-weight:700;min-height:16px;margin-top:10px}";
   function overlay() {
     var o = document.getElementById("engineLockOverlay");
-    if (o) { wire(o); return o; } /* a lock screen already in the page: use it, with this lock's buttons */
+    if (o) { wire(o); return o; }
     if (!document.body) return null;
     if (!document.getElementById("engineLockCss")) { var st = document.createElement("style"); st.id = "engineLockCss"; st.textContent = CSS; (document.head || document.body).appendChild(st); }
     o = document.createElement("div"); o.id = "engineLockOverlay"; o.className = "hidden";
@@ -51,8 +43,8 @@
     var o = overlay(); if (!o) { pendingShow = msg || ""; return; }
     var wasHidden = o.classList.contains("hidden"), inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError");
     o.classList.remove("hidden");
-    if (wasHidden) { if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) { /* no focus on some phones */ } } if (er) er.textContent = msg || ""; }
-    else if (er && msg && !er.textContent) er.textContent = msg; /* already up: never clear what is being typed */
+    if (wasHidden) { if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) { } } if (er) er.textContent = msg || ""; }
+    else if (er && msg && !er.textContent) er.textContent = msg;
   }
   function hide() { pendingShow = null; var o = document.getElementById("engineLockOverlay"); if (o) o.classList.add("hidden"); }
   function sub(t) { var o = overlay(); var s = o && o.querySelector(".engine-lock-sub"); if (s) s.textContent = t; }
@@ -104,7 +96,7 @@
   function unlock() {
     var inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError"), pin = String(inp && inp.value || "").trim();
     if (!pin) return; if (er) er.textContent = "Checking…";
-    nf(base + "/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) /* text/plain: no CORS preflight, one request */ })
+    nf(base + "/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) })
       .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return [r.status, j]; }); })
       .then(function (a) {
         var s = a[0], j = a[1];
@@ -119,7 +111,6 @@
   }
   window.__engineLock = { mode: function () { return mode; }, token: tok, show: show, check: check };
   window.engineRelock = function () { mode = mode === "legacy" ? "legacy" : "worker"; if (mode === "legacy") return; show(""); };
-  /* iOS Safari puts typed values back after a reload: always start with an empty PIN box */
   function boot() { var o = overlay(); if (!o) return; var i = document.getElementById("engineLockInput"); if (i) i.value = ""; if (pendingShow !== null) show(pendingShow); else if (!tok()) { o.classList.remove("hidden"); } check(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

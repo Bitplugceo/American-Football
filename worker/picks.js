@@ -1,11 +1,3 @@
-/* Tracked picks kept on the worker and settled around the clock (American football, AF-ENGINE-V1). The page speaks this
-   contract (index.html syncPicksToWorker / autoSettle):
-     POST /af/picks {picks:[page pick objects]}  -> {ok, added, updated}   (marketKey ft, h1, tth, tta or hcp)
-     GET  /af/picks?since=<ms>                    -> {ok, rows:[{sig, status, actual, settled, mk, ...}]}
-   Optional X-TT-Key header keeps one device group's picks apart from another's (stored under a hash of it).
-   The cron settles pending picks every 10 minutes, 3 hours after their start, from the ESPN finals this worker stores
-   (worker/espn.js, worker/settle.js): never SportyBet. A postponed or cancelled game settles void; a game with no final
-   7 days after its start settles void too (nothing is ever guessed). */
 import { getJson, update, list } from "./store.js";
 import { verdict, finalsLookup, AF_MARKETS, MARKET_IDS, SIDES } from "./settle.js";
 import { pushItemOf } from "./push.js";
@@ -15,17 +7,15 @@ export const SETTLE_EVERY_MIN = 10, SETTLE_AFTER_MS = 3 * 3600e3, SETTLE_DAYS = 
 const key = (user, day) => "picks/" + user + "/" + day + ".json";
 
 export async function userOf(request) {
-  const k = String(request.headers.get("X-AF-Key") || request.headers.get("X-TT-Key") || "").trim(); /* AF-NAMES-V1: new header name; the old one still read for pages not yet updated */
+  const k = String(request.headers.get("X-AF-Key") || request.headers.get("X-TT-Key") || "").trim();
   if (!k) return "default";
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tt-picks|" + k));
   return [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-/* the SportyBet id of a pick (the page's eventId, or its booking selection's) */
 export function sbIdOf(p) {
   const ids = [p && p.eventId, p && p.bookEventId, p && p.book && p.book.eventId].map((x) => String(x || ""));
   return ids.find((x) => /^sr:match:[\w|+=-]{1,80}$/.test(x)) || ids[0];
 }
-/* the parts of a page pick the settler needs (the page keeps its full copy) */
 export function cleanPick(p) {
   if (!p || typeof p !== "object") return null;
   const mk = String(p.marketKey || ""), side = String(p.side || "").toUpperCase(), line = Number(p.line), t = Number(p.eventDate), id = sbIdOf(p);
@@ -34,7 +24,6 @@ export function cleanPick(p) {
   if (!/^(nfl|ncaaf)$/.test(lk) || !/^\d{1,12}$/.test(espnId) || !/^\d{1,8}$/.test(hid)) return null;
   const sig = String(p.signature || id + "|" + mk); if (sig.length > 140) return null;
   return { sig, p: { eventId: id, eventDate: t, marketKey: mk, side, line, lk, espnId, hid, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
-    /* the whole-slate run's picks carry src "shadow" and the fields the tracker shows, so every device lists them as Auto */
     src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 60), grade: String(p.grade || "").slice(0, 8),
     proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
     prob: Number(p.prob) > 0 && Number(p.prob) < 1 ? Number(p.prob) : null, mid: p.midLine != null && Number.isFinite(Number(p.midLine)) ? Number(p.midLine) : null,
@@ -55,7 +44,7 @@ export async function picksPost(request, env) {
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
-        else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } } /* the same bet made by you and by the auto run stays Auto */
+        else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } }
         else if (!sameBet(ex.p, c.p)) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, note: "re-run changed the bet" }; updated++; }
       });
       return doc;
@@ -76,11 +65,10 @@ export async function picksGet(request, url, env) {
   return { status: 200, body: { ok: true, n: rows.length, rows } };
 }
 
-/* the cron's settle pass: every user's pending picks of the last SETTLE_DAYS days */
 export async function settlePicks(env, now) {
   now = now || Date.now();
   const users = Object.keys(((await getJson(env, "picks/users.json", { users: {} })).value || {}).users || {}).slice(0, 30);
-  const out = { users: users.length, checked: 0, settled: 0, void: 0, waiting: 0, notify: [] }; /* notify: PUSH-V1 */
+  const out = { users: users.length, checked: 0, settled: 0, void: 0, waiting: 0, notify: [] };
   const finalOf = finalsLookup(env);
   for (const user of users) {
     for (let i = 0; i < SETTLE_DAYS; i++) {

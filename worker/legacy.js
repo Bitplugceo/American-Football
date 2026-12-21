@@ -1,39 +1,19 @@
-/* The routes index.html reads (American football, AF-ENGINE-V1, 21 Dec 2026). Nothing a user does on the page reaches
-   SportyBet: every answer comes from copies this worker keeps in R2, refreshed by the cron through the gate (gate.js,
-   shared with the ice hockey engine: one SportyBet request at a time, at least 10 minutes apart).
-
-     GET /sporty/af/list?league=nfl,ncaaf   {ok, bizCode:10000, data:{tournaments:[{id,name,categoryName,key,events:[SportyBet events + markets]}]}}
-                                        not-started events from the upcoming snapshot; each event carries `espn` (the ESPN game it
-                                        was matched to: id, home/away team ids, swapped) when exactly one ESPN game fits
-     GET /sporty/af/event?id=           {ok, data: one snapshot event, checkedAt}
-     GET /af/history?league=&home=&away=&before=   both teams' last 10 finals, the finals behind their opponents' strengths, league numbers
-     GET /af/h2h?league=&home=&away=&before=       latest 5 meetings (stored finals, then older seasons from ESPN, edge cached)
-     GET /af/finals?league=&from=&to=       stored finals (compact rows; days YYYY-MM-DD, at most 31)
-     POST /sporty/book, GET /sporty/booking?code=   Book on SportyBet / booking-code lookup (book.js, gate booking lane)
-     GET /af/health                     build, gate, what SportyBet accepted, snapshot, ESPN store, last cron jobs
-     GET /af/thresholds, POST /af/learn the automatic learner (learn.js), routed before this module
-     GET/POST /af/picks                 tracked picks, stored and settled by the worker (picks.js)
-
-   Cron (every 5 minutes): ESPN reads (espn.js, never SportyBet), then at most ONE SportyBet request, only when the gate
-   is free: the upcoming list of American football (sr:sport:16) with the five markets the engine predicts.
-   SportyBet's results list is not read at all: finals come from ESPN, so every SportyBet turn goes to the lines. */
+/* LOCKED INPUT FILE. Owner order (21 Dec 2026): this code fetches or reads stats, fixtures or market lines. No AI model or developer may
+   change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
+   tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, PREFIX } from "./store.js";
 import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
-import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, SB_FRESH_MS, SUP_KEY } from "./cb-fallback.js"; /* AF-CB-FALLBACK-V1 */
+import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, SB_FRESH_MS, SUP_KEY } from "./cb-fallback.js";
 import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames, gamesOf, leagueNumbers, headToHead, espnState, validFinal } from "./espn.js";
 
 export const LEGACY_BUILD = "af-routes-1.0.0";
 export const SPORT = "sr:sport:16";
-/* 225 total (incl. overtime), 68 1st half total, 227 / 228 home / away team total (incl. overtime), 223 handicap (incl. overtime):
-   the basketball engine's market ids, which Betradar uses for American football too */
 export const LIST_MARKETS = "225,68,227,228,223";
 export const SNAP_EVERY = 20 * 60e3, DAY = 864e5, MAX_WINDOW_PAGES = 10;
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const tournamentsOf = (body) => { const d = body && body.data; return Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []); };
 
-/* Which league a SportyBet tournament is, by its name (ids are learnt and shown on /af/health). Preseason, other
-   countries' leagues (CFL, UFL, Europe) and anything unrecognised are counted as "other" and never predicted. */
 export function leagueOfName(cat, name) {
   const c = String(cat || "").toLowerCase(), n = String(name || "").toLowerCase();
   if (/pre-?season|exhibition|all[- ]?star|pro bowl/.test(n)) return null;
@@ -48,7 +28,6 @@ export function leagueOf(t, ev) {
   return c ? leagueOfName(c.name, c.tournament && c.tournament.name) : null;
 }
 
-/* ---------- compact copies (only the fields the page reads) ---------- */
 /* Design: lines only. SportyBet's side prices are read once, here, to mark the most balanced line of each market as the
    main one (favourite 1), and are then dropped: nothing after this point holds a price */
 export function linesOnly(markets) {
@@ -72,14 +51,10 @@ export function compactUpcoming(ev, t) {
   return o;
 }
 
-/* ---------- R2 keys ---------- */
 const K = { state: "sb/state.json", snap: "sb/snapshot.json", list: (k) => "sb/list/" + k + ".json" };
 async function getText(env, key) { if (!hasStore(env)) return null; const o = await env.TT_BUCKET.get(PREFIX + key); return o ? o.text() : null; }
 async function putText(env, key, text) { return env.TT_BUCKET.put(PREFIX + key, text, { httpMetadata: { contentType: "application/json" } }); }
 
-/* ---------- SportyBet request ---------- */
-/* Bigger pages, fewer requests: page 1 asks for BIG_PAGE rows; if SportyBet sends more than 100, every later read uses
-   BIG_PAGE; if it sends 100 of more than 100, or refuses the size, reads stay at 100. No extra request is spent. */
 export const BIG_PAGE = 200;
 export function pageSizeFor(caps, page) { const c = caps && caps.upcomingPageSize; return c || (page === 1 ? BIG_PAGE : 100); }
 export function learnPageSize(caps, asked, rows, total) {
@@ -89,9 +64,6 @@ export function learnPageSize(caps, asked, rows, total) {
 const rowsOf = (body) => tournamentsOf(body).reduce((n, t) => n + ((t && t.events) || []).length, 0);
 export const upcomingPath = (page, size) => "factsCenter/pcUpcomingEvents?sportId=" + encodeURIComponent(SPORT) + "&marketId=" + LIST_MARKETS + "&pageSize=" + (size || 100) + "&pageNum=" + page;
 
-/* ---------- the upcoming snapshot ---------- */
-/* Merge one page into the snapshot (pure). Our two leagues only; every other tournament is counted for /af/health, and
-   the ids SportyBet gave our leagues are remembered there too. */
 export function mergeUpcoming(snap, body, page, at, pageSize) {
   const s = snap && snap.v === 2 ? snap : { v: 2, pages: {}, totalNum: 0, nPages: 1, other: {}, tids: {} };
   const events = [], other = {};
@@ -110,7 +82,6 @@ export function mergeUpcoming(snap, body, page, at, pageSize) {
   if (page === 1) s.cycleAt = at;
   return s;
 }
-/* All snapshot events, newest copy of each, not started yet, by league key. */
 export function snapshotByLeague(snap, now) {
   const best = new Map();
   Object.values(snap && snap.pages || {}).forEach((pg) => (pg.events || []).forEach((ev) => { const cur = best.get(ev.eventId); if (!cur || cur.at < pg.at) best.set(ev.eventId, { at: pg.at, ev }); }));
@@ -122,7 +93,6 @@ export function snapshotByLeague(snap, now) {
   Object.values(out).forEach((a) => a.sort((x, y) => x.estimateStartTime - y.estimateStartTime));
   return out;
 }
-/* tag each event with its ESPN game (pure): exactly one ESPN game with both teams, within 6 h; otherwise espn: null */
 export function tagEspn(events, games) {
   let matched = 0; const unmatched = [];
   const out = events.map((ev) => {
@@ -137,7 +107,6 @@ export function tagEspn(events, games) {
 const listText = (L, events, at, tid) => JSON.stringify({ id: tid || "", key: L.key, name: L.name.split(" - ").slice(1).join(" - "), categoryName: L.name.split(" - ")[0], at, events });
 export async function writeLists(env, snap) {
   const now = Date.now(), by = snapshotByLeague(snap, now), res = {};
-  /* Cloudbet's games are always in the lists; the snapshot's line is used only while fresh (cb-fallback.js) */
   const sup = cbKeyed(env) ? (await getJson(env, SUP_KEY, null)).value : null;
   for (const L of AF_LEAGUES) {
     const games = (await loadSched(env, L.key)).concat(await loadFinals(env, L.key));
@@ -150,10 +119,7 @@ export async function writeLists(env, snap) {
   return res;
 }
 
-/* ---------- the cron: one SportyBet request at most ---------- */
 const freshState = () => ({ v: 2, caps: {}, snap: { cycleAt: 0, page: 1 }, jobs: [] });
-/* the next page of the upcoming list once the list is due (every SNAP_EVERY, stretched with the gate's gap), or the
-   rest of a list being paged; null when nothing is due */
 export function nextJob(state, now, gapMs) {
   const stretch = Math.max(1, (Number(gapMs) || GAP_MS) / GAP_MS), sn = state.snap || {};
   if (sn.page > 1) return { kind: "snapshot", page: sn.page };
@@ -172,8 +138,6 @@ async function runJob(env, state, job, now) {
   state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum };
   return { ok: true, page: job.page, nPages: snap.nPages, totalNum: snap.totalNum, lists: await writeLists(env, snap) };
 }
-/* for /af/health: the market ids, specifiers and outcome ids SportyBet sent for the first event of each of our leagues
-   (so the page's market parsing can be checked against a real answer) */
 export function sampleOf(body) {
   const out = {};
   tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
@@ -186,7 +150,6 @@ export async function legacyCron(env, when, espnStep) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };
   const now = when || Date.now(), out = {};
   if (espnStep) { try { out.espn = await espnStep(env, now); } catch (e) { out.espn = { error: String(e && e.message || e) }; } }
-  /* Cloudbet first, before the SportyBet gate is asked: the lists never wait for SportyBet */
   try {
     const s0 = (await getJson(env, K.snap, null)).value, snap0 = s0 && s0.v === 2 ? s0 : null;
     out.cloudbet = await cbStep(env, now, snap0, leagueOfName);
@@ -199,7 +162,6 @@ export async function legacyCron(env, when, espnStep) {
   if (state.v !== 2) Object.assign(state, freshState());
   const job = nextJob(state, now, g.gapMs);
   if (!job) {
-    /* nothing due from SportyBet: re-tag the lists, so ESPN games read since the last list are matched */
     const snap = (await getJson(env, K.snap, null)).value;
     if (snap && snap.v === 2) out.lists = await writeLists(env, snap);
     return Object.assign(out, { job: null });
@@ -210,11 +172,9 @@ export async function legacyCron(env, when, espnStep) {
   return Object.assign(out, { job: job.kind, res });
 }
 
-/* ---------- routes ---------- */
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-AF-Admin, X-AF-Key, X-TT-Admin, X-TT-Key, X-Engine-Proxy-Token" };
 const textRes = (text, status, extra) => new Response(text, { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS, extra || {}) });
 const jres = (o, status) => textRes(JSON.stringify(o), status);
-/* the league is ?league= (?lk= is the PIN lock's token, engine-lock.js) */
 const lksOf = (url) => { const a = String(url.searchParams.get("league") || "").split(",").map((s) => s.trim()).filter((k) => LEAGUE_BY_KEY[k]); return a.length ? a : AF_LEAGUES.map((l) => l.key); };
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 
@@ -241,7 +201,6 @@ async function historyRoute(url, env) {
   if (!L || !home || !away || home === away) return jres({ ok: false, error: "league_home_away_required" }, 400);
   const finals = await loadFinals(env, L.key), st = await espnState(env), ls = (st.leagues || {})[L.key] || {};
   const hA = lastGames(finals, home, before, n), aA = lastGames(finals, away, before, n);
-  /* the opponents' own last n games too, so each team's numbers can be adjusted for who it played */
   const opp = new Set(hA.concat(aA).map((g) => g.opp)), oppGames = {};
   opp.forEach((tid) => { oppGames[tid] = lastGames(finals, tid, before, n); });
   return jres({ ok: true, lk: L.key, league: L.name, before, n, home: hA, away: aA, opponents: oppGames, numbers: leagueNumbers(finals.filter((r) => r.t < before)),
@@ -275,13 +234,11 @@ async function healthRoute(env, build) {
     snapshot: snap ? { at: snap.at, totalNum: snap.totalNum, nPages: snap.nPages, pagesHeld: Object.keys(snap.pages || {}).length, upcoming: byLg ? Object.fromEntries(AF_LEAGUES.map((L) => [L.name, byLg[L.key].length])) : null, tournaments: snap.tids, otherTournaments: snap.other, sample: snap.sample || null } : null,
     espn, cloudbet: await cbHealth(env, snap), jobs: (s.jobs || []).slice(0, 12) });
 }
-/* AF-CB-FALLBACK-V1: what /af/health says about the Cloudbet backup */
 async function cbHealth(env, snap) {
   const now = Date.now(), age = snapshotAgeMs(snap, now), sup = (await getJson(env, SUP_KEY, null)).value;
   return { keyed: cbKeyed(env), sportyBetFreshMin: SB_FRESH_MS / 60e3, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null, inUse: cbKeyed(env),
     supplement: sup ? { at: sup.at, games: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors, byLeague: AF_LEAGUES.reduce((o, L) => { o[L.key] = (sup.events || []).filter((e) => e.lk === L.key).length; return o; }, {}) } : null };
 }
-/* Returns a Response for the page's routes, or null when the path is not one of them. */
 export async function legacyRoute(request, env, ctx, build) {
   const url = new URL(request.url), p = url.pathname;
   if (p === "/af/health") return healthRoute(env, build);

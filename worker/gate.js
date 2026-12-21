@@ -1,51 +1,25 @@
-/* SbGate (bound as TT_GATE, class TtGate): the ONLY door to SportyBet for the American football worker. Ported from the
-   tennis worker, which measured SportyBet's limit on 17 Dec 2026 (below).
-   SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis-<region>", see gatePlace) serialises every SportyBet
-   request from every copy of the worker, so SportyBet never sees a burst from us.
+/* LOCKED INPUT FILE. Owner order (21 Dec 2026): this code fetches or reads stats, fixtures or market lines. No AI model or developer may
+   change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
+   tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
+/* Design: This is the only door to SportyBet for this worker; every request waits its turn here. */
 
-     - two lanes, each with its own queue: "read" (factsCenter lists and results, all background work and
-       live scores) and "book" (your Book presses), so a booking never waits behind the line fetching
-     - read lane: at least GAP_MS (10 MIN) between requests. On 17 Dec 2026 every request sent 10 min or
-       more after the previous one was answered (4 of 4); every refusal came less than 10 min after another
-       request (10 s, 30 s, and the third in a row at 5-min spacing). After a rate-limit answer the gap
-       widens (x2, at most 30 min) and narrows by 10% per answered request, never below 10 min
-     - book lane: BOOK_GAP_MS (10 s) between bookings, its own pause on a rate-limit answer
-     - identical GETs asked again within `reuseMs` get the last answer (no new request)
-     - a rate-limit answer (bizCode 19411, HTTP 429, or a 403 "Request blocked" page) pauses ALL requests:
-       10 min, then 20, 40 ... up to 4 h; one clean answer resets it
-     - a daily ceiling (DAILY_CAP) that is never exceeded
-     - a caller that cannot be served within its maxWaitMs gets { gate: "busy" } instead of waiting forever
-     - SHARED BY TWO ENGINES (owner order 18 Dec 2026): the ice hockey worker runs on this Cloudflare account and
-       sends its SportyBet requests through this same object (binding to TtGate with script_name, same name as
-       gateStub below), so the two engines can never reach SportyBet at the same time: one queue, one gap, one
-       pause, one daily ceiling. Each request names its engine (owner "tt" or "ih"). They take turns: when the
-       engine that went last asks again while the other engine is waiting (it asked after that request and not
-       more than one gap + 2 min ago), the request is refused as "busy" so the other engine goes next. An engine
-       that is not asking is skipped, so a quiet engine never holds the other one up.
-   Everything is kept in Durable Object storage, so a restart cannot forget a pause.
-   The same class runs in-process in tests and as a fallback when the binding is missing (then it only
-   serialises within one copy of the worker, which /tn/health reports). */
-
-export const GAP_MS = 10 * 60e3;      /* read lane floor */
-export const BOOK_GAP_MS = 10000;     /* book lane */
-export const DAILY_CAP = 400; /* safety ceiling: reads are at most 144 a day at the 10-min floor, plus bookings */
+export const GAP_MS = 10 * 60e3;
+export const BOOK_GAP_MS = 10000;
+export const DAILY_CAP = 400;
 const PAUSE_MIN_MS = 10 * 60e3, PAUSE_MAX_MS = 4 * 3600e3;
 const SB_BASE = "https://www.sportybet.com/api/ng/";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 export const READ_HEADERS = { "User-Agent": UA, Accept: "application/json", Referer: "https://www.sportybet.com/ng/", clientid: "web", operid: "2", platform: "web" };
-/* copied from the basketball worker's booking route, which books successfully */
 export const BOOK_HEADERS = { "Content-Type": "application/json", Accept: "application/json", clientid: "web", operid: "2", platform: "web", "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36" };
 
-const gapMs = () => (typeof globalThis.__TN_GATE_GAP_MS === "number" ? globalThis.__TN_GATE_GAP_MS : GAP_MS); /* tests only */
+const gapMs = () => (typeof globalThis.__TN_GATE_GAP_MS === "number" ? globalThis.__TN_GATE_GAP_MS : GAP_MS);
 const bookGapMs = () => (typeof globalThis.__TN_GATE_GAP_MS === "number" ? globalThis.__TN_GATE_GAP_MS : BOOK_GAP_MS);
 export const GAP_MAX_MS = 30 * 60e3;
 export function widenGap(cur, base) { return Math.min(GAP_MAX_MS, Math.max(base * 3, (cur || base) * 2)); }
 export function narrowGap(cur, base) { const g = Math.round((cur || base) * 0.9); return g <= base ? base : g; }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const OWNERS = { tt: "american football", ih: "ice hockey" }; /* owner "tt" is the American football engine (this script) */
+export const OWNERS = { tt: "american football", ih: "ice hockey" };
 export function ownerOf(req) { const o = String((req && req.owner) || "tt").toLowerCase(); return Object.prototype.hasOwnProperty.call(OWNERS, o) ? o : "tt"; }
-/* the engine that should go next on a lane, or null when the asker may go: another engine asked after the last
-   served request on this lane, and not long ago (gap + 2 min), while the asker was the one served last */
 export function turnHolder(T, owner, now, gap) {
   if (!T || T.last !== owner) return null;
   for (const o of Object.keys(T.want || {})) { if (o === owner) continue; const w = T.want[o] || 0; if (w >= (T.at || 0) && w > 0 && now - w <= gap + 120e3) return o; }
@@ -73,7 +47,6 @@ export class SbGate {
   gap() { return Math.max(gapMs(), Math.min(GAP_MAX_MS, this.s.gap || 0)); }
   laneOf(req) { return req.kind === "book" ? "book" : "read"; }
   async save() { if (this.state && this.state.storage) await this.state.storage.put("gate", this.s); }
-  /* the Cloudflare colo (and country) this gate's outgoing requests leave from; not a SportyBet request. Re-checked every 6 h */
   async locate() {
     const w = this.s.where; if (w && Date.now() - w.at < 6 * 3600e3) return;
     try {
@@ -81,11 +54,10 @@ export class SbGate {
       const txt = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace", { signal: ctl.signal })).text(); clearTimeout(t);
       const kv = Object.fromEntries(txt.split("\n").map((l) => l.split("=")).filter((a) => a.length === 2));
       this.s.where = { at: Date.now(), colo: kv.colo || null, loc: kv.loc || null }; await this.save();
-    } catch (_e) { /* unknown is fine */ }
+    } catch (_e) { }
   }
   status() { return { where: this.s.where || null, nextAt: this.s.nextAt, pausedUntil: this.s.pausedUntil, pauseMs: this.s.pauseMs, today: this.s.day, count: this.s.count, cap: DAILY_CAP, gapMs: this.gap(), baseGapMs: gapMs(), last: this.s.last, limitedTotal: this.s.limited, lastLimitAt: this.s.lastLimitAt, book: this.s.book, turn: this.s.turn, byOwner: this.s.byOwner, owners: OWNERS }; }
 
-  /* req = { path, method, body, kind, reuseMs, maxWaitMs } -> { gate, status, text, at, reused } */
   run(req) {
     const lane = this.laneOf(req);
     const p = this.chains[lane].then(() => this.one(req));
@@ -103,7 +75,7 @@ export class SbGate {
     if (now0 < L.pausedUntil) return { gate: "paused", retryAt: L.pausedUntil, reason: "SportyBet asked us to slow down; " + (book ? "booking" : "reading") + " paused until " + new Date(L.pausedUntil).toISOString() };
     if (this.s.count >= DAILY_CAP) return { gate: "cap", reason: "daily SportyBet request ceiling (" + DAILY_CAP + ") reached" };
     const laneGap = book ? bookGapMs() : this.gap(), T = this.s.turn[book ? "book" : "read"];
-    T.want = T.want || {}; T.want[owner] = now0; /* this engine is asking now */
+    T.want = T.want || {}; T.want[owner] = now0;
     const next = turnHolder(T, owner, now0, laneGap);
     if (next) { const retryAt = Math.max(L.nextAt, now0) + laneGap; await this.save(); return { gate: "busy", turn: next, retryAt, reason: "the " + OWNERS[next] + " engine's turn at SportyBet (the " + OWNERS[owner] + " engine went last)" }; }
     const wait = Math.max(0, L.nextAt - now0);
@@ -122,7 +94,7 @@ export class SbGate {
       L.pauseMs = Math.min(PAUSE_MAX_MS, L.pauseMs ? L.pauseMs * 2 : PAUSE_MIN_MS);
       L.pausedUntil = at + L.pauseMs; this.s.limited++; this.s.lastLimitAt = at;
       if (!book) this.s.gap = widenGap(this.gap(), gapMs());
-      this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, owner, status, limited: true, sample: String(text || "").replace(/\s+/g, " ").slice(0, 240) }; /* what SportyBet actually said (no secrets in it) */
+      this.s.last = { at, path: req.path.slice(0, 120), kind: req.kind, owner, status, limited: true, sample: String(text || "").replace(/\s+/g, " ").slice(0, 240) };
       await this.save();
       return { gate: "limited", status, text: text.slice(0, 300), retryAt: L.pausedUntil, reason: "SportyBet rate limit; " + (book ? "booking" : "SportyBet reads") + " paused for " + Math.round(L.pauseMs / 60000) + " min" };
     }
@@ -132,8 +104,6 @@ export class SbGate {
     return { gate: "ok", status, text, at };
   }
 
-  /* Durable Object entry point: POST /run {req} or GET /status. The SportyBet body goes back as the raw
-     response body (no re-encoding: that would cost CPU on large pages); the gate verdict rides in X-Gate. */
   async fetch(request) {
     const u = new URL(request.url);
     if (u.pathname === "/status") { await this.ready; await this.locate(); return Response.json(this.status()); }
@@ -143,17 +113,9 @@ export class SbGate {
   }
 }
 
-/* Worker-side helper: send one SportyBet request through the gate. */
 let localGate = null;
-/* Where the gate runs decides which address SportyBet sees. The first gate ("tabletennis", created without a
-   location hint by the deploy check from GitHub's US runners) got bizCode 19411 on EVERY request SportyBet did not
-   reject as "Invalid": 3 of 3 between 22:50 and 00:05 UTC on 17/18 Dec 2026, the last two 30 min after the request
-   before. The tennis gate, reading the same lists with the same headers at a 10-min spacing, is answered. So the gate
-   is pinned to a region (TT_GATE_PLACE, default western Europe); the region is part of the object's name, so changing
-   it starts a fresh gate there. /tt/health shows the colo the gate's requests leave from (gate.where). */
 export const GATE_PLACE = "weur";
 export function gatePlace(env) { const p = String((env && env.TT_GATE_PLACE) || GATE_PLACE).trim().toLowerCase(); return /^(wnam|enam|sam|weur|eeur|apac|oc|afr|me)$/.test(p) ? p : GATE_PLACE; }
-/* The ice hockey worker reaches this object by the same name ("tabletennis-" + place); keep them in step. */
 function gateStub(env) { const place = gatePlace(env); return env.TT_GATE.get(env.TT_GATE.idFromName("tabletennis-" + place), { locationHint: place }); }
 export function gateMode(env) { return env && env.TT_GATE && typeof env.TT_GATE.idFromName === "function" ? "durable-object" : "in-process (one worker copy only)"; }
 export async function sbGate(env, req) {
@@ -172,7 +134,6 @@ export async function gateStatus(env) {
   return localGate.status();
 }
 export function _resetLocalGate() { localGate = null; }
-/* JSON read through the gate: { body } or { error, reason, retryAt } */
 export async function sbJson(env, path, opt) {
   const r = await sbGate(env, Object.assign({ path, method: "GET", kind: "read", reuseMs: 0, maxWaitMs: 30000 }, opt || {}));
   if (r.gate !== "ok") return { error: "gate_" + r.gate, reason: r.reason || r.error || null, retryAt: r.retryAt || null };

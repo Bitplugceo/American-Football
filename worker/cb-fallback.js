@@ -1,3 +1,6 @@
+/* LOCKED INPUT FILE. Owner order (21 Dec 2026): this code fetches or reads stats, fixtures or market lines. No AI model or developer may
+   change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
+   tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 /* Design: Cloudbet is the first source of fixtures and lines. The cron keeps a copy of Cloudbet's American football
    lines at all times, written as SportyBet events, and never waits for SportyBet. The SportyBet snapshot is a passive
    extra: its line is used only while it is fresh (SB_FRESH_MS); otherwise Cloudbet's line is used at once.
@@ -36,7 +39,6 @@ export const SB_FRESH_MS = 45 * 60e3, REBUILD_MS = 10 * 60e3, EVENT_FRESH_MS = 2
 export const MAX_EVENT_READS = 16, MAX_EVENTS = 120, PAIR_TOL_MS = 3 * 3600e3;
 export const SUP_KEY = "sb/cb-supplement.json";
 export const SR_GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
-/* Cloudbet market key -> SportyBet market, with the exact Cloudbet period set it must carry */
 export const CB_MAP = {
   "american_football.totals": { sb: "225", periods: "ft|ot", kind: "total", desc: () => "Over/Under (incl. overtime)" },
   "american_football.totals_period_first_half": { sb: "68", periods: "1h", kind: "total", desc: () => "1st Half - Over/Under" },
@@ -48,7 +50,6 @@ const kv = (s) => { const o = {}, per = []; String(s || "").split("&").forEach((
 const num = (v) => { if (v == null || (typeof v === "string" && !v.trim())) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const fmt = (x) => String(Number(x) + 0);
 const open = (s) => !!s && s.status === "SELECTION_ENABLED";
-/* how far a pair of sides is from even (0 = even); null when Cloudbet shows no usable pair */
 const imbalance = (a, b) => (open(a) && open(b) && Number(a.price) > 1 && Number(b.price) > 1 ? Math.abs(1 / Number(a.price) - 1 / Number(b.price)) : null);
 
 export function snapshotAgeMs(snap, now) {
@@ -57,8 +58,6 @@ export function snapshotAgeMs(snap, now) {
   return Math.max(0, now - (ats.length ? Math.min(...ats) : Number(snap.at)));
 }
 
-/* ---------- names ---------- */
-/* every name of a Cloudbet team: its short name and the full name in its key (the hex prefix dropped) */
 export function cbNames(t) {
   const out = new Set(); if (!t) return out;
   const a = normTeam(t.name); if (a) out.add(a);
@@ -66,8 +65,6 @@ export function cbNames(t) {
   return out;
 }
 export function srNames(t) { const out = new Set(); [t && t.n, t && t.m].forEach((x) => { const k = normTeam(x); if (k) out.add(k); }); return out; }
-/* 1 for the same name; otherwise how much of the shorter name's words the other has (Dice-weighted), so "texas state"
-   and "texas state bobcats" score high and "new york jets" / "new york giants" do not reach 1 */
 export function nameSim(a, b) {
   if (!a || !b) return 0; if (a === b) return 1;
   const A = a.split(" "), B = b.split(" "), sb = new Set(B); let common = 0; A.forEach((w) => { if (sb.has(w)) common++; });
@@ -77,7 +74,6 @@ export function nameSim(a, b) {
 }
 export function teamSim(cbTeam, srTeam) { let best = 0; cbNames(cbTeam).forEach((x) => srNames(srTeam).forEach((y) => { best = Math.max(best, nameSim(x, y)); })); return best; }
 
-/* ---------- Sportradar's fixture list (sport 16) -> compact games ---------- */
 export function srCompactDay(js) {
   const out = [];
   try {
@@ -89,7 +85,6 @@ export function srCompactDay(js) {
   } catch (_e) {}
   return out;
 }
-/* one clear Sportradar game for a Cloudbet game, or null */
 export function srPair(srGames, cbEv, startMs) {
   const c = [];
   (srGames || []).forEach((g) => {
@@ -104,15 +99,12 @@ export function srPair(srGames, cbEv, startMs) {
   return c[0];
 }
 
-/* ---------- Cloudbet markets -> SportyBet markets (pure) ---------- */
-/* ev: Cloudbet event (home = Cloudbet home); swapped: Sportradar lists the teams the other way round;
-   names: the Sportradar home / away names (for the team-total descriptions) */
 export function sbMarketsFromCloudbet(ev, swapped, names) {
   const out = [], markets = ev && ev.markets && typeof ev.markets === "object" ? ev.markets : {};
   Object.keys(CB_MAP).forEach((mk) => {
     const cfg = CB_MAP[mk], subs = markets[mk] && markets[mk].submarkets || {};
     Object.keys(subs).forEach((sub) => {
-      const sp = kv(sub); if (sp._periods !== cfg.periods) return; /* a quarter or other period is never the engine's market */
+      const sp = kv(sub); if (sp._periods !== cfg.periods) return;
       let sbId = cfg.sb, teamName = "";
       if (cfg.kind === "team") {
         const cbSide = String(sp.team || "").toLowerCase(); if (cbSide !== "home" && cbSide !== "away") return;
@@ -127,7 +119,6 @@ export function sbMarketsFromCloudbet(ev, swapped, names) {
         const slot = cfg.kind === "hcp" ? (o === "home" ? "h" : o === "away" ? "a" : "") : (o === "over" ? "o" : o === "under" ? "u" : "");
         if (slot && !byLine.get(key)[slot]) byLine.get(key)[slot] = s;
       });
-      /* the main line: the most balanced pair when Cloudbet shows prices, otherwise the line it lists first */
       const whole = (k) => { const g = byLine.get(k); return cfg.kind === "hcp" ? !!(g.h && g.a) : !!(g.o && g.u && Number(k) > 0); };
       let main = order.find(whole), bestGap = Infinity;
       order.forEach((key) => { const g = byLine.get(key), d = cfg.kind === "hcp" ? imbalance(g.h, g.a) : imbalance(g.o, g.u); if (d !== null && d < bestGap - 1e-9) { bestGap = d; main = key; } });
@@ -135,7 +126,6 @@ export function sbMarketsFromCloudbet(ev, swapped, names) {
         const g = byLine.get(key), x = Number(key), fav = key === main ? 1 : 0;
         if (cfg.kind === "hcp") {
           if (!g.h || !g.a) return;
-          /* SportyBet's hcp is its home team's: Cloudbet's home handicap, or minus it when the teams are swapped */
           const hcp = swapped ? -x + 0 : x, sbHome = swapped ? g.a : g.h, sbAway = swapped ? g.h : g.a, ph = open(sbHome), pa = open(sbAway);
           out.push({ id: sbId, specifier: "hcp=" + fmt(hcp), desc: cfg.desc() + " " + fmt(hcp), name: cfg.desc(), status: ph && pa ? 0 : 2, favourite: fav, src: "cloudbet",
             outcomes: [{ id: "1714", isActive: ph ? 1 : 0, desc: "Home (" + (hcp > 0 ? "+" : "") + fmt(hcp) + ")" }, { id: "1715", isActive: pa ? 1 : 0, desc: "Away (" + (-hcp > 0 ? "+" : "") + fmt(-hcp) + ")" }] });
@@ -151,9 +141,6 @@ export function sbMarketsFromCloudbet(ev, swapped, names) {
   return out;
 }
 
-/* ---------- the supplement ---------- */
-/* deps: { cbGet(path) -> {body}|{error}, srDay(date) -> compact Sportradar games, leagueOf(cat, tn) -> league | null }
-   prev: the last copy (its games are re-used until EVENT_FRESH_MS) */
 export async function buildSupplement(prev, deps, now) {
   now = now || Date.now();
   const day = (t) => new Date(t).toISOString().slice(0, 10);
@@ -207,8 +194,6 @@ export async function buildSupplement(prev, deps, now) {
   return { ok: true, v: 1, at: now, n: events.length, reads, events, skipped, errors: errors.slice(0, 6) };
 }
 
-/* the events of one league the page reads: Cloudbet's games and the snapshot's. A game both list uses the snapshot's copy
-   while that copy is fresh, otherwise Cloudbet's */
 export function withSupplement(snapEvents, sup, lk, now) {
   const cb = new Map(((sup && sup.events) || []).filter((e) => e.lk === lk && e.estimateStartTime > now && (e.markets || []).length).map((e) => [e.eventId, e]));
   const out = [];
@@ -221,7 +206,6 @@ export function withSupplement(snapEvents, sup, lk, now) {
   return out.sort((x, y) => x.estimateStartTime - y.estimateStartTime);
 }
 
-/* ---------- worker side (network) ---------- */
 export function cbKeyed(env) { return !!String(env && env.CLOUDBET_API_KEY || "").trim(); }
 export async function cbGet(env, path) {
   const key = String(env && env.CLOUDBET_API_KEY || "").trim(); if (!key) return { error: "missing_cloudbet_key" };
@@ -232,7 +216,6 @@ export async function cbGet(env, path) {
   } catch (e) { return { error: "cloudbet_fetch_failed", detail: String(e && e.message || e) }; }
 }
 
-/* Sportradar's American football fixture list for one UTC day, kept 3 hours in R2 (af/v1/sr/day-<date>.json) */
 export async function srDay(env, date) {
   const k = "sr/day-" + date + ".json", now = Date.now(), got = (await getJson(env, k, null)).value;
   if (got && Array.isArray(got.games) && now - Number(got.at || 0) < 3 * 3600e3) return got.games;
@@ -242,7 +225,6 @@ export async function srDay(env, date) {
   } catch (_e) {}
   return got && Array.isArray(got.games) ? got.games : [];
 }
-/* the cron's Cloudbet step: rebuilds the copy every REBUILD_MS, and on the next cron while games still wait for a read */
 export async function cbStep(env, now, snap, leagueOf) {
   const age = snapshotAgeMs(snap, now), keyed = cbKeyed(env);
   const out = { keyed, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null };

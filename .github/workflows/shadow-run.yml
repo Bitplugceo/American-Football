@@ -1,11 +1,5 @@
 name: American football whole-slate run
 
-# Owner order 18 Dec 2026 ("a feature for an engine is a feature for all"; LOCK-46 lifted for the page's own picks):
-# opens the page headless every hour and runs every match of the next 48 h that has no valid saved prediction, the way a user would. Picks the
-# page makes are tracked as Auto and synced to the worker, which settles them 24/7. No request goes to SportyBet: the
-# page reads the worker's stored snapshot, and the run fails if any request ever reached SportyBet directly.
-# Like the other engines' runs, each run starts the next one about an hour after it began (GitHub's hourly schedule is unreliable);
-# the schedule stays as a backup and a run is only started when no other run of this workflow is queued or running.
 on:
   schedule:
     - cron: "23 * * * *"
@@ -40,7 +34,6 @@ jobs:
           npm init -y >/dev/null
           npm i --no-save playwright@1
           npx playwright install --with-deps chromium
-      # ENGINE-LOCK-V3: unlock once for this run (the PIN never leaves the secrets; the token is masked in the log)
       - name: Unlock the worker for this run
         env:
           PIN: ${{ secrets.TT_ENGINE_PIN || secrets.ENGINE_PIN || secrets.BB_ENGINE_PIN || secrets.PIN || secrets.ENGINE_LOCK_PIN || secrets.LOCK_PIN || secrets.APP_PIN }}
@@ -51,8 +44,6 @@ jobs:
           J="$(printf '{"pin":"%s"}' "$P" | curl -s -X POST -H 'Content-Type: text/plain' --data-binary @- "$URL/lock/v1/unlock")"
           T="$(printf '%s' "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true)"
           if [ -n "$T" ]; then echo "::add-mask::$T"; echo "ENGINE_LOCK_TOKEN=$T" >> "$GITHUB_ENV"; echo "unlocked for this run"; else echo "::warning::could not unlock the worker: $(printf '%s' "$J" | head -c 160)"; fi
-      # 90k background / 10k app (owner order 18 Dec 2026): the worker reports the whole American football + ice hockey account's
-      # real count for today (Cloudflare analytics); the run is skipped at 90,000. A run costs about 8 worker requests a match.
       - name: Check today's Cloudflare usage
         id: cf
         env:

@@ -1,18 +1,12 @@
-# American football engine backend (AF-ENGINE-V1). Deployed by .github/workflows/deploy-af-worker.yml.
-# The script name stays: the ice hockey worker sends its SportyBet requests through this script's gate (TtGate).
 name = "thebetceo-tabletennis"
 main = "af-worker.js"
 compatibility_date = "2026-12-05"
 workers_dev = true
 
-# ESPN finals and schedule, the SportyBet upcoming snapshot, tracked picks, learner rows (at most 120 days).
-# Every key lives under af/v1/. The deploy workflow creates the bucket if it is missing.
 [[r2_buckets]]
 binding = "TT_BUCKET"
 bucket_name = "thebetceo-tabletennis"
 
-# The SportyBet gate: one Durable Object every SportyBet request goes through (10 s apart, pauses on any
-# rate-limit answer, daily ceiling). SQLite-backed, so it is available on the free plan.
 [[durable_objects.bindings]]
 name = "TT_GATE"
 class_name = "TtGate"
@@ -21,6 +15,5 @@ class_name = "TtGate"
 tag = "v1"
 new_sqlite_classes = ["TtGate"]
 
-# Every 5 minutes: ESPN reads, at most one SportyBet request (the upcoming list), settlement, learner.
 [triggers]
 crons = ["*/5 * * * *"]

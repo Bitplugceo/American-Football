@@ -1,16 +1,4 @@
-/* American football whole-slate run (owner order 18 Dec 2026: "a feature for an engine is a feature for all"; LOCK-46
-   lifted for picks the page itself makes). Opens the real page headless and, for every league with games, does exactly
-   what a user does: choose the league -> choose the game (SportyBet lines from the worker's stored snapshot, both teams'
-   last 10 and head to head from the worker's stored ESPN finals) -> Run. The page's own rules decide everything: a match with no line,
-   too little history or no edge is NO PLAY and nothing is tracked. Any pick it makes is tracked as AUTO (src "shadow")
-   and synced to the worker, which settles it 24/7; every device then lists it under Auto.
-   It sends no request to SportyBet: the worker's gate is the only door to SportyBet and the page reads stored copies.
-
-     node tools/shadow-run.js                    run against the live worker
-     SHADOW_MAX=10 node tools/shadow-run.js      at most 10 matches
-     SHADOW_HORIZON_H=2 node tools/shadow-run.js games starting within 2 h (default 48: today and tomorrow)
-     SHADOW_DRY=1 node tools/shadow-run.js       run, but sync nothing to the worker
-   Used by .github/workflows/shadow-run.yml (hourly). */
+/* Design: This runs the real page and predicts every upcoming game the way a user would. */
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
 const { chromium } = require("playwright");
@@ -32,25 +20,21 @@ function serve() {
   const srv = await serve(); const port = srv.address().port;
   const browser = await chromium.launch(); const page = await browser.newPage();
   const errors = []; page.on("pageerror", (e) => errors.push(String(e && e.message || e)));
-  /* every request to a worker (the run's own cost against Cloudflare's 100k/day) and any request that would reach SportyBet itself */
   const wk = { n: 0, by: {} }; let sportyDirect = 0;
   page.on("request", (q) => {
     const u = q.url(); if (/sportybet\.com/i.test(u)) sportyDirect++;
     if (!/workers\.dev/.test(u)) return; wk.n++; const k = new URL(u).pathname.replace(/sr:match:\d+/g, ":id"); wk.by[k] = (wk.by[k] || 0) + 1;
   });
   await page.addInitScript((dry) => { window.AF_SHADOW = true; if (dry) window.__AF_SHADOW_DRY = true; }, DRY);
-  /* ENGINE-LOCK-V3: the workflow unlocks the worker once (ENGINE_LOCK_TOKEN, masked); the page uses it like a phone does */
   const LOCK = String(process.env.ENGINE_LOCK_TOKEN || "").trim();
-  if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { /* storage off */ } }, LOCK);
-  if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue()); /* AF-LEARN-V1 */
+  if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { } }, LOCK);
+  if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue());
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
-  let cacheHits = 0; /* AF: every match reads its own two teams' history, so there is no shared file to cache */
+  let cacheHits = 0;
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
-  /* APP-SETTINGS-V1: predict in the mode the app saved on the worker (normal / hard / strong; Hard when none is saved) */
   { const ms = await page.evaluate(() => (window.appSettings ? window.appSettings.loadForShadow() : { ok: false, mode: "hard", error: "no appSettings" })).catch((e) => ({ ok: false, mode: "hard", error: String(e && e.message || e) }));
     console.log("Prediction mode saved by the app: " + ms.mode + (ms.ok ? "" : " (default; " + ms.error + ")")); }
 
-  /* a match already predicted on the same lines within the last hours is not predicted again */
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);
   const out = []; let left = MAX, already = 0; const leaguesSeen = [];
@@ -96,7 +80,6 @@ function serve() {
     for (let k = 0; k < 10 && g_tracker.picks.some((p) => !p.synced && p.eventId && AF_ACTIVE_MARKETS.includes(p.marketKey)); k++) { syncPicksToWorker(); await new Promise((r) => setTimeout(r, 3000)); }
     return { unsynced: g_tracker.picks.filter((p) => !p.synced && AF_ACTIVE_MARKETS.includes(p.marketKey)).length, picks: g_tracker.picks.length };
   });
-  /* AF-LEARN-V1: every prediction made on a SportyBet line (NO PLAY included) goes to the learner in one request */
   const learn = await page.evaluate(async () => (window.afLearnFlush ? await window.afLearnFlush(true) : { error: "no afLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
   console.log("Learning rows: " + JSON.stringify(learn));
   const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,

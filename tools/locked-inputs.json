@@ -1,0 +1,45 @@
+{
+ "index.html": {
+  "leagueStats": "f3893a4d1a0ce1d0791d",
+  "fetchJson": "cc96bf6a044759a48253",
+  "sportyTT": "4413732c91708ac55467",
+  "afAddSportyId": "54e9ecb91f919e11ff51",
+  "afSportyIdCandidates": "ad767fa32d0565bb1a21",
+  "afSportyBookEventRef": "06579314e4a6c178c037",
+  "afUpcomingFixture": "5484ed8609e74f0c2000",
+  "afSportyPrematchStatus": "e5744bf392a35af16ff5",
+  "afVerifiedSamePlayer": "261eb3ee3bc19e78af28",
+  "afSportyParticipants": "faf3ade7b4527772ceeb",
+  "afSportyParticipantIds": "22366017b7bf8a18f595",
+  "afFetchVerifiedPrematchEvent": "7f5ff7fac7065c03f879",
+  "afFixtureFromEvent": "7c510f1ce6d24dc545fa",
+  "afSportyListRows": "71a97fe31494d3bf0c32",
+  "afVerifiedEventFromRawListMarkets": "6dba734e474da17b0785",
+  "afVerifiedEventFromFixtureSnapshot": "fbb7d4fa842eee85f9c0",
+  "afFetchHistory": "ca8067392d033adfadca",
+  "afFetchH2H": "1b1df16e5311f0a817f3",
+  "loadFixtures": "48dbad9913e77760ea9a",
+  "onFixtureSelect": "e2c2efcec3b2d8f62348",
+  "fetchStats": "5840cda5069230594ebe",
+  "afLinesFromMarkets": "e3801c2ce958c6215c18",
+  "fetchLines": "db39e3c3a727ffc64b38",
+  "afRefreshLinesBeside": "f301621dec7ba9438242",
+  "fetchT": "adea08d4b060783055b3",
+  "fetchFixtures": "362f43f632b5d4043f23",
+  "afOpenMarket": "ea76b90e0fad7eba6d69",
+  "getLines": "f377585e1295b5ea642f",
+  "afMarketLines": "2d0f38a421a7bac34715"
+ },
+ "worker/espn.js": {
+  "whole file": "9ffb8209c3c57594ccbf"
+ },
+ "worker/legacy.js": {
+  "whole file": "d7c95e462ee3a6ccb36d"
+ },
+ "worker/cb-fallback.js": {
+  "whole file": "1da5ab091dd3698c4270"
+ },
+ "worker/gate.js": {
+  "whole file": "6d1b4d4f01d8f87be278"
+ }
+}

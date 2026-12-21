@@ -1,8 +1,3 @@
-/* Book on SportyBet for the American football page (ported from the tennis worker's sporty.js, 18 Dec 2026). Until now
-   the page booked through the basketball worker; the basketball Cloudflare account now carries basketball alone.
-     POST /sporty/book    {selections:[{eventId, marketId, specifier, outcomeId}]} -> {ok, bizCode, data:{shareCode, shareURL}}
-     GET  /sporty/booking?code=XXXX                    -> SportyBet's answer for that booking code
-   One request each, through the shared gate's booking lane (10 s apart, own pause), as the American football engine. */
 import { sbGate } from "./gate.js";
 
 export const MAX_BOOK_SELECTIONS = 50;
