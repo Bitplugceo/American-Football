@@ -1607,6 +1607,7 @@ body.dark-mode.engine-alert .section {
   color: var(--tracker-head-text) !important;
 }
 
+#trackerResultsBtn { font-size: 15px !important; line-height: 1 !important; }
 .tracker-insights-btn.active {
   opacity: 1;
   color: var(--tracker-head-text) !important;
@@ -5200,7 +5201,7 @@ async function autoSettle(force) {
   const pend = g_tracker.picks.filter((p) => p.resultStatus === "pending" && (force ? Date.now() > p.eventDate + 5 * 60000 : Date.now() > p.eventDate + 3 * 3600000)); if (!pend.length) return;
   let changed = false;
   try { /* settled server-side by the worker cron from ESPN finals (picks synced to it) */
-    const key = localStorage.getItem("AF_SYNC_KEY") || ""; const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Date.now() - 30 * 86400000), { headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json();
+    const key = localStorage.getItem("AF_SYNC_KEY") || ""; const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Math.min.apply(null, pend.map((p) => Number(p.eventDate) || Date.now())) - 86400000), { headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json();
     const bySig = new Map(); ((j && j.rows) || []).forEach((x) => { if (!x || x.sig == null) return; const g = bySig.get(x.sig); if (g) g.push(x); else bySig.set(x.sig, [x]); });
     const m = new Map(); /* one agreed row per signature; conflicting duplicates are discarded, never resolved by row order */
     bySig.forEach((group, sig) => {
@@ -5323,7 +5324,10 @@ async function triggerTrackerMilitaryRaid() {
 async function pullWorkerPicks() {
   try {
     const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
-    const r = await fetch(AF_WORKER_URL + "/af/picks?_=" + Date.now(), { cache: "no-store", headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json(); if (!j || !j.ok) return 0;
+    /* Design: the first read on a device takes the whole month, later ones only the days a game can still settle in. */
+    const known = g_tracker.picks.some((p) => p.src === "shadow") && Date.now() - Number(localStorage.getItem("AF_PICKS_FULL_AT") || 0) < 7 * 86400000;
+    const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Date.now() - (known ? 9 : 30) * 86400000) + "&_=" + Date.now(), { cache: "no-store", headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json(); if (!j || !j.ok) return 0;
+    if (!known) { try { localStorage.setItem("AF_PICKS_FULL_AT", String(Date.now())); } catch (_e) {} }
     const have = new Map(g_tracker.picks.map((p) => [p.signature, p])); let added = 0, upd = 0;
     (j.rows || []).forEach((x) => {
       if (!x.src) return; const mk = String(x.mk || ""); if (!AF_MARKETS[mk]) return; const ex = have.get(x.sig);
@@ -5627,9 +5631,12 @@ function renderTracker() {
     });
     sumEl.appendChild(bar);
   } catch (_afE) {}
-  const shownPicks = _af === "all" ? activePicks : activePicks.filter((p) => (_af === "auto") === _isAuto(p));
+  const shownPicks = _af === "all" ? activePicks.slice() : activePicks.filter((p) => (_af === "auto") === _isAuto(p));
   empty.style.display = shownPicks.length ? "none" : "block"; empty.textContent = archivedCount ? `No active picks. ${archivedCount} older-than-10-hour games are in Engine Report → Complete tracked-picks archive.` : "No tracked picks saved yet.";
   if (!shownPicks.length && activePicks.length) empty.textContent = _af === "auto" ? "No auto picks." : "No picks of your own in this window.";
+  /* Design: pending, then live, then settled; newest game first; one game's picks stay together. */
+  const _part = (p) => String(p.resultStatus || "pending").toLowerCase() !== "pending" ? 2 : g_liveGameStatus.has(String(p.eventId)) ? 1 : 0;
+  shownPicks.sort((a, b) => _part(a) - _part(b) || (Number(b.eventDate) || 0) - (Number(a.eventDate) || 0) || String(a.eventId).localeCompare(String(b.eventId)) || String(a.marketKey).localeCompare(String(b.marketKey)));
   body.innerHTML = shownPicks.map((p) => { const i = all.indexOf(p);
     const st = String(p.resultStatus || "pending").toLowerCase(); const isLive = st === "pending" && g_liveGameStatus.has(String(p.eventId));
     const cls = st === "win" ? "track-win" : st === "loss" ? "track-loss" : st === "push" || st === "void" ? "track-push" : isLive ? "pred-noplay" : "track-pending";
