@@ -4982,6 +4982,7 @@ function explainDetails(p, L, nameA, nameB) {
   const b = document.createElement("div"); b.className = "why-pick-body";
   const isNo = p.pick === "NO PLAY" || p.predictionOnly === true, facts = [];
   const why1 = String(p.reason || "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, "");
+  if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy); /* [LOCK-RANK-V1] which rule chose the lock, and why */
   facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—"))));
   const hh = p.h2hEvidence;
   facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no qualifying meetings" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed")));
@@ -4991,9 +4992,39 @@ function explainDetails(p, L, nameA, nameB) {
   facts.push("Required: edge " + (need > 0 ? "±" + (Math.round(need * 10) / 10).toFixed(1) + " pts" : "—"));
   const ul = document.createElement("ul"); ul.className = "why-pick-list"; facts.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); b.appendChild(ul); d.appendChild(b); return d;
 }
+/* [LOCK-RANK-V1] American football adapter: this match's plays and the tracked picks, in the shared module's terms */
+function afLockHistory() {
+  let h = 0;
+  const rows = ((typeof g_tracker !== "undefined" && g_tracker && g_tracker.picks) || []).map((r) => {
+    if (!r || !r.marketKey || r.lean || r.resultStatus === "void") return null;
+    const match = String(r.leagueKey || r.league || "") + "|" + String(r.eventId || r.signature || "");
+    const res = String(r.resultStatus || "pending").toLowerCase(), old = typeof r.lockOld === "boolean" && r.lockRule ? r.lockOld : null;
+    const k = match + "|" + r.marketKey + "|" + res + "|" + old;
+    for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0;
+    return { match: match, at: Number(r.eventDate) || Number(r.createdAt) || NaNv, league: r.leagueKey || r.league, market: r.marketKey, p: Number(r.prob), price: Number(r.odds), grade: r.grade, result: res, oldLock: old };
+  }).filter(Boolean);
+  return { rows: rows, sig: rows.length + ":" + h };
+}
+/* the current rule, for a tracked match stored before LOCK-RANK-V1: the highest win probability */
+function afLockOldChoose(g) { let best = -1; g.forEach((r, i) => { if (isFiniteVal(r.p) && (best < 0 || r.p > g[best].p)) best = i; }); return best; }
+function afLockRankChoose(rows, oldLock, lg) {
+  const elig = rows.filter((p) => p.pick !== "NO PLAY" && isFiniteVal(p.pSide));
+  elig.forEach((p) => { p.lockOld = p === oldLock; p.lockNew = false; p.lockRule = "current"; p.lockWhy = ""; });
+  if (!oldLock || !window.LockRankV1) return oldLock;
+  try {
+    const hist = afLockHistory(), lgKey = lg && (lg.key || lg.name) || "";
+    const cands = elig.map((p) => ({ p: Number(p.pSide), price: Number(p.oddsUsed || p.odds), grade: p.grade, market: p.marketKey, league: lgKey }));
+    const res = window.LockRankV1.choose(cands, elig.indexOf(oldLock), hist.rows, { sig: hist.sig, oldChoose: afLockOldChoose });
+    elig.forEach((p, i) => { p.lockNew = i === res.newIdx; p.lockRule = res.rule; });
+    const chosen = res.idx >= 0 ? elig[res.idx] : oldLock;
+    chosen.lockWhy = window.LockRankV1.describe(res);
+    return chosen;
+  } catch (_e) { return oldLock; }
+}
 function renderRows(table, rows, lg, nameA, nameB, L) {
   const toTrack = [];
   let lock = null; rows.forEach((p) => { if (p.pick !== "NO PLAY" && isFiniteVal(p.pSide) && (!lock || p.pSide > lock.pSide)) lock = p; });
+  lock = afLockRankChoose(rows, lock, lg); /* [LOCK-RANK-V1] the line above is the current rule; the evidence rule may take over */
   rows.forEach((p) => {
     const isNo = p.pick === "NO PLAY";
     const row = table.insertRow();
@@ -5059,7 +5090,7 @@ function trackPicks(list, lg, A, B) {
   if (!(Number(f.start) > Date.now())) { addIssue("Pick not tracked: the match has already started."); return; }
   list.forEach((p) => {
     const sig = f.eventId + "|" + p.marketKey; const ex = g_tracker.picks.find((x) => x.signature === sig);
-    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, noVig: isFiniteVal(p.noVig) ? p.noVig : null, mEdge: isFiniteVal(p.mEdge) ? p.mEdge : null, mv: TT_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, odds: isFiniteVal(p.oddsUsed) ? p.oddsUsed : isFiniteVal(p.odds) ? p.odds : NaNv, ev: isFiniteVal(p.ev) ? Math.round(p.ev * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, bufferPrice: p.bufferPrice || undefined };
+    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, noVig: isFiniteVal(p.noVig) ? p.noVig : null, mEdge: isFiniteVal(p.mEdge) ? p.mEdge : null, mv: TT_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, odds: isFiniteVal(p.oddsUsed) ? p.oddsUsed : isFiniteVal(p.odds) ? p.odds : NaNv, ev: isFiniteVal(p.ev) ? Math.round(p.ev * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, bufferPrice: p.bufferPrice || undefined, isLock: !!p.isLock, lockOld: !!p.lockOld, lockNew: !!p.lockNew, lockRule: p.lockRule || undefined }; /* LOCK-RANK-V1: both rules' choices are stored */
     if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { const was = Object.keys(fields).reduce((o, k) => { o[k] = ex[k]; return o; }, {}); if (JSON.stringify(was) !== JSON.stringify(fields)) { const moved = ex.line !== p.line || ex.side !== p.side; Object.assign(ex, fields); ex.synced = false; if (moved) addIssue("Tracked pick refreshed with the latest run: " + p.pick); } } return; } /* LOCK-58: every field follows the latest pre-match run */ /* a pending pre-match pick follows the latest run; settled/started picks are never rewritten */
     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: TT_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: TT_BUILD }, window.TT_SHADOW ? { src: "shadow", autoPick: true } : {}, fields)); /* TT-SHADOW-V1: the whole-slate run's picks are Auto */
   });
@@ -9291,6 +9322,177 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
 </style>
 <script id="ap-clear-all-v1">/* AP-CLEAR-ALL-V1: 🗑 Clear also wipes the 🎫 booking message, so nothing from before stays on screen */
 document.addEventListener("click", function (e) { var t = e.target && e.target.closest ? e.target.closest("#apClear") : null; if (!t) return; var o = document.getElementById("apTicketOut"); if (o) o.innerHTML = ""; }, true);
+</script>
+<script id="lock-rank-v1">
+/* [LOCK-RANK-V1] 21 Dec 2026 (owner: "How can we get it to 10/10 ... I want us to implement it to all the engine").
+   One lock per match, chosen from the plays that passed every gate. Two rules choose side by side:
+   - the current rule: this engine's own lock rule, unchanged;
+   - the evidence rule: the model's win chance, corrected by how that market has really done against the model in
+     this league (and in the other leagues), blended with the bookmaker price's own chance (a low price means the
+     bookmaker also expects the pick to win), plus a small step for markets whose picks beat the closing line.
+     A league or market with few results stays close to the model.
+   Both rules are replayed on every settled match in time order, using only results known before each match. The
+   evidence rule shows the lock only after it won more of the matches where the two rules disagreed, over at least
+   MIN_DISAGREE such matches; otherwise the current rule shows it. Nothing here changes a pick, a grade or a gate. */
+(function (root) {
+  "use strict";
+  var CFG = {
+    PRIOR: 400,         // pseudo-results that hold a market's correction near zero until real results build up (tuned on
+                        // simulated seasons: weaker values chased lucky streaks and lost locks when the model was right)
+    MAX_SHIFT: 0.15,    // the record moves the model's chance by at most 15 points
+    CLV_PRIOR: 20, CLV_MAX: 0.04, CLV_MIN: 5,
+    MARKET_WEIGHT: 0.35, MARGIN: 1.05, // the bookmaker's price as a second opinion: its chance after a ~5% margin
+    MIN_DISAGREE: 12,   // matches where the two rules chose different picks, both settled win or loss
+    MARGIN_Z: 0.5,      // the evidence rule must lead by at least MARGIN_Z x sqrt(disagreements) wins, so a lucky streak does not switch it
+    WINDOW: 400         // the most recent disagreements that count
+  };
+  var fin = function (v) { return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)); };
+  var key = function (s) { return String(s == null ? "" : s).trim().toLowerCase(); };
+  var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
+  var GR = { A: 3, B: 2, C: 1 };
+  function gradeRank(g) { return GR[String(g == null ? "" : g).trim().toUpperCase().charAt(0)] || 0; }
+  function outcome(r) { var s = key(r && r.result); return s === "win" || s === "won" ? 1 : s === "loss" || s === "lost" ? 0 : null; }
+  function prob(c) { var p = Number(c && c.p); return p > 0 && p < 1 ? p : NaN; }
+
+  function newStats() { return { m: Object.create(null), lm: Object.create(null), rows: 0 }; }
+  function slot(map, k) { return map[k] || (map[k] = { n: 0, r: 0, cn: 0, cb: 0 }); }
+  function addRow(st, r) {
+    var y = outcome(r), p = prob(r), mk = key(r.market);
+    if (!mk) return;
+    var lm = key(r.league) + "|" + mk, a = slot(st.m, mk), b = slot(st.lm, lm);
+    if (y !== null && Number.isFinite(p)) { a.n++; a.r += y - p; b.n++; b.r += y - p; st.rows++; }
+    if (y !== null && fin(r.clv) && Number(r.clv) !== 0) { var w = Number(r.clv) > 0 ? 1 : 0; a.cn++; a.cb += w; b.cn++; b.cb += w; }
+  }
+  function buildStats(rows) { var st = newStats(); (rows || []).forEach(function (r) { if (r) addRow(st, r); }); return st; }
+
+  /* the evidence score of one candidate, with its parts (for the "why" list) */
+  function score(c, st) {
+    var p = prob(c);
+    if (!Number.isFinite(p)) return null;
+    var mk = key(c.market), lm = key(c.league) + "|" + mk;
+    var M = st && st.m[mk], L = st && st.lm[lm];
+    /* the league's own record, pulled toward the market's record in the other leagues (never the same results twice) */
+    var ln = L ? L.n : 0, lr = L ? L.r : 0;
+    var offOther = M && M.n - ln > 0 ? (M.r - lr) / (M.n - ln + CFG.PRIOR) : 0;
+    var shift = clamp((lr + CFG.PRIOR * offOther) / (ln + CFG.PRIOR), -CFG.MAX_SHIFT, CFG.MAX_SHIFT);
+    var pAdj = clamp(p + shift, 0.01, 0.99);
+    var C = L && L.cn >= CFG.CLV_MIN ? L : M && M.cn >= CFG.CLV_MIN ? M : null;
+    var clv = C ? CFG.CLV_MAX * (2 * C.cb / C.cn - 1) * C.cn / (C.cn + CFG.CLV_PRIOR) : 0;
+    /* a low price means the bookmaker also expects this pick to win: for a lock that wins, that counts for it */
+    var price = Number(c.price), pMkt = price > 1 ? clamp(1 / (price * CFG.MARGIN), 0.01, 0.99) : null;
+    var blend = pMkt === null ? pAdj : (1 - CFG.MARKET_WEIGHT) * pAdj + CFG.MARKET_WEIGHT * pMkt;
+    return { p: p, shift: shift, pAdj: pAdj, clv: clv, pMarket: pMkt, blend: blend, total: blend + clv,
+      leagueResults: L ? L.n : 0, marketResults: M ? M.n : 0, clvResults: C ? C.cn : 0 };
+  }
+  /* index of the evidence rule's lock among cands (eligible === false is skipped), or -1 */
+  function chooseNew(cands, st, opts) {
+    var best = -1, bestKey = null, gf = !!(opts && opts.gradeFirst);
+    (cands || []).forEach(function (c, i) {
+      if (!c || c.eligible === false) return;
+      var s = score(c, st); if (!s) return;
+      var k = (gf ? gradeRank(c.grade) * 10 : 0) + s.total;
+      if (best < 0 || k > bestKey + 1e-12) { best = i; bestKey = k; }
+    });
+    return best;
+  }
+  function matchTime(rows) {
+    var t = Infinity;
+    rows.forEach(function (r) { var x = Number(r.at); if (Number.isFinite(x) && x < t) t = x; });
+    return t;
+  }
+  /* rows: {match, at, league, market, p, price, grade, result, clv, oldLock (true/false/null)}.
+     opts.oldChoose(groupRows) -> index of the current rule's lock, used when a match carries no oldLock flag. */
+  function backtest(rows, opts) {
+    opts = opts || {};
+    var groups = new Map();
+    (rows || []).forEach(function (r) {
+      if (!r || !r.match) return;
+      var g = groups.get(r.match); if (!g) groups.set(r.match, g = []);
+      g.push(r);
+    });
+    var list = Array.from(groups.values()).map(function (g) { return { rows: g, at: matchTime(g) }; })
+      .sort(function (a, b) { return a.at - b.at; });
+    var st = newStats(), dis = [], recOld = { w: 0, l: 0 }, recNew = { w: 0, l: 0 }, recShown = { w: 0, l: 0 }, compared = 0;
+    var i = 0;
+    while (i < list.length) {
+      var j = i; /* matches at the same time see the same evidence */
+      while (j < list.length && list[j].at === list[i].at) j++;
+      for (var k = i; k < j; k++) {
+        var g = list[k].rows;
+        if (!g.some(function (r) { return outcome(r) !== null; })) continue;
+        var oi = g.findIndex(function (r) { return r.oldLock === true; });
+        if (oi < 0 && !g.some(function (r) { return r.oldLock === false; }) && typeof opts.oldChoose === "function") {
+          try { oi = Number(opts.oldChoose(g)); } catch (_e) { oi = -1; }
+        }
+        if (!(oi >= 0 && oi < g.length)) continue;
+        var ni = g.length > 1 ? chooseNew(g, st, opts) : oi;
+        if (ni < 0) continue;
+        var yo = outcome(g[oi]), yn = outcome(g[ni]);
+        compared++;
+        if (yo !== null) { if (yo) recOld.w++; else recOld.l++; }
+        if (yn !== null) { if (yn) recNew.w++; else recNew.l++; }
+        /* what the page would have shown: the rule that was ahead on the results known before this match */
+        var ys = decide(tally(dis)).rule === "evidence" ? yn : yo;
+        if (ys !== null) { if (ys) recShown.w++; else recShown.l++; }
+        if (oi !== ni && yo !== null && yn !== null) dis.push({ at: list[k].at, old: yo, neu: yn });
+      }
+      for (var q = i; q < j; q++) list[q].rows.forEach(function (r) { addRow(st, r); });
+      i = j;
+    }
+    var t = tally(dis);
+    return { matches: compared, disagreements: t.disagreements, oldWins: t.oldWins, newWins: t.newWins, current: recOld, evidence: recNew, shown: recShown, stats: st };
+  }
+  function tally(dis) {
+    var recent = dis.slice(-CFG.WINDOW);
+    return { disagreements: recent.length, oldWins: recent.reduce(function (s, d) { return s + d.old; }, 0), newWins: recent.reduce(function (s, d) { return s + d.neu; }, 0) };
+  }
+  function decide(bt) {
+    var ready = bt && bt.disagreements >= CFG.MIN_DISAGREE;
+    var rule = ready && bt.newWins - bt.oldWins >= Math.max(1, CFG.MARGIN_Z * Math.sqrt(bt.disagreements)) ? "evidence" : "current";
+    var why = !bt || !bt.disagreements ? "the two rules have not disagreed on a settled match yet"
+      : !ready ? "the rules disagreed on " + bt.disagreements + " settled match" + (bt.disagreements === 1 ? "" : "es") + " (" + CFG.MIN_DISAGREE + " needed): evidence rule won " + bt.newWins + ", current rule won " + bt.oldWins
+      : "on the last " + bt.disagreements + " matches where they disagreed, the evidence rule won " + bt.newWins + " and the current rule won " + bt.oldWins +
+        (rule === "evidence" ? "" : " (it needs a lead of " + Math.ceil(Math.max(1, CFG.MARGIN_Z * Math.sqrt(bt.disagreements))) + ")");
+    return { rule: rule, why: why };
+  }
+  var cache = { sig: null, bt: null, live: null };
+  /* cands: this match's plays {p, price, grade, market, league, eligible}; oldIdx: the current rule's choice;
+     history: settled and pending tracked rows; sig: a cheap signature of history so the replay runs once per change. */
+  function choose(cands, oldIdx, history, opts) {
+    opts = opts || {};
+    var out = { idx: oldIdx, oldIdx: oldIdx, newIdx: -1, rule: "current", why: "", parts: null, record: null };
+    try {
+      if (!(oldIdx >= 0)) return out; /* the engine's own gates found nothing to lock: neither rule locks */
+      var sig = opts.sig != null ? String(opts.sig) : null;
+      if (sig === null || sig !== cache.sig || !cache.bt) {
+        var rows = (history || []).filter(Boolean);
+        cache.bt = backtest(rows, opts);
+        cache.live = buildStats(rows);
+        cache.sig = sig;
+      }
+      var d = decide(cache.bt);
+      out.newIdx = chooseNew(cands, cache.live, opts);
+      if (out.newIdx < 0) out.newIdx = oldIdx;
+      out.rule = d.rule; out.why = d.why; out.record = cache.bt;
+      out.idx = d.rule === "evidence" ? out.newIdx : oldIdx;
+      out.parts = score(cands[out.idx], cache.live);
+    } catch (_e) { out.idx = oldIdx; out.rule = "current"; out.why = "evidence rule unavailable"; }
+    return out;
+  }
+  /* one plain line for a pick's "why" list */
+  function describe(res) {
+    if (!res || !(res.idx >= 0)) return "";
+    var who = res.rule === "evidence" ? "evidence rule" : "current rule";
+    var same = res.newIdx === res.oldIdx ? " (both rules chose this pick)" : "";
+    var s = res.parts, ev = s ? " Model " + (s.p * 100).toFixed(1) + "%" + (Math.abs(s.shift) >= 0.0005 ? ", record " + (s.shift > 0 ? "+" : "") + (s.shift * 100).toFixed(1) + " pts (" + s.leagueResults + " league / " + s.marketResults + " market results)" : "") + (s.pMarket !== null ? ", price says " + (s.pMarket * 100).toFixed(1) + "%" : "") + "." : "";
+    return "🔒 Chosen by the " + who + same + ": " + res.why + "." + ev;
+  }
+  var api = { version: "LOCK-RANK-V1", config: CFG, gradeRank: gradeRank, buildStats: buildStats, score: score,
+    chooseNew: chooseNew, backtest: backtest, decide: decide, choose: choose, describe: describe,
+    resetCache: function () { cache = { sig: null, bt: null, live: null }; } };
+  root.LockRankV1 = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script id="tt-refresh-fab-v2">/* [REFRESH-FAB-V2] 19 Dec 2026 (owner: "make that refresh icon stay in one place not moving just because I tapped it.
    It should move only if I dragged it. Add it to the remaining engines also ... Make sure that refresh icon is powerful

@@ -1,7 +1,7 @@
 name: American football engine tests
 on:
   push:
-    paths: ["engine/**", "worker/**", "tests/**", "tools/**", ".github/workflows/tests.yml"]
+    paths: ["index.html", "engine/**", "worker/**", "tests/**", "tools/**", ".github/workflows/tests.yml"]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -25,3 +25,5 @@ jobs:
         run: node tests/book.test.mjs
       - name: N/100k usage route
         run: node tests/usage.test.mjs
+      - name: Lock choice (LOCK-RANK-V1, shared module)
+        run: node tests/lock-rank.test.mjs
