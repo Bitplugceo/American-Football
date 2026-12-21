@@ -1,9 +1,6 @@
-/* AF-CB-FALLBACK-V1 (21 Dec 2026, owner: "all the engine should be using cloudbet as backup just like basketball and
-   tennis"). Cloudbet American football lines, written as SportyBet events, while SportyBet's upcoming list is old.
-
-   Nothing here works around SportyBet: no other headers, accounts or addresses, and no extra SportyBet request. While the
-   SportyBet snapshot is older than FALLBACK_AGE_MS the cron builds a Cloudbet supplement (Cloudbet's official API, the
-   worker's CLOUDBET_API_KEY):
+/* Design: Cloudbet is the first source of fixtures and lines. The cron keeps a copy of Cloudbet's American football
+   lines at all times, written as SportyBet events, and never waits for SportyBet. The SportyBet snapshot is a passive
+   extra: its line is used only while it is fresh (SB_FRESH_MS); otherwise Cloudbet's line is used at once.
 
      1. Cloudbet's two competitions (keys checked live 21 Dec 2026 through the ice hockey worker's /sporty/catalog):
           american-football-usa-nfl (NFL), american-football-usa-ncaa (NCAAF)
@@ -23,19 +20,19 @@
           american_football.handicap                  period=ot&period=ft           -> 223 hcp=X (home) 1714 / 1715
         Cloudbet's handicap=X is its home team's; when Sportradar lists the teams the other way round the home and away
         markets swap and the handicap changes sign. Cloudbet lists each submarket's main line first: that line is marked
-        favourite 1. A line Cloudbet lists without a price (SELECTION_DISABLED, price 0, as every line was on 21 Dec) is
-        kept with no odds (status 2, isActive 0): owner order, a line without a price still counts and is still booked;
-        no price is ever invented.
+        favourite 1. Prices are read here only to find the most balanced (main) line when Cloudbet shows them; they are
+        never written to the lists. A line Cloudbet lists but has not opened (SELECTION_DISABLED) is kept (status 2,
+        isActive 0): a line without a price still counts and is still booked.
 
-   The lists the page reads hold the SportyBet snapshot's games plus the supplement's games the snapshot does not hold
-   (SportyBet always wins for a game it lists). Every supplement game carries src "cloudbet" and cbId. Booking needs no
+   The lists the page reads hold Cloudbet's games plus the SportyBet snapshot's games. For a game both list, SportyBet's
+   copy is used while fresh, Cloudbet's otherwise. Every Cloudbet game carries src "cloudbet" and cbId. Booking needs no
    translation: the ids are already SportyBet's. */
 import { normTeam } from "./espn.js";
 import { getJson, putJson } from "./store.js";
 
 export const CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
 export const CB_COMPS = { nfl: "american-football-usa-nfl", ncaaf: "american-football-usa-ncaa" };
-export const FALLBACK_AGE_MS = 90 * 60e3, REBUILD_MS = 10 * 60e3, EVENT_FRESH_MS = 20 * 60e3, HORIZON_MS = 4 * 864e5;
+export const SB_FRESH_MS = 45 * 60e3, REBUILD_MS = 10 * 60e3, EVENT_FRESH_MS = 20 * 60e3, HORIZON_MS = 4 * 864e5;
 export const MAX_EVENT_READS = 16, MAX_EVENTS = 120, PAIR_TOL_MS = 3 * 3600e3;
 export const SUP_KEY = "sb/cb-supplement.json";
 export const SR_GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -50,7 +47,9 @@ export const CB_MAP = {
 const kv = (s) => { const o = {}, per = []; String(s || "").split("&").forEach((p) => { const i = p.indexOf("="); if (i <= 0) return; const k = p.slice(0, i), v = p.slice(i + 1); if (k === "period") per.push(v); else o[k] = v; }); o._periods = per.sort().join("|"); return o; };
 const num = (v) => { if (v == null || (typeof v === "string" && !v.trim())) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const fmt = (x) => String(Number(x) + 0);
-const price = (s) => (s && s.status === "SELECTION_ENABLED" && Number(s.price) > 1 ? Number(s.price).toFixed(2) : null);
+const open = (s) => !!s && s.status === "SELECTION_ENABLED";
+/* how far a pair of sides is from even (0 = even); null when Cloudbet shows no usable pair */
+const imbalance = (a, b) => (open(a) && open(b) && Number(a.price) > 1 && Number(b.price) > 1 ? Math.abs(1 / Number(a.price) - 1 / Number(b.price)) : null);
 
 export function snapshotAgeMs(snap, now) {
   if (!snap || !snap.at) return Infinity;
@@ -128,34 +127,37 @@ export function sbMarketsFromCloudbet(ev, swapped, names) {
         const slot = cfg.kind === "hcp" ? (o === "home" ? "h" : o === "away" ? "a" : "") : (o === "over" ? "o" : o === "under" ? "u" : "");
         if (slot && !byLine.get(key)[slot]) byLine.get(key)[slot] = s;
       });
-      order.forEach((key, i) => {
-        const g = byLine.get(key), x = Number(key);
+      /* the main line: the most balanced pair when Cloudbet shows prices, otherwise the line it lists first */
+      const whole = (k) => { const g = byLine.get(k); return cfg.kind === "hcp" ? !!(g.h && g.a) : !!(g.o && g.u && Number(k) > 0); };
+      let main = order.find(whole), bestGap = Infinity;
+      order.forEach((key) => { const g = byLine.get(key), d = cfg.kind === "hcp" ? imbalance(g.h, g.a) : imbalance(g.o, g.u); if (d !== null && d < bestGap - 1e-9) { bestGap = d; main = key; } });
+      order.forEach((key) => {
+        const g = byLine.get(key), x = Number(key), fav = key === main ? 1 : 0;
         if (cfg.kind === "hcp") {
           if (!g.h || !g.a) return;
           /* SportyBet's hcp is its home team's: Cloudbet's home handicap, or minus it when the teams are swapped */
-          const hcp = swapped ? -x + 0 : x, sbHome = swapped ? g.a : g.h, sbAway = swapped ? g.h : g.a, ph = price(sbHome), pa = price(sbAway);
-          out.push({ id: sbId, specifier: "hcp=" + fmt(hcp), desc: cfg.desc() + " " + fmt(hcp), name: cfg.desc(), status: ph && pa ? 0 : 2, favourite: i === 0 ? 1 : 0, src: "cloudbet",
-            outcomes: [{ id: "1714", odds: ph, isActive: ph ? 1 : 0, desc: "Home (" + (hcp > 0 ? "+" : "") + fmt(hcp) + ")" }, { id: "1715", odds: pa, isActive: pa ? 1 : 0, desc: "Away (" + (-hcp > 0 ? "+" : "") + fmt(-hcp) + ")" }] });
+          const hcp = swapped ? -x + 0 : x, sbHome = swapped ? g.a : g.h, sbAway = swapped ? g.h : g.a, ph = open(sbHome), pa = open(sbAway);
+          out.push({ id: sbId, specifier: "hcp=" + fmt(hcp), desc: cfg.desc() + " " + fmt(hcp), name: cfg.desc(), status: ph && pa ? 0 : 2, favourite: fav, src: "cloudbet",
+            outcomes: [{ id: "1714", isActive: ph ? 1 : 0, desc: "Home (" + (hcp > 0 ? "+" : "") + fmt(hcp) + ")" }, { id: "1715", isActive: pa ? 1 : 0, desc: "Away (" + (-hcp > 0 ? "+" : "") + fmt(-hcp) + ")" }] });
           return;
         }
         if (!g.o || !g.u || !(x > 0)) return;
-        const po = price(g.o), pu = price(g.u), d = cfg.desc(teamName);
-        out.push({ id: sbId, specifier: "total=" + key, desc: d + " " + key, name: d, status: po && pu ? 0 : 2, favourite: i === 0 ? 1 : 0, src: "cloudbet",
-          outcomes: [{ id: "12", odds: po, isActive: po ? 1 : 0, desc: "Over " + key }, { id: "13", odds: pu, isActive: pu ? 1 : 0, desc: "Under " + key }] });
+        const po = open(g.o), pu = open(g.u), d = cfg.desc(teamName);
+        out.push({ id: sbId, specifier: "total=" + key, desc: d + " " + key, name: d, status: po && pu ? 0 : 2, favourite: fav, src: "cloudbet",
+          outcomes: [{ id: "12", isActive: po ? 1 : 0, desc: "Over " + key }, { id: "13", isActive: pu ? 1 : 0, desc: "Under " + key }] });
       });
     });
   });
-  out.forEach((m) => m.outcomes.forEach((o) => { if (o.odds == null) delete o.odds; }));
   return out;
 }
 
 /* ---------- the supplement ---------- */
 /* deps: { cbGet(path) -> {body}|{error}, srDay(date) -> compact Sportradar games, leagueOf(cat, tn) -> league | null }
-   prev: the last supplement (its games are re-used until EVENT_FRESH_MS); inSnap: Set of the snapshot's event ids */
-export async function buildSupplement(prev, inSnap, deps, now) {
+   prev: the last copy (its games are re-used until EVENT_FRESH_MS) */
+export async function buildSupplement(prev, deps, now) {
   now = now || Date.now();
   const day = (t) => new Date(t).toISOString().slice(0, 10);
-  const skipped = { outright: 0, started: 0, beyondHorizon: 0, noSportradar: 0, league: 0, inSnapshot: 0, noLines: 0, cap: 0, readLater: 0 }, errors = [];
+  const skipped = { outright: 0, started: 0, beyondHorizon: 0, noSportradar: 0, league: 0, noLines: 0, cap: 0, readLater: 0 }, errors = [];
   const prevBy = new Map(((prev && prev.events) || []).map((e) => [String(e.cbId), e]));
   const list = [];
   for (const lk of Object.keys(CB_COMPS)) {
@@ -173,7 +175,7 @@ export async function buildSupplement(prev, inSnap, deps, now) {
   const srFor = async (t) => { const out = [], seen = new Set(); for (const d of new Set([day(t - PAIR_TOL_MS), day(t), day(t + PAIR_TOL_MS)])) { if (!srByDate[d]) srByDate[d] = await deps.srDay(d); srByDate[d].forEach((g) => { if (!seen.has(g.id)) { seen.add(g.id); out.push(g); } }); } return out; };
   const events = []; let reads = 0;
   for (const it of list) {
-    if (it.keep) { if (!inSnap.has(it.keep.eventId)) events.push(it.keep); continue; }
+    if (it.keep) { events.push(it.keep); continue; }
     if (events.length >= MAX_EVENTS) { skipped.cap++; continue; }
     const { e, lk, t } = it, old = prevBy.get(String(e.id));
     let pair = null;
@@ -186,7 +188,6 @@ export async function buildSupplement(prev, inSnap, deps, now) {
       pair = { id: p.g.id, swapped: p.swapped, uts: p.g.uts, cat: p.g.cat, tn: p.g.tn, tid: p.g.tid, h: p.g.h, a: p.g.a };
     }
     const id = "sr:match:" + pair.id;
-    if (inSnap.has(id)) { skipped.inSnapshot++; continue; }
     let markets = old && old.markets, readAt = old && old.readAt;
     if (!old || now - Number(old.readAt || 0) >= EVENT_FRESH_MS) {
       if (reads < MAX_EVENT_READS) {
@@ -206,11 +207,18 @@ export async function buildSupplement(prev, inSnap, deps, now) {
   return { ok: true, v: 1, at: now, n: events.length, reads, events, skipped, errors: errors.slice(0, 6) };
 }
 
-/* the events of one league the page reads: the snapshot's, plus the supplement's games the snapshot does not hold */
+/* the events of one league the page reads: Cloudbet's games and the snapshot's. A game both list uses the snapshot's copy
+   while that copy is fresh, otherwise Cloudbet's */
 export function withSupplement(snapEvents, sup, lk, now) {
-  const have = new Set((snapEvents || []).map((e) => e.eventId));
-  const add = ((sup && sup.events) || []).filter((e) => e.lk === lk && !have.has(e.eventId) && e.estimateStartTime > now).map((e) => { const o = Object.assign({}, e); delete o.srPair; delete o.readAt; return o; });
-  return (snapEvents || []).concat(add).sort((x, y) => x.estimateStartTime - y.estimateStartTime);
+  const cb = new Map(((sup && sup.events) || []).filter((e) => e.lk === lk && e.estimateStartTime > now && (e.markets || []).length).map((e) => [e.eventId, e]));
+  const out = [];
+  (snapEvents || []).forEach((e) => {
+    const c = cb.get(e.eventId), fresh = now - Number(e.checkedAt || 0) <= SB_FRESH_MS;
+    if (c && !(fresh && (e.markets || []).length)) return;
+    if (c) { cb.delete(e.eventId); out.push(Object.assign({}, e, { cbId: c.cbId })); } else out.push(e);
+  });
+  cb.forEach((e) => { const o = Object.assign({}, e); delete o.srPair; delete o.readAt; out.push(o); });
+  return out.sort((x, y) => x.estimateStartTime - y.estimateStartTime);
 }
 
 /* ---------- worker side (network) ---------- */
@@ -234,15 +242,15 @@ export async function srDay(env, date) {
   } catch (_e) {}
   return got && Array.isArray(got.games) ? got.games : [];
 }
-/* the cron's Cloudbet step: rebuilds the supplement every REBUILD_MS while the SportyBet snapshot is old */
+/* the cron's Cloudbet step: rebuilds the copy every REBUILD_MS, and on the next cron while games still wait for a read */
 export async function cbStep(env, now, snap, leagueOf) {
-  const age = snapshotAgeMs(snap, now), stale = age > FALLBACK_AGE_MS, keyed = cbKeyed(env);
-  const out = { keyed, stale, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null };
-  if (!stale || !keyed) return out;
+  const age = snapshotAgeMs(snap, now), keyed = cbKeyed(env);
+  const out = { keyed, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null };
+  if (!keyed) return out;
   const prev = (await getJson(env, SUP_KEY, null)).value;
-  if (prev && now - Number(prev.at || 0) < REBUILD_MS) return Object.assign(out, { supplement: { at: prev.at, n: prev.n } });
-  const inSnap = new Set(); Object.values(snap && snap.pages || {}).forEach((p) => (p.events || []).forEach((e) => inSnap.add(e.eventId)));
-  const sup = await buildSupplement(prev, inSnap, { cbGet: (p) => cbGet(env, p), srDay: (d) => srDay(env, d), leagueOf }, now);
+  const waiting = !!(prev && prev.skipped && prev.skipped.readLater > 0);
+  if (prev && !waiting && now - Number(prev.at || 0) < REBUILD_MS) return Object.assign(out, { supplement: { at: prev.at, n: prev.n } });
+  const sup = await buildSupplement(prev, { cbGet: (p) => cbGet(env, p), srDay: (d) => srDay(env, d), leagueOf }, now);
   await putJson(env, SUP_KEY, sup);
   return Object.assign(out, { changed: true, supplement: { at: sup.at, n: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors } });
 }

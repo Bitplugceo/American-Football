@@ -36,7 +36,14 @@ const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "US
   ok(again.body.updated === 1 && again.body.added === 0, "a newer prematch prediction for the same match and market replaces the old row");
   const doc = JSON.parse(env.TT_BUCKET.m.get("af/v1/learn/" + new Date(t).toISOString().slice(0, 10) + ".json").body);
   ok(doc.rows["sr:match:1001|ft"].side === "UNDER" && doc.rows["sr:match:1001|ft"].play === false, "row side follows the edge sign; NO PLAY kept as play:false");
-  ok((await call("/af/learn")).status === 405, "GET /tt/learn is refused");
+  ok((await call("/af/learn")).status === 405, "GET /af/learn is refused");
+  ok(!/price|odds/.test(JSON.stringify(doc)), "a price sent by an old copy of the page is not stored");
+  /* the final decision is stored with the row and handed to every device; a row without one is not a prediction */
+  const fin = { pick: false, grade: "", side: "UNDER", line: 44.5, edge: -3, p: 0.55, push: 0, why: "Below threshold", h2h: null };
+  await call("/af/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: [Object.assign({}, rows[0], { edge: -3, at: now + 2000, fin })] }) });
+  const s = await call("/af/predictions");
+  ok(s.status === 200 && s.body.ok && s.body.rows.length === 1 && s.body.rows[0].id === "sr:match:1001" && s.body.rows[0].fin.pick === false && s.body.rows[0].line === 44.5 && s.body.rows[0].mode === "hard", "GET /af/predictions returns saved predictions, NO PLAY included: " + JSON.stringify(s.body));
+  ok((await Lm.savedPredictions(env, t + 1)).rows.length === 0, "a started game is no longer handed out");
 }
 
 /* 3. settlement: same ESPN finals and verdict as the tracked picks (real answer: NFL 14 Dec 2026, Steelers 9 at Jaguars 27,

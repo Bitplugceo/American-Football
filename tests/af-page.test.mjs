@@ -24,7 +24,7 @@ const R = await page.evaluate(() => {
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
   localStorage.setItem(AF_PRED_MODE_KEY, "hard");
   const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
-  const short = res.rows.map((p) => ({ mk: p.marketKey, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, grade: p.grade, odds: p.oddsUsed, mid: p.midLine, book: p.book && [p.book.marketId, p.book.specifier, p.book.outcomeId].join("|"), reason: p.pick === "NO PLAY" ? p.reason : "" }));
+  const short = res.rows.map((p) => ({ mk: p.marketKey, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, grade: p.grade, priced: Object.keys(p).filter((k) => /odds|price|^ev$/i.test(k)), mid: p.midLine, book: p.book && [p.book.marketId, p.book.specifier, p.book.outcomeId].join("|"), reason: p.pick === "NO PLAY" ? p.reason : "" }));
   const lines = Object.fromEntries(Object.entries(L5).map(([k, v]) => [k, v && v.line]));
   const hh = window.__afEngineBridge.h2hEvidence(h2h, "hcp", "OVER", 3.5);
   const hhT = window.__afEngineBridge.h2hEvidence(h2h, "ft", "UNDER", 44.5);
@@ -40,7 +40,7 @@ const by = Object.fromEntries(R.short.map((x) => [x.mk, x]));
 ok("strong home attack: home team total is OVER", by.tth.pick.startsWith("OVER"), JSON.stringify(by.tth));
 ok("weak away attack: away team total is UNDER", by.tta.pick.startsWith("UNDER"), JSON.stringify(by.tta));
 ok("home far better: handicap picks HOME", /^HOME [+-]\d/.test(by.hcp.pick) && by.hcp.side === "OVER" && /^223\|hcp=-?\d+(\.\d+)?\|1714$/.test(by.hcp.book || ""), JSON.stringify(by.hcp));
-ok("played picks carry an exact SportyBet selection and price", R.short.filter((x) => x.pick !== "NO PLAY").every((x) => x.book && x.odds > 1));
+ok("played picks carry an exact SportyBet selection, and no row holds a price", R.short.filter((x) => x.pick !== "NO PLAY").every((x) => x.book) && R.short.every((x) => !x.priced.length));
 ok("same-market H2H on the home margin", R.hh === "PASS 3/3" && R.hhT === "FAIL 1/3", R.hh + " / " + R.hhT);
 ok("results table shows the five markets", R.tableRows >= 5 && /Home Team Total/.test(R.tableText) && /Handicap/.test(R.tableText), R.tableText);
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

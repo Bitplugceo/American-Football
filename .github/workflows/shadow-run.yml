@@ -1,7 +1,7 @@
 name: American football whole-slate run
 
 # Owner order 18 Dec 2026 ("a feature for an engine is a feature for all"; LOCK-46 lifted for the page's own picks):
-# opens the page headless every hour and runs every match starting within the next 2 h the way a user would. Picks the
+# opens the page headless every hour and runs every match of the next 48 h that has no valid saved prediction, the way a user would. Picks the
 # page makes are tracked as Auto and synced to the worker, which settles them 24/7. No request goes to SportyBet: the
 # page reads the worker's stored snapshot, and the run fails if any request ever reached SportyBet directly.
 # Like the other engines' runs, each run starts the next one about an hour after it began (GitHub's hourly schedule is unreliable);
@@ -13,10 +13,10 @@ on:
     inputs:
       max:
         description: "Most matches to run"
-        default: "60"
+        default: "120"
       horizon_h:
         description: "Run matches starting within this many hours"
-        default: "2"
+        default: "48"
 
 permissions:
   contents: read
@@ -66,8 +66,8 @@ jobs:
       - name: Run the slate
         if: steps.cf.outputs.over != '1'
         env:
-          SHADOW_MAX: ${{ github.event.inputs.max || '60' }}
-          SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '2' }}
+          SHADOW_MAX: ${{ github.event.inputs.max || '120' }}
+          SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '48' }}
         run: node tools/shadow-run.js
       - name: Start the next run in about an hour
         if: ${{ !cancelled() }}

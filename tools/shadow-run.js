@@ -1,21 +1,21 @@
 /* American football whole-slate run (owner order 18 Dec 2026: "a feature for an engine is a feature for all"; LOCK-46
    lifted for picks the page itself makes). Opens the real page headless and, for every league with games, does exactly
    what a user does: choose the league -> choose the game (SportyBet lines from the worker's stored snapshot, both teams'
-   last 10 and head to head from the worker's stored ESPN finals) -> Run. The page's own rules decide everything: a match with no SportyBet price,
+   last 10 and head to head from the worker's stored ESPN finals) -> Run. The page's own rules decide everything: a match with no line,
    too little history or no edge is NO PLAY and nothing is tracked. Any pick it makes is tracked as AUTO (src "shadow")
    and synced to the worker, which settles it 24/7; every device then lists it under Auto.
    It sends no request to SportyBet: the worker's gate is the only door to SportyBet and the page reads stored copies.
 
      node tools/shadow-run.js                    run against the live worker
      SHADOW_MAX=10 node tools/shadow-run.js      at most 10 matches
-     SHADOW_HORIZON_H=2 node tools/shadow-run.js games starting within 2 h (default 2)
+     SHADOW_HORIZON_H=2 node tools/shadow-run.js games starting within 2 h (default 48: today and tomorrow)
      SHADOW_DRY=1 node tools/shadow-run.js       run, but sync nothing to the worker
    Used by .github/workflows/shadow-run.yml (hourly). */
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
 const { chromium } = require("playwright");
-const ROOT = path.join(__dirname, ".."), MAX = Number(process.env.SHADOW_MAX) || 60, DRY = !!process.env.SHADOW_DRY;
-const HORIZON_H = Number(process.env.SHADOW_HORIZON_H) || 2, MIN_LEAD_MIN = 10;
+const ROOT = path.join(__dirname, ".."), MAX = Number(process.env.SHADOW_MAX) || 120, DRY = !!process.env.SHADOW_DRY;
+const HORIZON_H = Number(process.env.SHADOW_HORIZON_H) || 48, MIN_LEAD_MIN = 10;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 function serve() {
@@ -50,7 +50,10 @@ function serve() {
   { const ms = await page.evaluate(() => (window.appSettings ? window.appSettings.loadForShadow() : { ok: false, mode: "hard", error: "no appSettings" })).catch((e) => ({ ok: false, mode: "hard", error: String(e && e.message || e) }));
     console.log("Prediction mode saved by the app: " + ms.mode + (ms.ok ? "" : " (default; " + ms.error + ")")); }
 
-  const out = []; let left = MAX; const leaguesSeen = [];
+  /* a match already predicted on the same lines within the last hours is not predicted again */
+  const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
+  console.log("Saved predictions read: " + savedN);
+  const out = []; let left = MAX, already = 0; const leaguesSeen = [];
   const leagueKeys = await page.evaluate(() => Object.keys(AF_LEAGUES));
   for (const day of [0, 1]) {
     for (const key of leagueKeys) {
@@ -72,15 +75,17 @@ function serve() {
         const r = await page.evaluate(async ({ i, id }) => {
           const fs = document.getElementById("fixtureSelect");
           if (!AppState.fixtures[i] || String(AppState.fixtures[i].eventId) !== String(id)) return { skipped: "fixture list changed" };
+          { const f = AppState.fixtures[i], v = f.verifiedEvent; if (v && v.ev && afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague())) return { already: true }; }
           fs.value = String(i); await onFixtureSelect();
           if (!AppState.fixture || String(AppState.fixture.eventId) !== String(id)) return { skipped: "fixture not selected" };
           const odds = AppState.odds || {};
-          if (odds.verified !== true) return { skipped: "no SportyBet line (not in the worker's SportyBet list, or none of the five markets offered)" };
+          if (odds.verified !== true) return { skipped: "no line for any of the five markets" };
           const before = g_tracker.picks.length;
           try { runEngine(); } catch (e) { return { error: String(e && e.message || e) }; }
           const rows = [...document.querySelectorAll("#results tr")].slice(1).map((tr) => [...tr.cells].map((c) => c.textContent.trim().replace(/\s+/g, " ")).slice(0, 5).join(" | "));
           return { lines: AF_ACTIVE_MARKETS.filter((k) => odds[k]).length, rows, tracked: g_tracker.picks.length - before };
         }, { i: f.i, id: f.eventId }).catch((e) => ({ error: String(e && e.message || e) }));
+        if (r.already) { already++; left++; continue; }
         out.push(Object.assign({ match: f.home + " v " + f.away, league: slate.league, id: f.eventId }, r));
         console.log(JSON.stringify(out[out.length - 1]).slice(0, 400));
       }
@@ -95,7 +100,7 @@ function serve() {
   const learn = await page.evaluate(async () => (window.afLearnFlush ? await window.afLearnFlush(true) : { error: "no afLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
   console.log("Learning rows: " + JSON.stringify(learn));
   const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
-    ran: out.length, withPrice: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
+    ran: out.length, alreadySaved: already, withLine: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
   console.log("SUMMARY " + JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## American football whole-slate run\n\n```json\n" + JSON.stringify(summary, null, 1) + "\n```\n");
   await browser.close(); srv.close();

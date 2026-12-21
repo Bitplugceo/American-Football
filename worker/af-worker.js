@@ -17,7 +17,7 @@ import { picksGet, picksPost, settlePicks, SETTLE_EVERY_MIN } from "./picks.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
 import { espnCron } from "./espn.js";
 import { pushRoute, pushSettled } from "./push.js";
-import { learnPost, settleLearn, tuneThresholds, thresholdsGet, leagueTrustPass, leagueTrustGet } from "./learn.js"; /* TT-LEARN-V1 + LEAGUE-TRUST-V1 */
+import { learnPost, settleLearn, tuneThresholds, thresholdsGet, savedPredictions, leagueTrustPass, leagueTrustGet } from "./learn.js"; /* TT-LEARN-V1 + LEAGUE-TRUST-V1 */
 const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/Table-tennis/", watch: false }; /* PUSH-V1 */
 export { SbGate as TtGate } from "./gate.js";
 
@@ -36,9 +36,10 @@ export default {
       if (p === "/usage/v1") return usageRoute(env, json); /* the debug page's N/100k badge (whole account: American football + ice hockey) */
       if (p === "/health") return json({ ok: true, build: BUILD, sport: "American Football", store: hasStore(env), cloudbetKey: cbKeyed(env), see: "/af/health" });
       { const _pu = new URL(request.url); const pr = await pushRoute(request, _pu, env, TT_PUSH_CFG); if (pr) return pr; } /* PUSH-V1: phone notifications with the app closed */
-      if (p === "/af/learn" || p === "/af/thresholds" || p === "/af/league-trust") { /* TT-LEARN-V1: learning rows in, tuned thresholds and change log out */
+      if (p === "/af/learn" || p === "/af/thresholds" || p === "/af/league-trust" || p === "/af/predictions") { /* TT-LEARN-V1: learning rows in, tuned thresholds and change log out */
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         if (p === "/af/thresholds") return json(await thresholdsGet(env));
+        if (p === "/af/predictions") return json(await savedPredictions(env));
         if (p === "/af/league-trust") return json(await leagueTrustGet(env)); /* LEAGUE-TRUST-V1 */
         if (request.method !== "POST") return json({ ok: false, error: "post_required" }, 405);
         const r = await learnPost(request, env); return json(r.body, r.status);

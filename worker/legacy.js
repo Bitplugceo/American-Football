@@ -20,7 +20,7 @@
 import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, PREFIX } from "./store.js";
 import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
-import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, FALLBACK_AGE_MS, SUP_KEY } from "./cb-fallback.js"; /* AF-CB-FALLBACK-V1 */
+import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, SB_FRESH_MS, SUP_KEY } from "./cb-fallback.js"; /* AF-CB-FALLBACK-V1 */
 import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames, gamesOf, leagueNumbers, headToHead, espnState, validFinal } from "./espn.js";
 
 export const LEGACY_BUILD = "af-routes-1.0.0";
@@ -49,9 +49,24 @@ export function leagueOf(t, ev) {
 }
 
 /* ---------- compact copies (only the fields the page reads) ---------- */
+/* Design: lines only. SportyBet's side prices are read once, here, to mark the most balanced line of each market as the
+   main one (favourite 1), and are then dropped: nothing after this point holds a price */
+export function linesOnly(markets) {
+  const best = {}, P = (o) => Number(o && o.odds);
+  markets.forEach((m, i) => {
+    const [a, b] = (m && m.outcomes) || []; if (!(P(a) > 1 && P(b) > 1)) return;
+    const d = Math.abs(1 / P(a) - 1 / P(b)), k = String(m.id); if (!best[k] || d < best[k].d - 1e-9) best[k] = { d, i };
+  });
+  return markets.map((m, i) => {
+    const k = String(m.id), o = Object.assign({}, m); if (best[k]) o.favourite = best[k].i === i ? 1 : 0;
+    if (Array.isArray(m.outcomes)) o.outcomes = m.outcomes.map((x) => { const y = Object.assign({}, x); delete y.odds; delete y.probability; return y; });
+    return o;
+  });
+}
 const UPCOMING_KEEP = ["eventId", "gameId", "productStatus", "estimateStartTime", "status", "matchStatus", "homeTeamId", "homeTeamName", "awayTeamId", "awayTeamName", "bookingStatus", "markets", "eventSource"];
 export function compactUpcoming(ev, t) {
   const o = {}; UPCOMING_KEEP.forEach((k) => { if (ev[k] !== undefined) o[k] = ev[k]; });
+  if (Array.isArray(o.markets)) o.markets = linesOnly(o.markets);
   const c = ev.sport && ev.sport.category;
   o.sport = { id: SPORT, name: "American Football", category: { name: (t && t.categoryName) || (c && c.name) || "", tournament: { id: String((t && t.id) || (c && c.tournament && c.tournament.id) || ""), name: (t && t.name) || (c && c.tournament && c.tournament.name) || "" } } };
   return o;
@@ -102,7 +117,7 @@ export function snapshotByLeague(snap, now) {
   const out = {}; AF_LEAGUES.forEach((l) => { out[l.key] = []; });
   for (const { at, ev } of best.values()) {
     if (!(Number(ev.estimateStartTime) > (now || Date.now()))) continue;
-    if (out[ev.lk]) out[ev.lk].push(Object.assign({}, ev, { checkedAt: at }));
+    if (out[ev.lk]) out[ev.lk].push(Object.assign({}, ev, { checkedAt: at }, Array.isArray(ev.markets) ? { markets: linesOnly(ev.markets) } : null));
   }
   Object.values(out).forEach((a) => a.sort((x, y) => x.estimateStartTime - y.estimateStartTime));
   return out;
@@ -122,14 +137,14 @@ export function tagEspn(events, games) {
 const listText = (L, events, at, tid) => JSON.stringify({ id: tid || "", key: L.key, name: L.name.split(" - ").slice(1).join(" - "), categoryName: L.name.split(" - ")[0], at, events });
 export async function writeLists(env, snap) {
   const now = Date.now(), by = snapshotByLeague(snap, now), res = {};
-  /* AF-CB-FALLBACK-V1: while the snapshot is old, the Cloudbet supplement's games the snapshot does not hold are added */
-  const sup = cbKeyed(env) && snapshotAgeMs(snap, now) > FALLBACK_AGE_MS ? (await getJson(env, SUP_KEY, null)).value : null;
+  /* Cloudbet's games are always in the lists; the snapshot's line is used only while fresh (cb-fallback.js) */
+  const sup = cbKeyed(env) ? (await getJson(env, SUP_KEY, null)).value : null;
   for (const L of AF_LEAGUES) {
     const games = (await loadSched(env, L.key)).concat(await loadFinals(env, L.key));
-    const evs = sup ? withSupplement(by[L.key], sup, L.key, now) : by[L.key];
+    const evs = withSupplement(by[L.key], sup, L.key, now);
     const tagged = tagEspn(evs, games);
     const tid = Object.entries((snap && snap.tids) || {}).filter(([k]) => k.startsWith(L.key + "|")).map(([, v]) => v)[0] || "";
-    await putText(env, K.list(L.key), listText(L, tagged.events, snap ? snap.at : null, tid));
+    await putText(env, K.list(L.key), listText(L, tagged.events, Math.max(Number(snap && snap.at) || 0, Number(sup && sup.at) || 0) || null, tid));
     res[L.key] = { events: tagged.events.length, cloudbet: tagged.events.filter((e) => e.src === "cloudbet").length, espnMatched: tagged.matched, unmatched: tagged.unmatched };
   }
   return res;
@@ -163,7 +178,7 @@ export function sampleOf(body) {
   const out = {};
   tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
     const L = leagueOf(t, ev); if (!L || out[L.key]) return;
-    out[L.key] = { tournament: (t.categoryName || "") + " - " + (t.name || ""), event: ev.homeTeamName + " v " + ev.awayTeamName, markets: (ev.markets || []).slice(0, 40).map((m) => ({ id: m.id, desc: m.desc || m.name || "", specifier: m.specifier || "", status: m.status, outcomes: (m.outcomes || []).map((o) => (o.id || "") + ":" + (o.desc || "") + "@" + (o.odds || "")).slice(0, 4) })) };
+    out[L.key] = { tournament: (t.categoryName || "") + " - " + (t.name || ""), event: ev.homeTeamName + " v " + ev.awayTeamName, markets: (ev.markets || []).slice(0, 40).map((m) => ({ id: m.id, desc: m.desc || m.name || "", specifier: m.specifier || "", status: m.status, outcomes: (m.outcomes || []).map((o) => (o.id || "") + ":" + (o.desc || "")).slice(0, 4) })) };
   }));
   return out;
 }
@@ -171,7 +186,7 @@ export async function legacyCron(env, when, espnStep) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };
   const now = when || Date.now(), out = {};
   if (espnStep) { try { out.espn = await espnStep(env, now); } catch (e) { out.espn = { error: String(e && e.message || e) }; } }
-  /* AF-CB-FALLBACK-V1: before the gate is asked, so the lists keep their Cloudbet games while SportyBet is refusing */
+  /* Cloudbet first, before the SportyBet gate is asked: the lists never wait for SportyBet */
   try {
     const s0 = (await getJson(env, K.snap, null)).value, snap0 = s0 && s0.v === 2 ? s0 : null;
     out.cloudbet = await cbStep(env, now, snap0, leagueOfName);
@@ -205,7 +220,7 @@ const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 
 async function listRoute(url, env) {
   const texts = (await Promise.all(lksOf(url).map((k) => getText(env, K.list(k))))).filter(Boolean);
-  if (!texts.length) return jres({ ok: false, error: "snapshot_not_built_yet", message: "The worker has not read SportyBet's upcoming list yet; it refreshes about every 20 minutes." }, 503);
+  if (!texts.length) return jres({ ok: false, error: "snapshot_not_built_yet", message: "The worker has not built its fixture list yet; it refreshes every few minutes." }, 503);
   return textRes('{"ok":true,"bizCode":10000,"data":{"tournaments":[' + texts.join(",") + "]}}");
 }
 async function eventRoute(url, env) {
@@ -218,7 +233,7 @@ async function eventRoute(url, env) {
     const ev = (o.events || []).find((e) => want.has(String(e.eventId)) || String(e.gameId) === id);
     if (ev) return jres({ ok: true, data: ev, checkedAt: ev.checkedAt || o.at, source: "worker-snapshot" });
   }
-  return jres({ ok: false, error: "event_not_in_snapshot", message: "This match is not in the worker's copy of SportyBet's upcoming list (it may have started, or the list has not been refreshed since it appeared)." }, 404);
+  return jres({ ok: false, error: "event_not_in_snapshot", message: "This match is not in the worker's fixture list (it may have started, or it appeared after the last refresh)." }, 404);
 }
 async function historyRoute(url, env) {
   const L = LEAGUE_BY_KEY[String(url.searchParams.get("league") || "")], home = String(url.searchParams.get("home") || ""), away = String(url.searchParams.get("away") || "");
@@ -263,7 +278,7 @@ async function healthRoute(env, build) {
 /* AF-CB-FALLBACK-V1: what /af/health says about the Cloudbet backup */
 async function cbHealth(env, snap) {
   const now = Date.now(), age = snapshotAgeMs(snap, now), sup = (await getJson(env, SUP_KEY, null)).value;
-  return { keyed: cbKeyed(env), fallbackAfterMin: FALLBACK_AGE_MS / 60e3, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null, inUse: cbKeyed(env) && age > FALLBACK_AGE_MS,
+  return { keyed: cbKeyed(env), sportyBetFreshMin: SB_FRESH_MS / 60e3, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null, inUse: cbKeyed(env),
     supplement: sup ? { at: sup.at, games: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors, byLeague: AF_LEAGUES.reduce((o, L) => { o[L.key] = (sup.events || []).filter((e) => e.lk === L.key).length; return o; }, {}) } : null };
 }
 /* Returns a Response for the page's routes, or null when the path is not one of them. */

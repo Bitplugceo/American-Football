@@ -54,11 +54,11 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 10139
   ok(L.chooseNew(cands, st, { gradeFirst: true }) === 0, "grade B beats grade C when grades come first");
   ok(L.chooseNew(cands, st, {}) === 1, "without grade-first, the record can move the lock to the C pick");
 }
-// 5. the price is a second opinion: when the model is close, the pick the bookmaker also rates likely wins; ineligible picks are never chosen
+// 5. a price is ignored even when an old row still has one; ineligible picks are never chosen
 {
   const st = L.buildStats([]);
-  ok(L.chooseNew([{ p: 0.595, price: 1.95, market: "a" }, { p: 0.59, price: 1.55, market: "b" }], st) === 1, "the lower-priced pick wins a close call");
-  ok(L.chooseNew([{ p: 0.70, price: 1.95, market: "a" }, { p: 0.56, price: 1.75, market: "b" }], st) === 0, "a big model lead still beats the price");
+  ok(L.chooseNew([{ p: 0.595, price: 1.95, market: "a" }, { p: 0.59, price: 1.55, market: "b" }], st) === 0, "a price never decides the lock");
+  ok(L.chooseNew([{ p: 0.70, price: 1.95, market: "a" }, { p: 0.56, price: 1.75, market: "b" }], st) === 0, "the higher model chance wins");
   ok(L.chooseNew([{ p: 0.7, market: "a", eligible: false }, { p: 0.55, market: "b" }], st) === 1, "an ineligible pick is never the lock");
   ok(L.chooseNew([{ p: NaN, market: "a" }], st) === -1, "no usable chance: no evidence lock");
   L.resetCache();
