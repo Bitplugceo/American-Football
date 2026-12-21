@@ -38,11 +38,11 @@ function serve() {
     const u = q.url(); if (/sportybet\.com/i.test(u)) sportyDirect++;
     if (!/workers\.dev/.test(u)) return; wk.n++; const k = new URL(u).pathname.replace(/sr:match:\d+/g, ":id"); wk.by[k] = (wk.by[k] || 0) + 1;
   });
-  await page.addInitScript((dry) => { window.TT_SHADOW = true; if (dry) window.__TT_SHADOW_DRY = true; }, DRY);
+  await page.addInitScript((dry) => { window.AF_SHADOW = true; if (dry) window.__AF_SHADOW_DRY = true; }, DRY);
   /* ENGINE-LOCK-V3: the workflow unlocks the worker once (ENGINE_LOCK_TOKEN, masked); the page uses it like a phone does */
   const LOCK = String(process.env.ENGINE_LOCK_TOKEN || "").trim();
-  if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("TT_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { /* storage off */ } }, LOCK);
-  if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue()); /* TT-LEARN-V1 */
+  if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { /* storage off */ } }, LOCK);
+  if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue()); /* AF-LEARN-V1 */
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
   let cacheHits = 0; /* AF: every match reads its own two teams' history, so there is no shared file to cache */
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
@@ -51,19 +51,19 @@ function serve() {
     console.log("Prediction mode saved by the app: " + ms.mode + (ms.ok ? "" : " (default; " + ms.error + ")")); }
 
   const out = []; let left = MAX; const leaguesSeen = [];
-  const leagueKeys = await page.evaluate(() => Object.keys(TT_LEAGUES));
+  const leagueKeys = await page.evaluate(() => Object.keys(AF_LEAGUES));
   for (const day of [0, 1]) {
     for (const key of leagueKeys) {
       if (left <= 0) break;
       const slate = await page.evaluate(async ({ key, day, horizonH, minLeadMin }) => {
         const sel = document.getElementById("leagueSelect");
-        if (![...sel.options].some((o) => o.value === key)) { const o = document.createElement("option"); o.value = key; o.textContent = TT_LEAGUES[key].name; sel.appendChild(o); }
+        if (![...sel.options].some((o) => o.value === key)) { const o = document.createElement("option"); o.value = key; o.textContent = AF_LEAGUES[key].name; sel.appendChild(o); }
         sel.value = key;
         await loadFixtures(day);
         const now = Date.now();
         const list = (AppState.fixtures || []).map((f, i) => ({ i, eventId: f.eventId, home: f.home, away: f.away, start: f.start }))
           .filter((f) => f.start > now + minLeadMin * 60e3 && f.start < now + horizonH * 3600e3);
-        return { league: TT_LEAGUES[key].name, n: (AppState.fixtures || []).length, list };
+        return { league: AF_LEAGUES[key].name, n: (AppState.fixtures || []).length, list };
       }, { key, day, horizonH: HORIZON_H, minLeadMin: MIN_LEAD_MIN }).catch((e) => ({ league: key, n: 0, list: [], error: String(e && e.message || e) }));
       if (!slate.n && !slate.error) continue;
       const todo = slate.list.slice(0, left); left -= todo.length;
@@ -79,7 +79,7 @@ function serve() {
           const before = g_tracker.picks.length;
           try { runEngine(); } catch (e) { return { error: String(e && e.message || e) }; }
           const rows = [...document.querySelectorAll("#results tr")].slice(1).map((tr) => [...tr.cells].map((c) => c.textContent.trim().replace(/\s+/g, " ")).slice(0, 5).join(" | "));
-          return { lines: TT_ACTIVE_MARKETS.filter((k) => odds[k]).length, rows, tracked: g_tracker.picks.length - before };
+          return { lines: AF_ACTIVE_MARKETS.filter((k) => odds[k]).length, rows, tracked: g_tracker.picks.length - before };
         }, { i: f.i, id: f.eventId }).catch((e) => ({ error: String(e && e.message || e) }));
         out.push(Object.assign({ match: f.home + " v " + f.away, league: slate.league, id: f.eventId }, r));
         console.log(JSON.stringify(out[out.length - 1]).slice(0, 400));
@@ -88,11 +88,11 @@ function serve() {
   }
   let sync = { skipped: true };
   if (!DRY) sync = await page.evaluate(async () => {
-    for (let k = 0; k < 10 && g_tracker.picks.some((p) => !p.synced && p.eventId && TT_ACTIVE_MARKETS.includes(p.marketKey)); k++) { syncPicksToWorker(); await new Promise((r) => setTimeout(r, 3000)); }
-    return { unsynced: g_tracker.picks.filter((p) => !p.synced && TT_ACTIVE_MARKETS.includes(p.marketKey)).length, picks: g_tracker.picks.length };
+    for (let k = 0; k < 10 && g_tracker.picks.some((p) => !p.synced && p.eventId && AF_ACTIVE_MARKETS.includes(p.marketKey)); k++) { syncPicksToWorker(); await new Promise((r) => setTimeout(r, 3000)); }
+    return { unsynced: g_tracker.picks.filter((p) => !p.synced && AF_ACTIVE_MARKETS.includes(p.marketKey)).length, picks: g_tracker.picks.length };
   });
-  /* TT-LEARN-V1: every prediction made on a SportyBet line (NO PLAY included) goes to the learner in one request */
-  const learn = await page.evaluate(async () => (window.ttLearnFlush ? await window.ttLearnFlush(true) : { error: "no ttLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
+  /* AF-LEARN-V1: every prediction made on a SportyBet line (NO PLAY included) goes to the learner in one request */
+  const learn = await page.evaluate(async () => (window.afLearnFlush ? await window.afLearnFlush(true) : { error: "no afLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
   console.log("Learning rows: " + JSON.stringify(learn));
   const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
     ran: out.length, withPrice: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };

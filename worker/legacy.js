@@ -196,7 +196,7 @@ export async function legacyCron(env, when, espnStep) {
 }
 
 /* ---------- routes ---------- */
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-TT-Admin, X-TT-Key, X-Engine-Proxy-Token" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, X-AF-Admin, X-AF-Key, X-TT-Admin, X-TT-Key, X-Engine-Proxy-Token" };
 const textRes = (text, status, extra) => new Response(text, { status: status || 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, CORS, extra || {}) });
 const jres = (o, status) => textRes(JSON.stringify(o), status);
 /* the league is ?league= (?lk= is the PIN lock's token, engine-lock.js) */

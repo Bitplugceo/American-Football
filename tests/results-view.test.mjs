@@ -5,7 +5,7 @@ import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra ? " — " + extra : "")); } };
 const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 400, height: 860 } });
-await page.addInitScript(() => { try { localStorage.setItem("TT_LOCK_TOKEN_V3", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 3600e3 })); } catch (_e) {} });
+await page.addInitScript(() => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 3600e3 })); } catch (_e) {} });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort());
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));

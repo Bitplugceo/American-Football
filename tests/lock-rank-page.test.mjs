@@ -21,8 +21,8 @@ const R = await page.evaluate(() => {
   const L5 = afLinesFromMarkets(markets, "sr:match:900", ev);
   const odds = Object.assign({ verified: true, fetchedAt: now }, L5);
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
-  localStorage.setItem(TT_PRED_MODE_KEY, "hard");
-  const res = afPredictLegs({ lg: TT_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
+  localStorage.setItem(AF_PRED_MODE_KEY, "hard");
+  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
   const play = res.rows.find((p) => p.pick !== "NO PLAY");
   if (!play) return { err: "no play produced" };
   const mk = (key, pS) => Object.assign({}, play, { marketKey: key, pSide: pS, grade: "C", odds: 1.9, oddsUsed: 1.9 });
@@ -30,7 +30,7 @@ const R = await page.evaluate(() => {
     g_tracker.picks = hist; window.LockRankV1.resetCache();
     const rows = [mk("ft", 0.6), mk("h1", 0.56)];
     const table = document.getElementById("results"); table.style.display = "table"; table.innerHTML = "";
-    renderRows(table, rows, TT_LEAGUES.nfl, "Home FC", "Away FC", leagueStats(TT_LEAGUES.nfl));
+    renderRows(table, rows, AF_LEAGUES.nfl, "Home FC", "Away FC", leagueStats(AF_LEAGUES.nfl));
     return { locks: rows.map((p) => [p.marketKey, !!p.isLock, !!p.lockOld, !!p.lockNew, p.lockRule]), text: table.textContent };
   };
   const a = run([]);

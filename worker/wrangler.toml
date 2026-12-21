@@ -1,4 +1,4 @@
-# American football engine backend (AF-ENGINE-V1). Deployed by .github/workflows/deploy-tt-worker.yml.
+# American football engine backend (AF-ENGINE-V1). Deployed by .github/workflows/deploy-af-worker.yml.
 # The script name stays: the ice hockey worker sends its SportyBet requests through this script's gate (TtGate).
 name = "thebetceo-tabletennis"
 main = "af-worker.js"

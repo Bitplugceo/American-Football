@@ -4,7 +4,7 @@ name: American football whole-slate run
 # opens the page headless every hour and runs every match starting within the next 2 h the way a user would. Picks the
 # page makes are tracked as Auto and synced to the worker, which settles them 24/7. No request goes to SportyBet: the
 # page reads the worker's stored snapshot, and the run fails if any request ever reached SportyBet directly.
-# Like the tennis run, each run starts the next one about an hour after it began (GitHub's hourly schedule is unreliable);
+# Like the other engines' runs, each run starts the next one about an hour after it began (GitHub's hourly schedule is unreliable);
 # the schedule stays as a backup and a run is only started when no other run of this workflow is queued or running.
 on:
   schedule:

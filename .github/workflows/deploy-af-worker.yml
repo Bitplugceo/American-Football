@@ -7,7 +7,7 @@ on:
       - "worker/**"
       - "engine/**" # bundled into the worker (model and data layer)
       - "tests/**" # the deploy runs the tests first: a test fix must deploy again
-      - ".github/workflows/deploy-tt-worker.yml"
+      - ".github/workflows/deploy-af-worker.yml"
   workflow_dispatch:
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
           node tests/book.test.mjs
           node tests/usage.test.mjs
 
-      # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
+      # The American football worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
       #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
       #   CLOUDFLARE_API_TOKEN   an API token made in that account with the "Edit Cloudflare Workers" template
       - name: Check the Cloudflare account ID and token (prints only lengths and Cloudflare's verdict, never the token)
@@ -101,7 +101,7 @@ jobs:
           # LOCK_PIN / APP_PIN, whichever repo secret exists; with it the worker refuses every request without the PIN token
           PIN="$(printf '%s' "$TT_PIN" | tr -d '[:space:]')"
           if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the table tennis worker has NO lock"; fi
-          # TT-CB-FALLBACK-V1: Cloudbet backup lines (Liga Pro / Elite) while SportyBet's list is old
+          # AF-CB-FALLBACK-V1: Cloudbet backup lines (NFL, NCAAF) while SportyBet's list is old
           CBK="$(printf '%s' "$CB_KEY" | tr -d '[:space:]')"
           if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: the Cloudbet backup stays off (SportyBet is the line source)"; fi
           # the debug page's N/100k badge and the 90k background brake read today's request count with a READ-ONLY token:

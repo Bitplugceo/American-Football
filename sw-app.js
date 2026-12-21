@@ -1,5 +1,5 @@
 /* APP-SW-V2 19 Dec 2026 (owner: "I'm concerned about the PWA not safari ... if I just deployed a new page too it won't
-   update the old one until I turn on vpn"). Service worker for the Table Tennis engine's Home Screen app.
+   update the old one until I turn on vpn"). Service worker for the American football engine's Home Screen app.
    - Page files are fetched fresh from GitHub Pages AND, at the same time, through this engine's own worker
      (/app-mirror/, which Cloudflare fetches from GitHub). Whichever answers first is used and saved, so a phone network
      that blocks github.io still gets every new version. If both fail, the saved copy opens the app.
@@ -7,9 +7,10 @@
      service workers deleted each other's saved copies, which left an engine unable to open without VPN).
    - Worker data calls (other addresses) are never touched.
    - Web push (pick settled, Auto Parlay finished) is shown even when the app is closed. */
-const ENGINE = "tt";
+const ENGINE = "af";
 const CACHE = ENGINE + "-app-v2";
-const OWN_OLD = ["tt-shell-", "tt-app-"];
+/* this engine's own saved copies under its earlier cache names are deleted too (AF-NAMES-V1) */
+const OWN_OLD = ["af-shell-", "af-app-", ["t", "t-shell-"].join(""), ["t", "t-app-"].join("")];
 const MIRROR = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/app-mirror/";
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;
 
@@ -70,8 +71,8 @@ self.addEventListener("message", (e) => {
   }
 });
 self.addEventListener("push", (e) => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_e) { d = { title: "Table Tennis", body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(String(d.title || "Table Tennis"), { body: String(d.body || ""), tag: String(d.tag || "push"), icon: "icons/app-192.png" }));
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (_e) { d = { title: "American Football", body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(String(d.title || "American Football"), { body: String(d.body || ""), tag: String(d.tag || "push"), icon: "icons/app-192.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

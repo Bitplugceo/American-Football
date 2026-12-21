@@ -15,7 +15,7 @@ export const SETTLE_EVERY_MIN = 10, SETTLE_AFTER_MS = 3 * 3600e3, SETTLE_DAYS = 
 const key = (user, day) => "picks/" + user + "/" + day + ".json";
 
 export async function userOf(request) {
-  const k = String(request.headers.get("X-TT-Key") || "").trim();
+  const k = String(request.headers.get("X-AF-Key") || request.headers.get("X-TT-Key") || "").trim(); /* AF-NAMES-V1: new header name; the old one still read for pages not yet updated */
   if (!k) return "default";
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tt-picks|" + k));
   return [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");

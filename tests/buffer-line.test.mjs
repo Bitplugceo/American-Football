@@ -1,4 +1,4 @@
-/* TT-BUFFER-LINE-V1: a played Over/Under moves one listed SportyBet line to its safe side when the model still plays
+/* AF-BUFFER-LINE-V1: a played Over/Under moves one listed SportyBet line to its safe side when the model still plays
    that side there and the side price is >= 1.55; pickMainLine keeps the priced ladder. Synthetic markets only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
@@ -16,18 +16,18 @@ const R = await page.evaluate(() => {
   out.main = main && main.line; out.ladder = main && main.ladder.map((x) => x.line); out.bookOk = !!(main && main.ladder[2].underBook);
   const calls = [];
   const decAt = (sideAt) => (x) => { calls.push(x.line); return { p: { pick: sideAt(x.line) + " " + x.line, side: sideAt(x.line), line: x.line }, gated: false }; };
-  const u = ttBufferLeg(main, "UNDER", decAt(() => "UNDER")); out.u = u && { line: u.o.line, steps: u.steps, price: u.price, book: u.o.underBook && u.o.underBook.specifier };
-  const o = ttBufferLeg(main, "OVER", decAt(() => "OVER")); out.o = o && { line: o.o.line, price: o.price };
-  const flip = ttBufferLeg(main, "UNDER", decAt((l) => l > 75 ? "OVER" : "UNDER")); out.flip = flip;
-  const noplay = ttBufferLeg(main, "UNDER", () => ({ p: { pick: "NO PLAY" }, gated: false })); out.noplay = noplay;
-  const gated = ttBufferLeg(main, "UNDER", (x) => ({ p: { pick: "UNDER " + x.line, side: "UNDER" }, gated: true })); out.gated = gated;
-  out.floor = ttBufferCandidates(main.ladder, 75.5, "UNDER", 1, 1.55).length; /* 76.5 Under at 1.50 */
-  out.single = ttBufferLeg(Object.assign({}, main, { ladder: [main.ladder[1]] }), "UNDER", decAt(() => "UNDER"));
+  const u = afBufferLeg(main, "UNDER", decAt(() => "UNDER")); out.u = u && { line: u.o.line, steps: u.steps, price: u.price, book: u.o.underBook && u.o.underBook.specifier };
+  const o = afBufferLeg(main, "OVER", decAt(() => "OVER")); out.o = o && { line: o.o.line, price: o.price };
+  const flip = afBufferLeg(main, "UNDER", decAt((l) => l > 75 ? "OVER" : "UNDER")); out.flip = flip;
+  const noplay = afBufferLeg(main, "UNDER", () => ({ p: { pick: "NO PLAY" }, gated: false })); out.noplay = noplay;
+  const gated = afBufferLeg(main, "UNDER", (x) => ({ p: { pick: "UNDER " + x.line, side: "UNDER" }, gated: true })); out.gated = gated;
+  out.floor = afBufferCandidates(main.ladder, 75.5, "UNDER", 1, 1.55).length; /* 76.5 Under at 1.50 */
+  out.single = afBufferLeg(Object.assign({}, main, { ladder: [main.ladder[1]] }), "UNDER", decAt(() => "UNDER"));
   /* AF handicap 223: hcp=X is the home handicap, outcomes 1714 home / 1715 away; the line is the home margin -X */
   const hm = (x, h, a) => ({ id: 223, specifier: "hcp=" + x, status: 0, outcomes: [{ id: "1714", desc: "Home (" + x + ")", odds: String(h), isActive: 1 }, { id: "1715", desc: "Away (" + (-x) + ")", odds: String(a), isActive: 1 }] });
   const hc = pickMainLine([hm(-2.5, 1.7, 2.1), hm(-3.5, 1.9, 1.9), hm(-4.5, 2.15, 1.68)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" });
   out.hcp = hc && { line: hc.line, ladder: hc.ladder.map((x) => x.line), home: hc.overBook.outcomeId, away: hc.underBook.outcomeId, text: afPickText("hcp", "OVER", hc.line) + " / " + afPickText("hcp", "UNDER", hc.line), box: afLineBoxValue("hcp", hc.line) };
-  const hb = ttBufferLeg(hc, "UNDER", decAt(() => "UNDER")); out.hb = hb && { line: hb.o.line, price: hb.price, spec: hb.o.underBook.specifier };
+  const hb = afBufferLeg(hc, "UNDER", decAt(() => "UNDER")); out.hb = hb && { line: hb.o.line, price: hb.price, spec: hb.o.underBook.specifier };
   return out;
 });
 ok("handicap main line is the home margin", R.hcp && R.hcp.line === 3.5 && JSON.stringify(R.hcp.ladder) === "[2.5,3.5,4.5]" && R.hcp.home === "1714" && R.hcp.away === "1715", JSON.stringify(R.hcp));

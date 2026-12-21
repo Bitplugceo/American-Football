@@ -22,15 +22,15 @@ const R = await page.evaluate(() => {
   const L5 = afLinesFromMarkets(markets, "sr:match:900", ev);
   const odds = Object.assign({ verified: true, fetchedAt: now }, L5);
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
-  localStorage.setItem(TT_PRED_MODE_KEY, "hard");
-  const res = afPredictLegs({ lg: TT_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
+  localStorage.setItem(AF_PRED_MODE_KEY, "hard");
+  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
   const short = res.rows.map((p) => ({ mk: p.marketKey, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, grade: p.grade, odds: p.oddsUsed, mid: p.midLine, book: p.book && [p.book.marketId, p.book.specifier, p.book.outcomeId].join("|"), reason: p.pick === "NO PLAY" ? p.reason : "" }));
   const lines = Object.fromEntries(Object.entries(L5).map(([k, v]) => [k, v && v.line]));
-  const hh = window.__ttEngineBridge.h2hEvidence(h2h, "hcp", "OVER", 3.5);
-  const hhT = window.__ttEngineBridge.h2hEvidence(h2h, "ft", "UNDER", 44.5);
+  const hh = window.__afEngineBridge.h2hEvidence(h2h, "hcp", "OVER", 3.5);
+  const hhT = window.__afEngineBridge.h2hEvidence(h2h, "ft", "UNDER", 44.5);
   /* the home Run renders the five rows */
   const table = document.getElementById("results"); table.style.display = "table"; table.innerHTML = "";
-  renderRows(table, res.rows.map((p) => Object.assign({}, p)), TT_LEAGUES.nfl, "Home FC", "Away FC", leagueStats(TT_LEAGUES.nfl));
+  renderRows(table, res.rows.map((p) => Object.assign({}, p)), AF_LEAGUES.nfl, "Home FC", "Away FC", leagueStats(AF_LEAGUES.nfl));
   return { lines, short, why: res.why, model: res.model && { h: res.model.ftH || res.model.home, a: res.model.ftA || res.model.away }, hh: hh.status + " " + hh.support + "/" + hh.n, hhT: hhT.status + " " + hhT.support + "/" + hhT.n, tableRows: table.querySelectorAll("tr").length, tableText: table.textContent };
 });
 console.log(JSON.stringify(R.short));
