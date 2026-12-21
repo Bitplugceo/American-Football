@@ -23,6 +23,7 @@ jobs:
       - name: Test the worker before deploying
         run: |
           node tests/af-worker.test.mjs
+          node tests/cb-fallback.test.mjs
           node tests/picks.test.mjs
           node tests/learn.test.mjs
           node tests/league-trust.test.mjs

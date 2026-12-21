@@ -27,3 +27,21 @@ jobs:
         run: node tests/usage.test.mjs
       - name: Lock choice (LOCK-RANK-V1, shared module)
         run: node tests/lock-rank.test.mjs
+      - name: Cloudbet backup (AF-CB-FALLBACK-V1, real Cloudbet answer of 21 Dec 2026)
+        run: node tests/cb-fallback.test.mjs
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Playwright (Chromium)
+        run: |
+          npm i --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Page tests (five markets, lines without a price, buffer line, results table)
+        run: |
+          node tests/af-page.test.mjs
+          node tests/noprice-line-page.test.mjs
+          node tests/buffer-line.test.mjs
+          node tests/results-view.test.mjs

@@ -3778,7 +3778,7 @@ const AF_BASE_EDGE = Object.freeze({
 });
 const TRACKER_KEY = "AF_TRACKER_V1";
 const TT_IMPORT_WORKER_PICKS = false; /* only the page's own whole-slate run (src "shadow") is imported as Auto */
-const TT_REQUIRE_PRICE = true; /* a PLAY needs SportyBet's price for exactly that line */
+const TT_REQUIRE_PRICE = false; /* AF-NOPRICE-LINE-V1 (owner order, as basketball BB-AP-NOPRICE-OK-V1): a listed line without a price is still played and booked; no line = NO PLAY. A price, when there is one, is still used and shown. */
 const TT_TEST_MODE = /[?&]ttTest=1\b/.test(location.search) || !!window.__TT_NO_TRACKER;
 function afIsHcp(mk) { return String(mk || "") === "hcp"; }
 /* "HOME -3.5" / "AWAY +3.5" for a handicap pick (line = home margin m: home handicap is -m); "OVER x" / "UNDER x" otherwise */
@@ -4158,8 +4158,10 @@ function ttVerifiedEventFromFixtureSnapshot(f) { return ttVerifiedEventFromRawLi
 function ttLineBookable(x) {
   const validBook = (b) => !!(b && b.eventId && b.marketId && b.outcomeId && String(b.specifier == null ? "" : b.specifier).trim());
   const ob = x && x.overBook, ub = x && x.underBook;
+  /* AF-NOPRICE-LINE-V1: a listed line with no price (x.noPrice) is still a line: kept, booked, never given a price */
+  const priced = !!x && Number.isFinite(Number(x.over)) && Number.isFinite(Number(x.under)) && Number(x.over) > 1 && Number(x.over) < 100 && Number(x.under) > 1 && Number(x.under) < 100;
   return !!(x && Number.isFinite(Number(x.line)) && !ttIsQuarterLine(Number(x.line)) &&
-    Number.isFinite(Number(x.over)) && Number.isFinite(Number(x.under)) && Number(x.over) > 1 && Number(x.over) < 100 && Number(x.under) > 1 && Number(x.under) < 100 &&
+    (priced || x.noPrice === true) &&
     validBook(ob) && validBook(ub) && String(ob.eventId) === String(ub.eventId) && String(ob.marketId) === String(ub.marketId) &&
     String(ob.specifier) === String(ub.specifier) && String(ob.outcomeId) !== String(ub.outcomeId));
 }
@@ -4511,7 +4513,29 @@ function pickMainLine(markets, mk, eventId, ev) {
   }).filter(Boolean);
   cands.sort((a, b) => a.bal - b.bal || a.line - b.line);
   const ladder = cands.map((c) => ({ line: c.line, over: c.over, under: c.under, overBook: c.overBook, underBook: c.underBook })).sort((a, b) => a.line - b.line);
-  return cands[0] ? { line: cands[0].line, over: cands[0].over, under: cands[0].under, overBook: cands[0].overBook, underBook: cands[0].underBook, ladder } : null;
+  return cands[0] ? { line: cands[0].line, over: cands[0].over, under: cands[0].under, overBook: cands[0].overBook, underBook: cands[0].underBook, ladder } : afUnpricedMainLine(markets, mk, eventId, ev, id);
+}
+/* AF-NOPRICE-LINE-V1 (owner: "Lines without a price are still booked; no line = NO PLAY"). When no line of the market has
+   a price (SportyBet suspended them, or Cloudbet lists them without one, as it did for every American football line on
+   21 Dec 2026) the main line is still taken: the one the book marks favourite (Cloudbet's own main line), else the most
+   balanced listed prices, else the middle line. It carries no price (over/under NaN, noPrice) and books by its ids. */
+function afUnpricedMainLine(markets, mk, eventId, ev, id) {
+  const rows = (Array.isArray(markets) ? markets : []).filter((m) => m && Number(m.id) === Number(id)).map((m) => {
+    const line = afSpecLine(mk, m.specifier);
+    if (!Number.isFinite(line) || ttIsQuarterLine(line) || (!afIsHcp(mk) && !(line > 0))) return null;
+    const outs = Array.isArray(m.outcomes) ? m.outcomes : [];
+    const os = outs.filter((x) => afOutcomeSide(mk, x, ev) === "OVER"), us = outs.filter((x) => afOutcomeSide(mk, x, ev) === "UNDER");
+    if (os.length !== 1 || us.length !== 1 || os[0].id == null || us[0].id == null || !eventId) return null;
+    const spec = m.specifier == null ? "" : String(m.specifier); if (!spec.trim()) return null;
+    const bk = (o) => ({ eventId: String(eventId), marketId: String(m.id), specifier: spec, outcomeId: String(o.id) });
+    const oo = Number(os[0].odds), uo = Number(us[0].odds);
+    return { line, fav: Number(m.favourite) === 1, bal: oo > 1 && uo > 1 ? Math.abs(oo - uo) : Infinity, overBook: bk(os[0]), underBook: bk(us[0]) };
+  }).filter(Boolean);
+  if (!rows.length) return null;
+  rows.sort((a, b) => a.line - b.line);
+  const byBal = rows.slice().sort((a, b) => a.bal - b.bal);
+  const pick = rows.find((r) => r.fav) || (byBal[0].bal < Infinity ? byBal[0] : rows[Math.floor((rows.length - 1) / 2)]);
+  return { line: pick.line, over: NaNv, under: NaNv, overBook: pick.overBook, underBook: pick.underBook, ladder: [], noPrice: true };
 }
 function afLinesFromMarkets(markets, eventId, ev) {
   const out = {};

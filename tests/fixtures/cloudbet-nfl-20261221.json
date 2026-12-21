@@ -1,0 +1,3816 @@
+{
+"_note": "Real Cloudbet answers read 21 Dec 2026 through the ice hockey worker /sporty/catalog (trimmed: 6 markets, 6 selections each; competition: 1 outright + 2 games).",
+"event": {
+"sequence": "1111",
+"id": 37629614,
+"sport": {
+"name": "American Football",
+"key": "american-football"
+},
+"competition": {
+"name": "NFL",
+"key": "american-football-usa-nfl",
+"category": {
+"name": "USA",
+"key": "usa"
+}
+},
+"home": {
+"name": "KC Chiefs",
+"key": "cd94-kansas-city-chiefs",
+"abbreviation": "KC",
+"nationality": "USA",
+"researchId": ""
+},
+"away": {
+"name": "NE Patriots",
+"key": "cd8f-new-england-patriots",
+"abbreviation": "NE",
+"nationality": "USA",
+"researchId": ""
+},
+"players": {
+"c1257e-travis-kelce": {
+"name": "Travis Kelce",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 75134,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c125e0-james-winchester": {
+"name": "James Winchester",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 75232,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c139ef0-rashee-rice": {
+"name": "Rashee Rice",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1285872,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c139f29-marcus-bryant": {
+"name": "Marcus Bryant",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1285929,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13a381-d-arco-perkins-mcallister": {
+"name": "D'Arco Perkins-McAllister",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1287041,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13a3c9-namdi-obiazor": {
+"name": "Namdi Obiazor",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1287113,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13a606-eli-raridon": {
+"name": "Eli Raridon",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1287686,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13a658-kingsley-suamataia": {
+"name": "Kingsley Suamataia",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1287768,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13a77f-felix-anudike-uzomah": {
+"name": "Felix Anudike-Uzomah",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1288063,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13acf8-demario-douglas": {
+"name": "Demario Douglas",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1289464,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13adda-jack-cochrane": {
+"name": "Jack Cochrane",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1289690,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13b001-jaydn-ott": {
+"name": "Jaydn Ott",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1290241,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13b84c-channing-canada": {
+"name": "Channing Canada",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1292364,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13bcf7-deshon-singleton": {
+"name": "DeShon Singleton",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1293559,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13bcf8-emmett-johnson": {
+"name": "Emmett Johnson",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1293560,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13dc1e-julian-ashby": {
+"name": "Julian Ashby",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1301534,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13e8e7-julian-hill": {
+"name": "Julian Hill",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1304807,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13efe9-will-campbell": {
+"name": "Will Campbell",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1306601,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c13f0c1-r-mason-thomas": {
+"name": "R Mason Thomas",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1306817,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1404e2-mansoor-delane": {
+"name": "Mansoor Delane",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1311970,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140801-cyrus-allen": {
+"name": "Cyrus Allen",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1312769,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140842-gabe-jacas": {
+"name": "Gabe Jacas",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1312834,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140857-xavier-nwankpa": {
+"name": "Xavier Nwankpa",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1312855,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140e76-jake-briningstool": {
+"name": "Jake Briningstool",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1314422,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140ea5-hunter-nourzad": {
+"name": "Hunter Nourzad",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1314469,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c140eec-omar-evans": {
+"name": "Omar Evans",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1314540,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c141214-khalil-jacobs": {
+"name": "Khalil Jacobs",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1315348,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c141a69-joshua-farmer": {
+"name": "Joshua Farmer",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1317481,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c141eb1-ashton-gillotte": {
+"name": "Ashton Gillotte",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1318577,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c142716-andres-borregales": {
+"name": "Andres Borregales",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1320726,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c143601-ethan-downs": {
+"name": "Ethan Downs",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1324545,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c14759f-drake-maye": {
+"name": "Drake Maye",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1340831,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1475b8-diego-pounds": {
+"name": "Diego Pounds",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1340856,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c147c7f-karon-prunty": {
+"name": "Karon Prunty",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1342591,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c147f7d-jeffrey-bassa": {
+"name": "Jeffrey Bassa",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1343357,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c14e563-john-michael-gyllenborg": {
+"name": "John Michael Gyllenborg",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1369443,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1aed97-caleb-lomu": {
+"name": "Caleb Lomu",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1764759,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1afafc-peter-woods": {
+"name": "Peter Woods",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1768188,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b16ea-erick-hunter": {
+"name": "Erick Hunter",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1775338,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b171a-jadon-canady": {
+"name": "Jadon Canady",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1775386,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b2670-andrew-armstrong": {
+"name": "Andrew Armstrong",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1779312,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b29fd-leonard-taylor": {
+"name": "Leonard Taylor",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1780221,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b2d56-elijah-ponder": {
+"name": "Elijah Ponder",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1781078,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c1b5493-efton-chism": {
+"name": "Efton Chism",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 1791123,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c215cac-charles-woods": {
+"name": "Charles Woods",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 2186412,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c224baa-jeff-caldwell": {
+"name": "Jeff Caldwell",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 2247594,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c224bab-nick-bolton": {
+"name": "Nick Bolton",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 2247595,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c224bac-melvin-smith": {
+"name": "Melvin Smith",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 2247596,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c22556a-dametrious-crownover": {
+"name": "Dametrious Crownover",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 2250090,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c27508-daquan-jones": {
+"name": "Daquan Jones",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 161032,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c2b944-justin-tucker": {
+"name": "Justin Tucker",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 178500,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c59f73-hunter-henry": {
+"name": "Hunter Henry",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 368499,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c5cc37-kevin-byard": {
+"name": "Kevin Byard",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 379959,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c5cdf5-emmanuel-ogbah": {
+"name": "Emmanuel Ogbah",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 380405,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c832a1-carlton-davis": {
+"name": "Carlton Davis",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537249,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c832b9-harrison-butker": {
+"name": "Harrison Butker",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537273,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c83314-robert-spillane": {
+"name": "Robert Spillane",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537364,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c83383-mitch-wishnowsky": {
+"name": "Mitch Wishnowsky",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537475,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c833b7-matt-pryor": {
+"name": "Matt Pryor",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537527,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c83489-fred-johnson": {
+"name": "Fred Johnson",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537737,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c834bb-drue-tranquill": {
+"name": "Drue Tranquill",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537787,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c834d3-dre-mont-jones": {
+"name": "Dre'Mont Jones",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 537811,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c87686-mack-hollins": {
+"name": "Mack Hollins",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 554630,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c9a788-patrick-mahomes": {
+"name": "Patrick Mahomes",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 632712,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"c9aa0c-harold-landry": {
+"name": "Harold Landry",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 633356,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"ca10e1-kristian-fulton": {
+"name": "Kristian Fulton",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 659681,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"ca10f2-alohi-gilman": {
+"name": "Alohi Gilman",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 659698,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"ca4f62-reggie-gilliam": {
+"name": "Reggie Gilliam",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 675682,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf0e6-justin-fields": {
+"name": "Justin Fields",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 782566,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf0f9-khyiris-tonga": {
+"name": "Khyiris Tonga",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 782585,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf10e-milton-williams": {
+"name": "Milton Williams",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 782606,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf30e-christian-barmore": {
+"name": "Christian Barmore",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 783118,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf311-rhamondre-stevenson": {
+"name": "Rhamondre Stevenson",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 783121,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbf954-alijah-vera-tucker": {
+"name": "Alijah Vera-Tucker",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 784724,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbfa7f-christian-elliss": {
+"name": "Christian Elliss",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 785023,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbfb41-creed-humphrey": {
+"name": "Creed Humphrey",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 785217,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbfb44-trey-smith": {
+"name": "Trey Smith",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 785220,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbfb46-noah-gray": {
+"name": "Noah Gray",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 785222,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cbfd41-jaylon-moore": {
+"name": "Jaylon Moore",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 785729,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc0aec-darius-muasau": {
+"name": "Darius Muasau",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 789228,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc106b-lan-larison": {
+"name": "Lan Larison",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 790635,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc1325-eric-gregory": {
+"name": "Eric Gregory",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 791333,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc14ca-kahlil-benson": {
+"name": "Kahlil Benson",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 791754,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc1616-george-karlaftis": {
+"name": "George Karlaftis",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 792086,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc1771-jared-wilson": {
+"name": "Jared Wilson",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 792433,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc17c2-john-fitzpatrick": {
+"name": "John FitzPatrick",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 792514,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc17d5-chris-roland": {
+"name": "Chris Roland",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 792533,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2221-cameron-latu": {
+"name": "Cameron Latu",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 795169,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc245e-corey-durden": {
+"name": "Corey Durden",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 795742,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2916-kyle-williams": {
+"name": "Kyle Williams",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 796950,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2928-nohl-williams": {
+"name": "Nohl Williams",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 796968,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2a1a-marcus-jones": {
+"name": "Marcus Jones",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 797210,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2a7e-behren-morton": {
+"name": "Behren Morton",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 797310,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2c29-jimmy-holiday": {
+"name": "Jimmy Holiday",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 797737,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2c35-bryson-eason": {
+"name": "Bryson Eason",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 797749,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2d32-omarr-norman-lott": {
+"name": "Omarr Norman-Lott",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798002,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2d67-chamarri-conner": {
+"name": "Chamarri Conner",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798055,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2dd8-josh-downs": {
+"name": "Josh Downs",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798168,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2e16-joshua-ezeudu": {
+"name": "Joshua Ezeudu",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798230,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2e3b-kenneth-walker": {
+"name": "Kenneth Walker",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798267,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc2f2d-christian-gonzalez": {
+"name": "Christian Gonzalez",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 798509,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc321b-xavier-worthy": {
+"name": "Xavier Worthy",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 799259,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc32c9-mike-caliendo": {
+"name": "Mike Caliendo",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 799433,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3509-tyreke-smith": {
+"name": "Tyreke Smith",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 800009,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc368f-jaylen-reed": {
+"name": "Jaylen Reed",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 800399,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc38c6-ethan-driskell": {
+"name": "Ethan Driskell",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 800966,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3aaa-brenden-schooler": {
+"name": "Brenden Schooler",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 801450,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3bdf-tommy-devito": {
+"name": "Tommy DeVito",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 801759,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3dbb-cooper-mcdonald": {
+"name": "Cooper McDonald",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802235,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3dfd-garrett-nussmeier": {
+"name": "Garrett Nussmeier",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802301,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3e10-corey-kiner": {
+"name": "Corey Kiner",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802320,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3e9d-jaden-hicks": {
+"name": "Jaden Hicks",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802461,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3f70-craig-woodson": {
+"name": "Craig Woodson",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802672,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc3fc4-romeo-doubs": {
+"name": "Romeo Doubs",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802756,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc4029-matt-araiza": {
+"name": "Matt Araiza",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 802857,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc45e3-walter-rouse": {
+"name": "Walter Rouse",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 804323,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc4ad5-ben-brown": {
+"name": "Ben Brown",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 805589,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc5158-marcus-harris": {
+"name": "Marcus Harris",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 807256,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc52d6-myles-montgomery": {
+"name": "Myles Montgomery",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 807638,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc52e4-lorenz-metz": {
+"name": "Lorenz Metz",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 807652,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cc5311-mike-brown": {
+"name": "Mike Brown",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 807697,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cf218-chris-jones": {
+"name": "Chris Jones",
+"team": "HOME",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 61976,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+},
+"cf842-morgan-moses": {
+"name": "Morgan Moses",
+"team": "AWAY",
+"position": {
+"name": "",
+"key": ""
+},
+"id": 63554,
+"nationality": "",
+"key": "",
+"researchId": "",
+"runnerData": {
+"stallDraw": 0,
+"clothNumber": 0,
+"clothImage": "",
+"weight": 0,
+"age": 0,
+"trainer": "",
+"jockey": "",
+"owner": "",
+"form": "",
+"withdrawn": "",
+"position": 0
+}
+}
+},
+"status": "TRADING",
+"name": "KC Chiefs v NE Patriots",
+"key": "cd94-kansas-city-chiefs-v-cd8f-new-england-patriots",
+"cutoffTime": "2026-12-22T01:15:00Z",
+"metadata": {
+"opinions": {},
+"opinion": []
+},
+"type": "EVENT_TYPE_EVENT",
+"settlement": {},
+"resultedTime": "",
+"gradingDuration": 15,
+"endTime": "",
+"markets": {
+"american_football.totals": {
+"submarkets": {
+"period=ot&period=ft": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "total=37",
+"marketUrl": "american_football.totals/over?total=37",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=37",
+"marketUrl": "american_football.totals/under?total=37",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "total=30.5",
+"marketUrl": "american_football.totals/over?total=30.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=30.5",
+"marketUrl": "american_football.totals/under?total=30.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "total=34.5",
+"marketUrl": "american_football.totals/over?total=34.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=34.5",
+"marketUrl": "american_football.totals/under?total=34.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+}
+}
+},
+"american_football.totals_period_first_half": {
+"submarkets": {
+"period=1h": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "total=18.5",
+"marketUrl": "american_football.totals_period_first_half/over?total=18.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=18.5",
+"marketUrl": "american_football.totals_period_first_half/under?total=18.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "total=17",
+"marketUrl": "american_football.totals_period_first_half/over?total=17",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=17",
+"marketUrl": "american_football.totals_period_first_half/under?total=17",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "total=17.5",
+"marketUrl": "american_football.totals_period_first_half/over?total=17.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=17.5",
+"marketUrl": "american_football.totals_period_first_half/under?total=17.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+}
+}
+},
+"american_football.team_totals": {
+"submarkets": {
+"period=ot&period=ft&team=away": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "team=away&total=13.5",
+"marketUrl": "american_football.team_totals/over?team=away&total=13.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "team=away&total=13.5",
+"marketUrl": "american_football.team_totals/under?team=away&total=13.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+},
+"period=ot&period=ft&team=home": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "team=home&total=24.5",
+"marketUrl": "american_football.team_totals/over?team=home&total=24.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "team=home&total=24.5",
+"marketUrl": "american_football.team_totals/under?team=home&total=24.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+}
+}
+},
+"american_football.handicap": {
+"submarkets": {
+"period=ot&period=ft": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "home",
+"params": "handicap=-10.5",
+"marketUrl": "american_football.handicap/home?handicap=-10.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "away",
+"params": "handicap=-10.5",
+"marketUrl": "american_football.handicap/away?handicap=-10.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "home",
+"params": "handicap=-17.5",
+"marketUrl": "american_football.handicap/home?handicap=-17.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "away",
+"params": "handicap=-17.5",
+"marketUrl": "american_football.handicap/away?handicap=-17.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "home",
+"params": "handicap=-13",
+"marketUrl": "american_football.handicap/home?handicap=-13",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "away",
+"params": "handicap=-13",
+"marketUrl": "american_football.handicap/away?handicap=-13",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+}
+}
+},
+"american_football.quarter_total": {
+"submarkets": {
+"period=q1": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "quarter=1&total=7",
+"marketUrl": "american_football.quarter_total/over?quarter=1&total=7",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=1&total=7",
+"marketUrl": "american_football.quarter_total/under?quarter=1&total=7",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=1&total=6.5",
+"marketUrl": "american_football.quarter_total/over?quarter=1&total=6.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=1&total=6.5",
+"marketUrl": "american_football.quarter_total/under?quarter=1&total=6.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=1&total=7.5",
+"marketUrl": "american_football.quarter_total/over?quarter=1&total=7.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=1&total=7.5",
+"marketUrl": "american_football.quarter_total/under?quarter=1&total=7.5",
+"price": 0,
+"minStake": 0.1,
+"maxStake": 0,
+"probability": 0,
+"status": "SELECTION_DISABLED",
+"side": "BACK"
+}
+]
+},
+"period=q2": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "quarter=2&total=10.5",
+"marketUrl": "american_football.quarter_total/over?quarter=2&total=10.5",
+"price": 2,
+"minStake": 0.1,
+"maxStake": 3601.5,
+"probability": 0.459,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=2&total=10.5",
+"marketUrl": "american_football.quarter_total/under?quarter=2&total=10.5",
+"price": 1.7,
+"minStake": 0.1,
+"maxStake": 5145,
+"probability": 0.541,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=2&total=4.5",
+"marketUrl": "american_football.quarter_total/over?quarter=2&total=4.5",
+"price": 1.15,
+"minStake": 0.1,
+"maxStake": 24010,
+"probability": 0.798,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=2&total=4.5",
+"marketUrl": "american_football.quarter_total/under?quarter=2&total=4.5",
+"price": 4.55,
+"minStake": 0.1,
+"maxStake": 1014.50678,
+"probability": 0.202,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=2&total=7.5",
+"marketUrl": "american_football.quarter_total/over?quarter=2&total=7.5",
+"price": 1.46,
+"minStake": 0.1,
+"maxStake": 7829.3474,
+"probability": 0.627,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=2&total=7.5",
+"marketUrl": "american_football.quarter_total/under?quarter=2&total=7.5",
+"price": 2.45,
+"minStake": 0.1,
+"maxStake": 2483.79236,
+"probability": 0.373,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+}
+]
+},
+"period=q3": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "quarter=3&total=6.5",
+"marketUrl": "american_football.quarter_total/over?quarter=3&total=6.5",
+"price": 1.54,
+"minStake": 0.1,
+"maxStake": 6669.4439,
+"probability": 0.594,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=3&total=6.5",
+"marketUrl": "american_football.quarter_total/under?quarter=3&total=6.5",
+"price": 2.25,
+"minStake": 0.1,
+"maxStake": 2881.2,
+"probability": 0.406,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=3&total=0.5",
+"marketUrl": "american_football.quarter_total/over?quarter=3&total=0.5",
+"price": 1.16,
+"minStake": 0.1,
+"maxStake": 22509.375,
+"probability": 0.788,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=3&total=0.5",
+"marketUrl": "american_football.quarter_total/under?quarter=3&total=0.5",
+"price": 4.3,
+"minStake": 0.1,
+"maxStake": 1091.36328,
+"probability": 0.212,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=3&total=3.5",
+"marketUrl": "american_football.quarter_total/over?quarter=3&total=3.5",
+"price": 1.43,
+"minStake": 0.1,
+"maxStake": 8375.58078,
+"probability": 0.641,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=3&total=3.5",
+"marketUrl": "american_football.quarter_total/under?quarter=3&total=3.5",
+"price": 2.55,
+"minStake": 0.1,
+"maxStake": 2323.54766,
+"probability": 0.359,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+}
+]
+},
+"period=q4": {
+"sequence": "1111",
+"selections": [
+{
+"outcome": "over",
+"params": "quarter=4&total=9.5",
+"marketUrl": "american_football.quarter_total/over?quarter=4&total=9.5",
+"price": 1.78,
+"minStake": 0.1,
+"maxStake": 4617.30724,
+"probability": 0.516,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=4&total=9.5",
+"marketUrl": "american_football.quarter_total/under?quarter=4&total=9.5",
+"price": 1.9,
+"minStake": 0.1,
+"maxStake": 4001.66634,
+"probability": 0.484,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=4&total=3.5",
+"marketUrl": "american_football.quarter_total/over?quarter=4&total=3.5",
+"price": 1.22,
+"minStake": 0.1,
+"maxStake": 16370.4541,
+"probability": 0.749,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=4&total=3.5",
+"marketUrl": "american_football.quarter_total/under?quarter=4&total=3.5",
+"price": 3.65,
+"minStake": 0.1,
+"maxStake": 1359.05616,
+"probability": 0.251,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "over",
+"params": "quarter=4&total=6.5",
+"marketUrl": "american_football.quarter_total/over?quarter=4&total=6.5",
+"price": 1.31,
+"minStake": 0.1,
+"maxStake": 11617.74124,
+"probability": 0.7,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "quarter=4&total=6.5",
+"marketUrl": "american_football.quarter_total/under?quarter=4&total=6.5",
+"price": 3.05,
+"minStake": 0.1,
+"maxStake": 1756.82836,
+"probability": 0.3,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+}
+]
+}
+}
+},
+"american_football.totals_period_second_half": {
+"submarkets": {
+"period=2h&period=1h&period=ot&period=q1&period=q2": {
+"sequence": "1110",
+"selections": [
+{
+"outcome": "over",
+"params": "total=17.5",
+"marketUrl": "american_football.totals_period_second_half/over?total=17.5",
+"price": 2.03,
+"minStake": 0.1,
+"maxStake": 4195.92194,
+"probability": 0.457,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+},
+{
+"outcome": "under",
+"params": "total=17.5",
+"marketUrl": "american_football.totals_period_second_half/under?total=17.5",
+"price": 1.71,
+"minStake": 0.1,
+"maxStake": 6087.04166,
+"probability": 0.543,
+"status": "SELECTION_ENABLED",
+"side": "BACK"
+}
+]
+}
+}
+}
+}
+},
+"competition": {
+"name": "NFL",
+"key": "american-football-usa-nfl",
+"sport": {
+"name": "American Football",
+"key": "american-football"
+},
+"category": {
+"name": "USA",
+"key": "usa"
+},
+"events": [
+{
+"sequence": "2894",
+"id": 32985389,
+"home": null,
+"away": null,
+"players": {},
+"status": "TRADING",
+"markets": {},
+"name": "2026/27 - AFC Conference - Winner",
+"key": "o1f7512d-nfl-afc-conference-winner",
+"cutoffTime": "2026-12-22T01:15:00Z",
+"metadata": {
+"opinions": {},
+"opinion": []
+},
+"type": "EVENT_TYPE_OUTRIGHT"
+},
+{
+"sequence": "1111",
+"id": 37629614,
+"home": {
+"name": "KC Chiefs",
+"key": "cd94-kansas-city-chiefs",
+"abbreviation": "KC",
+"nationality": "USA",
+"researchId": ""
+},
+"away": {
+"name": "NE Patriots",
+"key": "cd8f-new-england-patriots",
+"abbreviation": "NE",
+"nationality": "USA",
+"researchId": ""
+},
+"players": {},
+"status": "TRADING",
+"markets": {},
+"name": "KC Chiefs v NE Patriots",
+"key": "cd94-kansas-city-chiefs-v-cd8f-new-england-patriots",
+"cutoffTime": "2026-12-22T01:15:00Z",
+"metadata": {
+"opinions": {},
+"opinion": []
+},
+"type": "EVENT_TYPE_EVENT"
+},
+{
+"sequence": "133",
+"id": 34512658,
+"home": {
+"name": "PHI Eagles",
+"key": "cda5-philadelphia-eagles",
+"abbreviation": "PHI",
+"nationality": "USA",
+"researchId": ""
+},
+"away": {
+"name": "HOU Texans",
+"key": "cd8c-houston-texans",
+"abbreviation": "HOU",
+"nationality": "USA",
+"researchId": ""
+},
+"players": {},
+"status": "TRADING",
+"markets": {},
+"name": "PHI Eagles v HOU Texans",
+"key": "cda5-philadelphia-eagles-v-cd8c-houston-texans",
+"cutoffTime": "2026-12-25T01:15:00Z",
+"metadata": {
+"opinions": {},
+"opinion": []
+},
+"type": "EVENT_TYPE_EVENT"
+}
+]
+}
+}

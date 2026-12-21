@@ -20,6 +20,7 @@
 import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, PREFIX } from "./store.js";
 import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
+import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, FALLBACK_AGE_MS, SUP_KEY } from "./cb-fallback.js"; /* AF-CB-FALLBACK-V1 */
 import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames, gamesOf, leagueNumbers, headToHead, espnState, validFinal } from "./espn.js";
 
 export const LEGACY_BUILD = "af-routes-1.0.0";
@@ -120,13 +121,16 @@ export function tagEspn(events, games) {
 }
 const listText = (L, events, at, tid) => JSON.stringify({ id: tid || "", key: L.key, name: L.name.split(" - ").slice(1).join(" - "), categoryName: L.name.split(" - ")[0], at, events });
 export async function writeLists(env, snap) {
-  const by = snapshotByLeague(snap, Date.now()), res = {};
+  const now = Date.now(), by = snapshotByLeague(snap, now), res = {};
+  /* AF-CB-FALLBACK-V1: while the snapshot is old, the Cloudbet supplement's games the snapshot does not hold are added */
+  const sup = cbKeyed(env) && snapshotAgeMs(snap, now) > FALLBACK_AGE_MS ? (await getJson(env, SUP_KEY, null)).value : null;
   for (const L of AF_LEAGUES) {
     const games = (await loadSched(env, L.key)).concat(await loadFinals(env, L.key));
-    const tagged = tagEspn(by[L.key], games);
-    const tid = Object.entries(snap.tids || {}).filter(([k]) => k.startsWith(L.key + "|")).map(([, v]) => v)[0] || "";
-    await putText(env, K.list(L.key), listText(L, tagged.events, snap.at, tid));
-    res[L.key] = { events: tagged.events.length, espnMatched: tagged.matched, unmatched: tagged.unmatched };
+    const evs = sup ? withSupplement(by[L.key], sup, L.key, now) : by[L.key];
+    const tagged = tagEspn(evs, games);
+    const tid = Object.entries((snap && snap.tids) || {}).filter(([k]) => k.startsWith(L.key + "|")).map(([, v]) => v)[0] || "";
+    await putText(env, K.list(L.key), listText(L, tagged.events, snap ? snap.at : null, tid));
+    res[L.key] = { events: tagged.events.length, cloudbet: tagged.events.filter((e) => e.src === "cloudbet").length, espnMatched: tagged.matched, unmatched: tagged.unmatched };
   }
   return res;
 }
@@ -167,6 +171,12 @@ export async function legacyCron(env, when, espnStep) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };
   const now = when || Date.now(), out = {};
   if (espnStep) { try { out.espn = await espnStep(env, now); } catch (e) { out.espn = { error: String(e && e.message || e) }; } }
+  /* AF-CB-FALLBACK-V1: before the gate is asked, so the lists keep their Cloudbet games while SportyBet is refusing */
+  try {
+    const s0 = (await getJson(env, K.snap, null)).value, snap0 = s0 && s0.v === 2 ? s0 : null;
+    out.cloudbet = await cbStep(env, now, snap0, leagueOfName);
+    if (out.cloudbet.changed) { delete out.cloudbet.changed; out.lists = await writeLists(env, snap0); }
+  } catch (e) { out.cloudbet = { error: String(e && e.message || e) }; }
   const g = await gateStatus(env);
   if (now < (g.pausedUntil || 0)) return Object.assign(out, { skipped: "gate_paused", until: g.pausedUntil });
   if ((g.nextAt || 0) - now > 55e3) return Object.assign(out, { skipped: "gate_busy", nextAt: g.nextAt });
@@ -248,7 +258,13 @@ async function healthRoute(env, build) {
   }
   return jres({ ok: true, build, routes: LEGACY_BUILD, sport: SPORT, markets: LIST_MARKETS, store: hasStore(env), gate: Object.assign({ mode: gateMode(env), baseGapMin: GAP_MS / 60e3 }, await gateStatus(env)), caps: s.caps,
     snapshot: snap ? { at: snap.at, totalNum: snap.totalNum, nPages: snap.nPages, pagesHeld: Object.keys(snap.pages || {}).length, upcoming: byLg ? Object.fromEntries(AF_LEAGUES.map((L) => [L.name, byLg[L.key].length])) : null, tournaments: snap.tids, otherTournaments: snap.other, sample: snap.sample || null } : null,
-    espn, jobs: (s.jobs || []).slice(0, 12) });
+    espn, cloudbet: await cbHealth(env, snap), jobs: (s.jobs || []).slice(0, 12) });
+}
+/* AF-CB-FALLBACK-V1: what /af/health says about the Cloudbet backup */
+async function cbHealth(env, snap) {
+  const now = Date.now(), age = snapshotAgeMs(snap, now), sup = (await getJson(env, SUP_KEY, null)).value;
+  return { keyed: cbKeyed(env), fallbackAfterMin: FALLBACK_AGE_MS / 60e3, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null, inUse: cbKeyed(env) && age > FALLBACK_AGE_MS,
+    supplement: sup ? { at: sup.at, games: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors, byLeague: AF_LEAGUES.reduce((o, L) => { o[L.key] = (sup.events || []).filter((e) => e.lk === L.key).length; return o; }, {}) } : null };
 }
 /* Returns a Response for the page's routes, or null when the path is not one of them. */
 export async function legacyRoute(request, env, ctx, build) {
