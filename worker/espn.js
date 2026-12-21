@@ -178,7 +178,7 @@ const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const sdv = (a) => { if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) * (x - m), 0) / (a.length - 1)); };
 const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
 export function leagueNumbers(finals) {
-  const ok = (finals || []).filter(validFinal), tot = [], tot1 = [], team = [], team1 = [], mar = [], mar1 = [], homeMar = [], homeMar1 = [];
+  const ok = (finals || []).filter((r) => validFinal(r) && r.ty !== 1), tot = [], tot1 = [], team = [], team1 = [], mar = [], mar1 = [], homeMar = [], homeMar1 = [];
   ok.forEach((r) => {
     const h1 = h1Of(r); tot.push(r.hs + r.as); tot1.push(h1[0] + h1[1]); team.push(r.hs, r.as); team1.push(h1[0], h1[1]); mar.push(r.hs - r.as); mar1.push(h1[0] - h1[1]);
     if (!r.ns) { homeMar.push(r.hs - r.as); homeMar1.push(h1[0] - h1[1]); }
@@ -194,7 +194,8 @@ export function teamView(r, tid) {
   return { id: r.id, t: r.t, home, ns: !!r.ns, opp: home ? r.a.id : r.h.id, oppName: home ? r.a.n : r.h.n, pf: home ? r.hs : r.as, pa: home ? r.as : r.hs, pf1: home ? h1[0] : h1[1], pa1: home ? h1[1] : h1[0], ot: r.ot || 0, ty: r.ty };
 }
 export function lastGames(finals, tid, before, n) {
-  return (finals || []).filter((r) => validFinal(r) && r.t < before && (r.h.id === tid || r.a.id === tid)).sort((a, b) => b.t - a.t).slice(0, n || 10).map((r) => teamView(r, tid));
+  /* preseason games (ty 1) are left out: starters barely play, so they say little about the team */
+  return (finals || []).filter((r) => validFinal(r) && r.ty !== 1 && r.t < before && (r.h.id === tid || r.a.id === tid)).sort((a, b) => b.t - a.t).slice(0, n || 10).map((r) => teamView(r, tid));
 }
 /* every final of the league in which at least one of `tids` played (the games behind each team's opponent strengths) */
 export function gamesOf(finals, tids, before) {
@@ -220,7 +221,7 @@ export function summaryRow(body, id) {
 export async function headToHead(env, L, homeId, awayId, before, fetchImpl) {
   const finals = await loadFinals(env, L.key);
   const seen = new Set(), meetings = [];
-  const add = (r) => { if (!r || seen.has(r.id) || !(r.t < before) || !validFinal(r)) return; const pair = new Set([r.h.id, r.a.id]); if (!pair.has(homeId) || !pair.has(awayId)) return; seen.add(r.id); meetings.push(r); };
+  const add = (r) => { if (!r || seen.has(r.id) || !(r.t < before) || !validFinal(r) || r.ty === 1) return; const pair = new Set([r.h.id, r.a.id]); if (!pair.has(homeId) || !pair.has(awayId)) return; seen.add(r.id); meetings.push(r); };
   finals.forEach(add);
   const errors = []; let requests = 0;
   for (let s = seasonOf(before), i = 0; i < H2H_SEASONS && meetings.length < H2H_MAX; i++, s--) {

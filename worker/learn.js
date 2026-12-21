@@ -1,7 +1,7 @@
 /* TT-LEARN-V1 (owner orders 19 Dec 2026: "settled no-play games with lines count toward learner requirements" and
    "learners fully automatic ... with a change log"). The American football learner (AF-ENGINE-V1), run by this worker:
 
-     POST /tt/learn {rows:[...]}   the page (your runs, Auto Parlay and the hourly whole-slate run) sends one row per
+     POST /af/learn {rows:[...]}   the page (your runs, Auto Parlay and the hourly whole-slate run) sends one row per
                                    match and market it predicted on a real SportyBet line, NO PLAY rows included.
      cron, every 10 min (:05 :15 ...)  settles those rows from the same ESPN finals the tracked picks use (never SportyBet).
      cron, 02:25 UTC daily         re-checks each league + market minimum edge (the "threshold"):
@@ -12,7 +12,7 @@
                                      - after a change, the next 20+ qualifying rows are checked: if the new value lost
                                        money and did worse than the old one would have, it is rolled back
                                      - every change and rollback is written to the change log the learner page shows.
-     GET  /tt/thresholds           {ok, modelVersion, dataVersion:"any", thresholds:{leagues:{"<league>":{"225":{v},...}}},
+     GET  /af/thresholds           {ok, modelVersion, dataVersion:"any", thresholds:{leagues:{"<league>":{"225":{v},...}}},
                                     changelog, rules, counts}  (the page keeps its own value when there is none)
    Rows are kept 120 days, then deleted. Rows only count for the model version that made them. */
 import { getJson, putJson, update, list, del } from "./store.js";

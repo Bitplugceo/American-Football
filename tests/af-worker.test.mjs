@@ -129,5 +129,12 @@ const h = await E.headToHead(env2, E.LEAGUE_BY_KEY.nfl, "30", "23", now, h2hFetc
 
 ok(h.meetings.length === 2 && h.meetings[0].id === "m1" && h.meetings[1].id === "401700001" && E.validFinal(h.meetings[1]) && JSON.stringify(E.h1Of(h.meetings[1])) === "[10,10]", "head to head: the stored meeting plus an older season's meeting with its 1st half from the summary");
 
+/* preseason (ESPN season type 1) is left out of the league numbers, a team's last 10 and head to head */
+{
+  const pre = Object.assign(mk("p1", "30", "23", 60, 55, 2), { ty: 1 }), withPre = fin3.concat([pre]).sort((a, b) => a.t - b.t);
+  const lgN = E.leagueNumbers(withPre), last = E.lastGames(withPre, "30", now, 10);
+  ok(lgN.n === fin3.length && last.every((x) => x.id !== "p1") && last.length === 10, "preseason game left out of league numbers and last 10");
+}
+
 console.log("af worker tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);
