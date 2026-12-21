@@ -1,4 +1,4 @@
-name: Deploy table tennis worker
+name: Deploy American football worker
 
 on:
   push:
@@ -22,19 +22,13 @@ jobs:
 
       - name: Test the worker before deploying
         run: |
-          node tests/model.test.mjs
-          node tests/data.test.mjs
-          node tests/identity.test.mjs
-          node tests/live-shapes.test.mjs
-          node tests/worker.test.mjs
-          node tests/legacy.test.mjs
+          node tests/af-worker.test.mjs
+          node tests/picks.test.mjs
+          node tests/learn.test.mjs
+          node tests/league-trust.test.mjs
           node tests/gate-turns.test.mjs
           node tests/book.test.mjs
           node tests/usage.test.mjs
-          node tests/pagesize.test.mjs
-          node tests/cb-fallback.test.mjs
-          node tests/league-trust.test.mjs
-          node tests/picks.test.mjs
 
       # The table tennis worker deploys to the Cloudflare account named by these secrets. Two repo secrets point the deploy at it:
       #   CLOUDFLARE_ACCOUNT_ID  the account's Account ID (32 hex characters)
@@ -124,6 +118,6 @@ jobs:
         run: |
           sleep 10
           curl -s "$URL/health" | head -c 600; echo
-          curl -s "$URL/tt/health" | head -c 1500; echo
+          curl -s "$URL/af/health" | head -c 1500; echo
           curl -s "$URL/usage/v1"; echo
           curl -s "$URL/lock/v1/check"; echo

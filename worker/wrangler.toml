@@ -1,12 +1,12 @@
-# Table tennis engine v3 backend. Deployed by .github/workflows/deploy-tt-worker.yml.
-# A new worker name on purpose: it never overwrites the existing tt-engine worker the current page uses.
+# American football engine backend (AF-ENGINE-V1). Deployed by .github/workflows/deploy-tt-worker.yml.
+# The script name stays: the ice hockey worker sends its SportyBet requests through this script's gate (TtGate).
 name = "thebetceo-tabletennis"
-main = "tt-worker.js"
+main = "af-worker.js"
 compatibility_date = "2026-12-05"
 workers_dev = true
 
-# Finals archive (per day), ratings (per league), upcoming snapshot, prediction ledger, params, evidence.
-# Every key lives under tt/v3/. The deploy workflow creates the bucket if it is missing.
+# ESPN finals and schedule, the SportyBet upcoming snapshot, tracked picks, learner rows (at most 120 days).
+# Every key lives under af/v1/. The deploy workflow creates the bucket if it is missing.
 [[r2_buckets]]
 binding = "TT_BUCKET"
 bucket_name = "thebetceo-tabletennis"
@@ -21,7 +21,6 @@ class_name = "TtGate"
 tag = "v1"
 new_sqlite_classes = ["TtGate"]
 
-# Every 5 minutes; cronPass() decides what runs: snapshot every 10 min, results + model every 15 min,
-# backfill at :05 and :35.
+# Every 5 minutes: ESPN reads, at most one SportyBet request (the upcoming list), settlement, learner.
 [triggers]
 crons = ["*/5 * * * *"]

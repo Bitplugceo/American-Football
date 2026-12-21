@@ -1,7 +1,8 @@
-/* R2 JSON store for the table tennis worker (bucket binding TT_BUCKET, every key under tt/v3/).
+/* R2 JSON store for the American football worker (bucket binding TT_BUCKET, every key under af/v1/; the table tennis
+   keys under tt/v3/ are not read any more).
    update() is read-modify-write guarded by the object's etag, retried on a concurrent write, so two
    devices syncing picks at the same moment cannot silently drop each other's rows. */
-export const PREFIX = "tt/v3/";
+export const PREFIX = "af/v1/";
 
 export function hasStore(env) { return !!(env && env.TT_BUCKET && typeof env.TT_BUCKET.get === "function"); }
 

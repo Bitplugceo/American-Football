@@ -1,11 +1,10 @@
 /* TT-LEARN-V1 (owner orders 19 Dec 2026: "settled no-play games with lines count toward learner requirements" and
-   "learners fully automatic ... with a change log"). The table tennis learner, run by this worker on its own:
+   "learners fully automatic ... with a change log"). The American football learner (AF-ENGINE-V1), run by this worker:
 
      POST /tt/learn {rows:[...]}   the page (your runs, Auto Parlay and the hourly whole-slate run) sends one row per
                                    match and market it predicted on a real SportyBet line, NO PLAY rows included.
-     cron, every 10 min (:05 :15 ...)  settles those rows from the same finals the tracked picks use (stored Setka
-                                   finals, Sportradar for Liga Pro / Elite; never SportyBet).
-     cron, 02:25 UTC daily         re-checks each league + best-of + market minimum edge (the "threshold"):
+     cron, every 10 min (:05 :15 ...)  settles those rows from the same ESPN finals the tracked picks use (never SportyBet).
+     cron, 02:25 UTC daily         re-checks each league + market minimum edge (the "threshold"):
                                      - needs 50+ settled rows with a line (wins and losses, NO PLAY rows included)
                                      - candidates are the current value and ±0.25 / ±0.5 (never more per change)
                                      - fitted on the older 70 %, kept only if it also beats the current value on the
@@ -13,18 +12,16 @@
                                      - after a change, the next 20+ qualifying rows are checked: if the new value lost
                                        money and did worse than the old one would have, it is rolled back
                                      - every change and rollback is written to the change log the learner page shows.
-     GET  /tt/thresholds           {ok, modelVersion, dataVersion:"any", thresholds:{leagues:{"<league>|bo<n>":{"238":{v},...}}},
+     GET  /tt/thresholds           {ok, modelVersion, dataVersion:"any", thresholds:{leagues:{"<league>":{"225":{v},...}}},
                                     changelog, rules, counts}  (the page keeps its own value when there is none)
    Rows are kept 120 days, then deleted. Rows only count for the model version that made them. */
 import { getJson, putJson, update, list, del } from "./store.js";
-import { findStoredFinal } from "./legacy.js";
-import { verdict, finalFromSporty, finalFromGismo } from "./picks.js";
+import { verdict, finalsLookup, AF_MARKETS, MARKET_IDS } from "./settle.js";
 import { evaluateLeagues, LEAGUE_TRUST_RULES } from "./league-trust.js"; /* LEAGUE-TRUST-V1 */
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-const GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
 export const LEARN_RULES = Object.freeze({ minRows: 50, maxStep: 0.5, steps: [-0.5, -0.25, 0, 0.25, 0.5], trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, rollbackAfter: 20, windowDays: 60, keepDays: 120, defaultOdds: 1.80 }); /* LEARN-NOPRICE-V1: a row with a line but no price counts at 1.80, as in every engine */
-export const LEARN_SETTLE_AFTER_MS = 20 * 60e3, LEARN_SETTLE_DAYS = 3, LEARN_MAX_GISMO = 15;
+export const LEARN_SETTLE_AFTER_MS = 3 * 3600e3, LEARN_SETTLE_DAYS = 9, LEARN_VOID_AFTER_MS = 7 * DAY;
 const key = (d) => "learn/" + d + ".json";
 const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v));
 
@@ -32,14 +29,16 @@ const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v))
 export function cleanLearnRow(x, now) {
   if (!x || typeof x !== "object") return null;
   const id = String(x.id || ""), mk = String(x.mk || ""), t = num(x.t), line = num(x.line), edge = num(x.edge), need = num(x.need), thr = num(x.thr), base = num(x.base), at = num(x.at) || now;
-  if (!/^sr:match:[\w|+=-]{1,80}$/.test(id) || !["ft", "h1"].includes(mk) || !(t > 0) || !Number.isFinite(line) || !Number.isFinite(edge)) return null;
+  const lk = String(x.lk || ""), espnId = String(x.espnId || ""), hid = String(x.hid || "");
+  if (!/^sr:match:[\w|+=-]{1,80}$/.test(id) || !AF_MARKETS.includes(mk) || !(t > 0) || !Number.isFinite(line) || !Number.isFinite(edge)) return null;
+  if (!/^(nfl|ncaaf)$/.test(lk) || !/^\d{1,12}$/.test(espnId) || !/^\d{1,8}$/.test(hid)) return null;
   if (!(need > 0) || !(thr > 0) || !(base > 0)) return null;
   if (at > t) return null; /* made after the start: not a prematch prediction */
-  if (t < now - 2 * DAY || t > now + 3 * DAY) return null;
-  const bo = num(x.bo), price = num(x.price), proj = num(x.proj);
+  if (t < now - 2 * DAY || t > now + 8 * DAY) return null;
+  const price = num(x.price), proj = num(x.proj);
   return { id, mk, t, line, edge: Math.round(edge * 100) / 100, need: Math.round(need * 1000) / 1000, thr: Math.round(thr * 1000) / 1000, base: Math.round(base * 1000) / 1000,
     proj: Number.isFinite(proj) ? Math.round(proj * 10) / 10 : null, side: edge > 0 ? "OVER" : "UNDER", play: x.play === true, use: x.use !== false,
-    price: price > 1 && price < 20 ? price : null, lg: String(x.lg || "").slice(0, 80), bo: [3, 5, 7].includes(bo) ? bo : null,
+    price: price > 1 && price < 20 ? price : null, lg: String(x.lg || "").slice(0, 80), lk, espnId, hid,
     mode: ["normal", "hard", "strong"].includes(x.mode) ? x.mode : "", mv: String(x.mv || "").slice(0, 80), src: x.src === "shadow" ? "shadow" : String(x.src || "").slice(0, 12), at };
 }
 export async function learnPost(request, env, now) {
@@ -64,33 +63,19 @@ export async function learnPost(request, env, now) {
   return { status: 200, body: { ok: true, added, updated, refused: bad } };
 }
 
-async function gismoMatch(id, fetchImpl) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
-  try {
-    const r = await (fetchImpl || fetch)(GISMO + "match_info/" + id, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" }, signal: ctl.signal });
-    if (!r.ok) return null; const j = await r.json(); return j && j.doc && j.doc[0] && j.doc[0].data && j.doc[0].data.match || null;
-  } catch (_e) { return null; } finally { clearTimeout(t); }
-}
 /* settle pending rows of the last LEARN_SETTLE_DAYS days (same finals and the same verdict as the tracked picks) */
-export async function settleLearn(env, now, fetchImpl) {
+export async function settleLearn(env, now) {
   now = now || Date.now();
-  const out = { checked: 0, settled: 0, void: 0, gismo: 0, waiting: 0 };
+  const out = { checked: 0, settled: 0, void: 0, waiting: 0 }, finalOf = finalsLookup(env);
   for (let i = 0; i < LEARN_SETTLE_DAYS; i++) {
     const d = dayOf(now - i * DAY), doc = (await getJson(env, key(d), null)).value;
     const pend = Object.entries(doc && doc.rows || {}).filter(([, r]) => r.status === "pending" && Number(r.t) < now - LEARN_SETTLE_AFTER_MS);
     if (!pend.length) continue;
-    const got = new Map(), memo = new Map();
+    const got = new Map();
     for (const [k, r] of pend) {
       out.checked++;
-      let f = memo.get(r.id);
-      if (f === undefined) {
-        const m = /^sr:match:(\d+)$/.exec(r.id);
-        if (m) { if (out.gismo >= LEARN_MAX_GISMO) { out.waiting++; continue; } out.gismo++; f = finalFromGismo(await gismoMatch(m[1], fetchImpl)); }
-        else f = finalFromSporty(await findStoredFinal(env, r.id, r.t));
-        memo.set(r.id, f);
-      }
-      const v = verdict({ marketKey: r.mk, side: r.side, line: r.line, bo: r.bo }, f);
-      if (v) got.set(k, v); else { out.waiting++; if (now - Number(r.t) > 2 * DAY) got.set(k, { status: "void", actual: null, why: "no valid final within 2 days" }); }
+      const v = verdict({ marketKey: r.mk, side: r.side, line: r.line, hid: r.hid }, await finalOf(r.lk, r.espnId));
+      if (v) got.set(k, v); else { out.waiting++; if (now - Number(r.t) > LEARN_VOID_AFTER_MS) got.set(k, { status: "void", actual: null, why: "no ESPN final within 7 days" }); }
     }
     if (!got.size) continue;
     await update(env, key(d), { rows: {} }, (cur) => {
@@ -111,7 +96,7 @@ export function unitsAt(rows, c, dflt) {
   return { k, w, u: Math.round(u * 100) / 100 };
 }
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
-/* one league + best-of + market: returns {state, log|null, n} */
+/* one league + market: returns {state, log|null, n} */
 export function tuneOne(rows, prev, now, R) {
   R = R || LEARN_RULES;
   const set = rows.filter((r) => r.use !== false && (r.status === "win" || r.status === "loss")).sort((a, b) => a.t - b.t);
@@ -149,16 +134,16 @@ export async function tuneThresholds(env, now) {
   for (let i = 0; i <= R.windowDays; i++) { const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value; Object.values(doc && doc.rows || {}).forEach((r) => all.push(r)); }
   const latest = all.slice().sort((a, b) => b.at - a.at)[0], mv = latest ? latest.mv : "";
   const groups = new Map();
-  all.filter((r) => r.mv === mv && r.bo).forEach((r) => { const g = r.lg + "|bo" + r.bo + "|" + (r.mk === "ft" ? "238" : "247"); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+  all.filter((r) => r.mv === mv && r.lg && MARKET_IDS[r.mk]).forEach((r) => { const g = r.lg + "|" + MARKET_IDS[r.mk]; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
   const old = (await getJson(env, "learn/thresholds.json", null)).value || {};
   const keep = old.modelVersion === mv ? old : { leagues: {}, changelog: (old.changelog || []).concat(mv && old.modelVersion ? [{ at: now, league: "all", market: "", from: old.modelVersion, to: mv, action: "reset", reason: "new model version: thresholds start again from the page's own values" }] : []) };
   const leagues = {}, counts = {}, log = (keep.changelog || []).slice();
   for (const [g, rows] of groups) {
-    const [lg, bo, mk] = g.split("|"), lk = lg + "|" + bo, prev = keep.leagues && keep.leagues[lk] && keep.leagues[lk][mk];
+    const [lk, mk] = g.split("|"), prev = keep.leagues && keep.leagues[lk] && keep.leagues[lk][mk];
     const res = tuneOne(rows, prev, now, R);
     (counts[lk] = counts[lk] || {})[mk] = { n: res.n, plays: res.state.plays, noPlays: res.state.noPlays, status: res.state.status };
     if (res.n >= R.minRows || prev) (leagues[lk] = leagues[lk] || {})[mk] = res.state;
-    if (res.log) log.unshift(Object.assign({ at: now, league: lk.replace("|bo", " · best of ") }, { market: mk }, res.log));
+    if (res.log) log.unshift(Object.assign({ at: now, league: lk }, { market: mk }, res.log));
   }
   /* rows older than keepDays: deleted (owner: "At most 120 days is ok and it should be deleted") */
   let deleted = 0;

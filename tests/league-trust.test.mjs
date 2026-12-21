@@ -41,8 +41,8 @@ ok(!st.leagues["Old"] && !st.leagues["NoPlay"], "rows older than " + R.WINDOW_DA
 /* worker pass over stored learner rows */
 const store = new Map(); const env = { TT_BUCKET: { get: async (k) => store.has(k) ? { text: async () => store.get(k), etag: "e" } : null, put: async (k, v) => { store.set(k, String(v)); return {}; } } };
 const day = new Date(now - DAY).toISOString().slice(0, 10), rows = {};
-for (let i = 0; i < 24; i++) rows["sr:match:" + i + "|ft"] = { id: "sr:match:" + i, mk: "ft", t: now - DAY + i * 60e3, lg: "Czechia - Czech Liga Pro", edge: 3, need: 2, status: i % 4 === 0 ? "win" : "loss", price: 1.85 };
-store.set("tt/v3/learn/" + day + ".json", JSON.stringify({ rows }));
+for (let i = 0; i < 24; i++) rows["sr:match:" + i + "|ft"] = { id: "sr:match:" + i, mk: "ft", t: now - DAY + i * 60e3, lg: "USA - NCAA", edge: 3, need: 2, status: i % 4 === 0 ? "win" : "loss", price: 1.85 };
+store.set("af/v1/learn/" + day + ".json", JSON.stringify({ rows }));
 const pr = await leagueTrustPass(env, now), got = await leagueTrustGet(env);
-ok(pr.rows === 24 && got.leagues["Czechia - Czech Liga Pro"].state === "paused", "worker pass: 6/24 settled rows -> league paused (" + JSON.stringify(pr) + ")");
+ok(pr.rows === 24 && got.leagues["USA - NCAA"].state === "paused", "worker pass: 6/24 settled rows -> league paused (" + JSON.stringify(pr) + ")");
 console.log("league trust tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

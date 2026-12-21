@@ -1,4 +1,4 @@
-name: Table tennis engine tests
+name: American football engine tests
 on:
   push:
     paths: ["engine/**", "worker/**", "tests/**", "tools/**", ".github/workflows/tests.yml"]
@@ -11,31 +11,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Model tests
-        run: node tests/model.test.mjs
-      - name: Data tests
-        run: node tests/data.test.mjs
-      - name: Identity tests
-        run: node tests/identity.test.mjs
-      - name: Live feed shape tests (captured real responses)
-        run: node tests/live-shapes.test.mjs
-      - name: Worker tests
-        run: node tests/worker.test.mjs
-      - name: Page routes of the worker (legacy.js)
-        run: node tests/legacy.test.mjs
-      - name: Backtest tests
-        run: node tests/backtest.test.mjs
-      - name: Shared SportyBet gate (table tennis + ice hockey take turns)
-        run: node tests/gate-turns.test.mjs
-      - name: Book on SportyBet routes
-        run: node tests/book.test.mjs
-      - name: N/100k usage route
-        run: node tests/usage.test.mjs
-      - name: Bigger SportyBet pages (learnt, never an extra request)
-        run: node tests/pagesize.test.mjs
-      - name: Tracked picks stored and settled by the worker
+      - name: American football worker (ESPN finals, SportyBet snapshot, ESPN tagging, history, head to head)
+        run: node tests/af-worker.test.mjs
+      - name: Tracked picks stored and settled by the worker (ESPN finals)
         run: node tests/picks.test.mjs
       - name: Automatic learner (rows, settlement, nightly thresholds, change log)
         run: node tests/learn.test.mjs
       - name: League trust
         run: node tests/league-trust.test.mjs
+      - name: Shared SportyBet gate (American football + ice hockey take turns)
+        run: node tests/gate-turns.test.mjs
+      - name: Book on SportyBet routes
+        run: node tests/book.test.mjs
+      - name: N/100k usage route
+        run: node tests/usage.test.mjs
