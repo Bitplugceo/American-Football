@@ -97,6 +97,7 @@ jobs:
           TT_PIN: ${{ secrets.TT_ENGINE_PIN || secrets.ENGINE_PIN || secrets.BB_ENGINE_PIN || secrets.PIN || secrets.ENGINE_LOCK_PIN || secrets.LOCK_PIN || secrets.APP_PIN }}
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS: ${{ secrets.TT_CF_ANALYTICS_TOKEN }}
         run: |
           export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
           K="$(printf '%s' "$ADMIN" | tr -d '[:space:]')"
@@ -108,8 +109,12 @@ jobs:
           # TT-CB-FALLBACK-V1: Cloudbet backup lines (Liga Pro / Elite) while SportyBet's list is old
           CBK="$(printf '%s' "$CB_KEY" | tr -d '[:space:]')"
           if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: the Cloudbet backup stays off (SportyBet is the line source)"; fi
-          # the debug page's N/100k badge: the worker reads today's request count from Cloudflare's analytics (read-only use)
-          printf '%s' "$CLOUDFLARE_API_TOKEN" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
+          # the debug page's N/100k badge reads today's request count with a READ-ONLY token: repo secret TT_CF_ANALYTICS_TOKEN
+          # (table tennis Cloudflare account, "Account Analytics: Read" only; the ice hockey repo uses the same secret name).
+          # The deploy token never goes into the worker; without the read-only token the old copy is removed and the badge stays empty.
+          ANALYTICS="$(printf '%s' "$ANALYTICS" | tr -d '[:space:]')"
+          if [ -n "$ANALYTICS" ]; then printf '%s' "$ANALYTICS" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
+          else npx --yes wrangler@latest secret delete CF_USAGE_TOKEN --config wrangler.toml >/dev/null 2>&1 <<< "y" && echo "CF_USAGE_TOKEN removed (no TT_CF_ANALYTICS_TOKEN)" || echo "::notice::CF_USAGE_TOKEN not set (add TT_CF_ANALYTICS_TOKEN for the usage badge)"; fi
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@latest secret put CF_USAGE_ACCOUNT --config wrangler.toml
 
       - name: Check the deployed worker
