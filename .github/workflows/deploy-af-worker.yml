@@ -119,6 +119,8 @@ jobs:
         run: |
           sleep 10
           curl -s "$URL/health" | head -c 600; echo
+          # the Cloudbet backup only works once the CLOUDBET_API_KEY repo secret reached the worker
+          if curl -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: the Cloudbet backup is off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
           curl -s "$URL/af/health" | head -c 1500; echo
           curl -s "$URL/usage/v1"; echo
           curl -s "$URL/lock/v1/check"; echo

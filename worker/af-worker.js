@@ -11,6 +11,7 @@ import { createEngineLock } from "./engine-lock.js";
 /* ENGINE-LOCK-V3 (owner order 18 Dec 2026: every engine locked by Cloudflare, like basketball): PIN secret TT_ENGINE_PIN */
 const TT_LOCK = createEngineLock({ pinVars: ["TT_ENGINE_PIN"], salt: "tt" });
 import { hasStore } from "./store.js";
+import { cbKeyed } from "./cb-fallback.js";
 import { usageRoute, backgroundAllowed } from "./usage.js";
 import { picksGet, picksPost, settlePicks, SETTLE_EVERY_MIN } from "./picks.js";
 import { legacyRoute, legacyCron } from "./legacy.js";
@@ -33,7 +34,7 @@ export default {
         const g = await TT_LOCK.gate(request, env, u0); if (g.response) return g.response; request = g.request; }
       const p = new URL(request.url).pathname;
       if (p === "/usage/v1") return usageRoute(env, json); /* the debug page's N/100k badge (whole account: American football + ice hockey) */
-      if (p === "/health") return json({ ok: true, build: BUILD, sport: "American Football", store: hasStore(env), see: "/af/health" });
+      if (p === "/health") return json({ ok: true, build: BUILD, sport: "American Football", store: hasStore(env), cloudbetKey: cbKeyed(env), see: "/af/health" });
       { const _pu = new URL(request.url); const pr = await pushRoute(request, _pu, env, TT_PUSH_CFG); if (pr) return pr; } /* PUSH-V1: phone notifications with the app closed */
       if (p === "/af/learn" || p === "/af/thresholds" || p === "/af/league-trust") { /* TT-LEARN-V1: learning rows in, tuned thresholds and change log out */
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
