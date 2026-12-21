@@ -13,7 +13,7 @@
    Behind the engine's PIN lock like every other route. Push addresses are only accepted on the real push services
    (Apple, Google, Mozilla, Microsoft), so the worker never posts anywhere else. A message is encrypted for the phone
    (RFC 8291, aes128gcm) and signed with the VAPID key (RFC 8292); no outside library.
-   Settled picks: tennis and table tennis settle tracked picks on this worker already, and each settle pass sends ONE
+   Settled picks: tennis and American football settle tracked picks on this worker already, and each settle pass sends ONE
    grouped push for what it settled. Basketball and ice hockey settle on the page, so the page sends its pending picks
    here; after a game's expected end the cron reads the Sportradar final (match_info, never SportyBet; at most
    PUSH_SR_PER_TICK reads a run) and pushes the result. A verdict is only stated where the final decides it plainly
@@ -219,7 +219,7 @@ async function pushRoute(request, url, env, cfg) {
   }
   return out({ ok: false, error: "not_found" }, 404);
 }
-/* a settled pick stored on the worker (tennis, table tennis) -> one line of the grouped push */
+/* a settled pick stored on the worker (tennis, American football) -> one line of the grouped push */
 function pushItemOf(p, status, actual) {
   p = p || {}; const side = String(p.side || "").toLowerCase(), line = Number(p.line);
   const pk = String(p.displayPick || p.pick || ((side ? side.charAt(0).toUpperCase() + side.slice(1) : "") + (Number.isFinite(line) ? " " + line : ""))).slice(0, 60);

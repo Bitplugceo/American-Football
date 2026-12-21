@@ -1,5 +1,5 @@
 /* ENGINE-LOCK-V3 (owner order 18 Dec 2026: "all the locked must use cloudflare too"): the basketball lock
-   (BB-PIN-LOCK-V3), shared by the tennis, table tennis and ice hockey workers.
+   (BB-PIN-LOCK-V3), shared by the tennis, American football and ice hockey workers.
    - The PIN lives only in this Worker (secret, 4-8 digits). Without the secret there is no lock (configured: false).
    - POST /lock/v1/unlock {pin} -> { token, exp } valid 12 h (HMAC of the expiry, keyed by the PIN: changing the PIN
      signs everyone out). 4 free wrong tries per IP, then 30 s, 1 min, 2 min ... up to 1 h.

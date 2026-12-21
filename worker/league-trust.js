@@ -1,6 +1,6 @@
 /* LEAGUE-TRUST-V1 (19 Dec 2026, owner: "Make sure the learner is studying leagues critically too not just markets. It
    should know the consistent and inconsistent ones, so it can pause a league if it's performing very poorly till it
-   gain the trust back"). The same file is used by every engine (basketball, tennis, table tennis, ice hockey).
+   gain the trust back"). The same file is used by every engine (basketball, tennis, American football, ice hockey).
 
    Input: settled prediction rows of one engine, each { lg, t, win (true / false), odds, play }:
      play = the engine's own verdict was a PLAY (edge at or past the required edge). NO PLAY rows are not scored.

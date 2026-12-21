@@ -1,4 +1,4 @@
-/* AF-ESPN-V1 (owner order 21 Dec 2026: "change the table tennis engine to American football"). ESPN's free public
+/* AF-ESPN-V1 (owner order 21 Dec 2026: the engine became American football). ESPN's free public
    scoreboard is the engine's history and settlement source (never SportyBet, whose requests are kept for the lines):
 
      https://site.api.espn.com/apis/site/v2/sports/football/<nfl|college-football>/scoreboard?dates=YYYYMMDD[&groups=80]

@@ -1,4 +1,4 @@
-/* SbGate (bound as TT_GATE, class TtGate): the ONLY door to SportyBet for the table tennis worker. Ported from the
+/* SbGate (bound as TT_GATE, class TtGate): the ONLY door to SportyBet for the American football worker. Ported from the
    tennis worker, which measured SportyBet's limit on 17 Dec 2026 (below).
    SbGate: the ONLY door to SportyBet. One Durable Object instance ("tabletennis-<region>", see gatePlace) serialises every SportyBet
    request from every copy of the worker, so SportyBet never sees a burst from us.
@@ -42,7 +42,7 @@ export const GAP_MAX_MS = 30 * 60e3;
 export function widenGap(cur, base) { return Math.min(GAP_MAX_MS, Math.max(base * 3, (cur || base) * 2)); }
 export function narrowGap(cur, base) { const g = Math.round((cur || base) * 0.9); return g <= base ? base : g; }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const OWNERS = { tt: "american football", ih: "ice hockey" }; /* owner "tt" is the American football engine (this script, formerly table tennis) */
+export const OWNERS = { tt: "american football", ih: "ice hockey" }; /* owner "tt" is the American football engine (this script) */
 export function ownerOf(req) { const o = String((req && req.owner) || "tt").toLowerCase(); return Object.prototype.hasOwnProperty.call(OWNERS, o) ? o : "tt"; }
 /* the engine that should go next on a lane, or null when the asker may go: another engine asked after the last
    served request on this lane, and not long ago (gap + 2 min), while the asker was the one served last */
