@@ -1,5 +1,5 @@
 /* Today's Cloudflare usage for the whole account (owner order 18 Dec 2026: "a tiny N/100k at the top right of the
-   debug page"). Read from Cloudflare's GraphQL analytics with a read-only analytics token (secret CF_USAGE_TOKEN, from repo secret TT_CF_ANALYTICS_TOKEN, account in
+   debug page"). Read from Cloudflare's GraphQL analytics with a read-only analytics token (secret CF_USAGE_TOKEN: repo secret TT_CF_ANALYTICS_TOKEN, else the deploy token, account in
    CF_USAGE_ACCOUNT, both set by the deploy workflow). The answer is kept 5 minutes in the edge cache, so the page
    asking often costs Cloudflare's analytics nothing extra. Counts only; the token never leaves the worker. */
 export const USAGE_CACHE_S = 300;
