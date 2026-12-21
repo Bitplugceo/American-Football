@@ -10899,28 +10899,56 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
    stretched by that missing strip (--app-bottom-gap, measured below) or by the home-bar inset, whichever is larger;
    the bottom padding only keeps the last row clear of the home bar. */
 .tracker-modal{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:auto!important;
-  height:calc(100% + max(var(--app-bottom-gap,0px),env(safe-area-inset-bottom,0px)))!important;min-height:100vh!important;
+  height:max(calc(100% + max(var(--app-bottom-gap,0px),env(safe-area-inset-bottom,0px))),var(--app-screen-h,0px))!important;min-height:100vh!important;
   background:var(--panel)!important;padding-top:0!important;padding-bottom:0!important;
   padding-left:env(safe-area-inset-left)!important;padding-right:env(safe-area-inset-right)!important;overscroll-behavior:none}
 .tracker-modal::before{content:"";position:absolute;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--tracker-head-bg);z-index:5;pointer-events:none}
 .tracker-modal .tracker-panel{height:100%!important;max-height:none!important;padding-top:env(safe-area-inset-top,0px)!important;border:0!important;box-shadow:none!important;border-radius:0!important;background:var(--panel)!important}
 .tracker-modal .tracker-body-scroll{padding-bottom:calc(env(safe-area-inset-bottom,0px) + max(var(--app-bottom-gap,0px),env(safe-area-inset-bottom,0px)))!important;background:var(--panel)!important}
 .tracker-modal .tracker-table-wrap{margin-bottom:0!important;padding-bottom:0!important}
+/* [TRACKER-FULLSCREEN-V3] the page behind the Tracked Picks page takes the panel colour while it is open, so no other
+   colour can ever show at the bottom edge */
+html:has(body.tracker-open){background-color:var(--panel)!important}
 </style>
-<script id="tracker-fullscreen-gap-v2">(function () {
-  /* TRACKER-FULLSCREEN-V2: the strip an iPhone home-screen app leaves below the reported page height */
+<script id="tracker-fullscreen-gap-v3">(function () {
+  /* [TRACKER-FULLSCREEN-V3] 21 Dec 2026 (owner, with a screenshot of a white strip under the Tracked Picks table:
+     "Cant you remove it? ... I want the page to be full screen for all engine"). V2 stretched the page by the strip
+     it measured, but it trusted one reported height (innerHeight) and dropped any strip over 80 px, so on the owner's
+     iPhone the table still stopped short of the bottom edge. A Home Screen app on an iPhone has no browser bar, so the
+     phone's own screen height IS the page height: on iPhone/iPad Home Screen apps the page is now made at least that
+     tall (--app-screen-h), and the strip is measured against the smallest height the phone reports for the page
+     (innerHeight, the page box and a fixed 100% probe), so the last row still clears the home bar. Elsewhere (Android,
+     desktop, Safari with its bars) nothing changes from V2. */
   function standalone() { try { return !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)); } catch (_e) { return false; } }
+  function apple() { try { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); } catch (_e) { return false; } }
+  function fixedHeight() {
+    try {
+      var p = document.createElement("div");
+      p.style.cssText = "position:fixed;top:0;left:0;width:1px;height:100%;visibility:hidden;pointer-events:none";
+      document.documentElement.appendChild(p); var h = p.getBoundingClientRect().height; p.parentNode.removeChild(p); return h;
+    } catch (_e) { return 0; }
+  }
   function measure() {
-    var gap = 0;
+    var gap = 0, full = 0;
     try {
       if (standalone()) {
-        var portrait = innerHeight >= innerWidth, full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-        gap = Math.round(full - innerHeight); if (!(gap > 0 && gap <= 80)) gap = 0;
+        var portrait = innerHeight >= innerWidth, sw = screen.width, sh = screen.height;
+        var scr = portrait ? Math.max(sw, sh) : Math.min(sw, sh);
+        if (apple() && scr > 0) {
+          var seen = [innerHeight, document.documentElement.clientHeight, fixedHeight()].filter(function (v) { return v > 0; });
+          var low = seen.length ? Math.min.apply(null, seen) : scr;
+          full = Math.round(scr); gap = Math.round(scr - low); if (!(gap > 0 && gap < scr / 4)) gap = 0;
+        } else {
+          gap = Math.round(scr - innerHeight); if (!(gap > 0 && gap <= 80)) gap = 0;
+        }
       }
-    } catch (_e) { gap = 0; }
-    document.documentElement.style.setProperty("--app-bottom-gap", gap + "px");
+    } catch (_e) { gap = 0; full = 0; }
+    var st = document.documentElement.style;
+    st.setProperty("--app-bottom-gap", gap + "px");
+    st.setProperty("--app-screen-h", full + "px");
   }
   measure(); addEventListener("resize", measure); addEventListener("orientationchange", function () { setTimeout(measure, 300); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", measure);
 })();</script>
 <script id="tt-sw-register-v1">/* TT-SW-V1 19 Dec 2026: service worker (network-first page shell) so notifications work from the Home Screen app, as in the other engines */
 if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { navigator.serviceWorker.register("sw-app.js?v=20261219a").catch(function () {}); } catch (_e) {} }
