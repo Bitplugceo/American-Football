@@ -5,8 +5,8 @@
                                    match and market it predicted on a real SportyBet line, NO PLAY rows included.
      cron, every 10 min (:05 :15 ...)  settles those rows from the same ESPN finals the tracked picks use (never SportyBet).
      cron, 02:25 UTC daily         re-checks each league + market minimum edge (the "threshold"):
-                                     - needs 50+ settled rows with a line (wins and losses, NO PLAY rows included)
-                                     - candidates are the current value and ±0.25 / ±0.5 (never more per change)
+                                     - needs 120+ settled rows with a line in THAT league + market (NO PLAY rows included)
+                                     - candidates: every value on a 0.25 grid across the sane range (LEARN-LM-V2)
                                      - fitted on the older 70 %, kept only if it also beats the current value on the
                                        newest 30 % (out of sample); otherwise nothing changes
                                      - after a change, the next 20+ qualifying rows are checked: if the new value lost
@@ -20,7 +20,14 @@ import { verdict, finalsLookup, AF_MARKETS, MARKET_IDS } from "./settle.js";
 import { evaluateLeagues, LEAGUE_TRUST_RULES } from "./league-trust.js"; /* LEAGUE-TRUST-V1 */
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
-export const LEARN_RULES = Object.freeze({ minRows: 50, maxStep: 0.5, steps: [-0.5, -0.25, 0, 0.25, 0.5], trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, rollbackAfter: 20, windowDays: 60, keepDays: 120, defaultOdds: 1.80 }); /* LEARN-NOPRICE-V1: a row with a line but no price counts at 1.80, as in every engine */
+/* LEARN-LM-V2 (owner order 21 Dec 2026: "the learner must require each market for each league separately, e.g. 120 for one
+   league's 1H alone ... test many configurations ... what would have made this lost game won? if that setting works better
+   than the current one, that's it"): 120 settled rows per league + market (never pooled across leagues); every minimum edge
+   on a 0.25 grid across the page's sane range is replayed on every settled row (a lost play is "won" by a value that would
+   have skipped it, a winning NO PLAY by one that would have played it); the best on the older 70% must then beat the
+   current value on the newest 30% by a significant, practical margin (paired per-row gain, one-sided 5%, >= 0.02 units
+   a row). */
+export const LEARN_RULES = Object.freeze({ minRows: 120, grid: 0.25, trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, minGain: 0.02, alpha: 0.05, rollbackAfter: 20, windowDays: 60, keepDays: 120, defaultOdds: 1.80 }); /* LEARN-NOPRICE-V1: a row with a line but no price counts at 1.80, as in every engine */
 export const LEARN_SETTLE_AFTER_MS = 3 * 3600e3, LEARN_SETTLE_DAYS = 9, LEARN_VOID_AFTER_MS = 7 * DAY;
 const key = (d) => "learn/" + d + ".json";
 const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v));
@@ -95,6 +102,16 @@ export function unitsAt(rows, c, dflt) {
   rows.forEach((r) => { if (!qualifies(r, c)) return; k++; if (r.status === "win") { w++; u += (r.price || dflt || LEARN_RULES.defaultOdds) - 1; } else u -= 1; });
   return { k, w, u: Math.round(u * 100) / 100 };
 }
+/* paired per-row gain of value b over value a on the same rows (units), and its one-sided p (normal approximation) */
+const rowRet = (r, c, dflt) => (!qualifies(r, c) ? 0 : r.status === "win" ? (r.price || dflt || LEARN_RULES.defaultOdds) - 1 : -1);
+export function pairedGain(rows, b, a) {
+  const d = rows.map((r) => rowRet(r, b) - rowRet(r, a)), n = d.length;
+  if (!n) return { n: 0, mean: 0, p: 1 };
+  const m = d.reduce((x, y) => x + y, 0) / n, v = n > 1 ? d.reduce((x, y) => x + (y - m) * (y - m), 0) / (n - 1) : 0, se = Math.sqrt(v / n);
+  const z = se > 0 ? m / se : (m > 0 ? Infinity : 0), p = 0.5 * erfc(z / Math.SQRT2);
+  return { n, mean: Math.round(m * 10000) / 10000, p: Math.round(p * 10000) / 10000 };
+}
+function erfc(x) { const t = 1 / (1 + 0.5 * Math.abs(x)), y = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? y : 2 - y; }
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 /* one league + market: returns {state, log|null, n} */
 export function tuneOne(rows, prev, now, R) {
@@ -118,14 +135,20 @@ export function tuneOne(rows, prev, now, R) {
     } else return { state: Object.assign(state, { status: "checking the last change (" + nw.k + "/" + R.rollbackAfter + " plays)" }), log: null, n };
   }
   const cut = Math.floor(n * R.trainShare), train = set.slice(0, cut), test = set.slice(cut);
-  const cands = [...new Set(R.steps.map((s) => clamp(cur + s)))];
+  /* every value on the grid across the sane range (the current value is the incumbent, never a candidate) */
+  const cands = [];
+  for (let c = Math.ceil(lo / R.grid) * R.grid; c <= hi + 1e-9; c += R.grid) cands.push(Math.round(c * 100) / 100);
   let best = cur, bestU = unitsAt(train, cur);
-  cands.forEach((c) => { const u = unitsAt(train, c); if (u.k >= R.minTrainPlays && u.u > bestU.u + 1e-9) { best = c; bestU = u; } });
-  if (best === cur) return { state: Object.assign(state, { status: "kept (nothing beat " + cur + " on the older 70%)" }), log: null, n };
-  const tb = unitsAt(test, best), tc = unitsAt(test, cur);
+  /* ties go to the value nearest the current one (the smallest change that explains the games) */
+  cands.forEach((c) => { if (Math.abs(c - cur) < 1e-9) return; const u = unitsAt(train, c); if (u.k < R.minTrainPlays) return;
+    if (u.u > bestU.u + 1e-9 || (best !== cur && Math.abs(u.u - bestU.u) <= 1e-9 && Math.abs(c - cur) < Math.abs(best - cur))) { best = c; bestU = u; } });
+  state.searched = cands.length;
+  if (best === cur) return { state: Object.assign(state, { status: "kept (none of " + cands.length + " values beat " + cur + " on the older 70%)" }), log: null, n };
+  const tb = unitsAt(test, best), tc = unitsAt(test, cur), g = pairedGain(test, best, cur);
   if (tb.k < R.minTestPlays || !(tb.u > tc.u)) return { state: Object.assign(state, { status: "kept (" + best + " did not beat " + cur + " on the newest 30%)" }), log: null, n };
+  if (!(g.mean >= R.minGain) || !(g.p <= R.alpha)) return { state: Object.assign(state, { status: "kept (" + best + " beat " + cur + " on the newest 30% by " + g.mean + " units a row, p=" + g.p + ": not proven; needs >= " + R.minGain + " and p <= " + R.alpha + ")" }), log: null, n };
   return { state: Object.assign(state, { v: best, prev: cur, changedAt: now, rolledBack: false, status: best > cur ? "raised" : "lowered" }), n,
-    log: { action: best > cur ? "raised" : "lowered", from: cur, to: best, reason: `${n} settled rows (${n - plays} NO PLAY). Older 70%: ${bestU.u} units at ${best} vs ${unitsAt(train, cur).u} at ${cur}. Newest 30%: ${tb.u} vs ${tc.u}` } };
+    log: { action: best > cur ? "raised" : "lowered", from: cur, to: best, reason: `${n} settled rows (${n - plays} NO PLAY), ${cands.length} values tried. Older 70%: ${bestU.u} units at ${best} vs ${unitsAt(train, cur).u} at ${cur}. Newest 30%: ${tb.u} vs ${tc.u} (gain ${g.mean} a row, p=${g.p})` } };
 }
 /* the nightly pass over the last windowDays of rows; also deletes rows older than keepDays */
 export async function tuneThresholds(env, now) {
@@ -154,7 +177,7 @@ export async function tuneThresholds(env, now) {
 }
 export async function thresholdsGet(env) {
   const d = (await getJson(env, "learn/thresholds.json", null)).value;
-  if (!d || !d.modelVersion) return { ok: false, error: "not_ready", message: "The learner has not run yet: rows are still being collected (50+ settled rows per league and market are needed).", rules: LEARN_RULES };
+  if (!d || !d.modelVersion) return { ok: false, error: "not_ready", message: "The learner has not run yet: rows are still being collected (120+ settled rows per league and market are needed).", rules: LEARN_RULES };
   const th = {}; Object.entries(d.leagues || {}).forEach(([lk, ms]) => { Object.entries(ms).forEach(([mk, s]) => { if (Number.isFinite(s.v) && s.n >= LEARN_RULES.minRows) (th[lk] = th[lk] || {})[mk] = { v: s.v, n: s.n, status: s.status }; }); });
   return { ok: true, modelVersion: d.modelVersion, dataVersion: "any", at: d.at, thresholds: { leagues: th }, changelog: d.changelog || [], counts: d.counts || {}, rules: LEARN_RULES };
 }

@@ -20,7 +20,7 @@ const call = async (path, init) => { const r = await W.fetch(new Request("https:
 const now = Date.now();
 
 /* 1. nothing yet: the page keeps its own thresholds */
-{ const r = await call("/af/thresholds"); ok(r.status === 200 && r.body.ok === false && r.body.rules && r.body.rules.minRows === 50, "empty learner answers ok:false with the rules"); }
+{ const r = await call("/af/thresholds"); ok(r.status === 200 && r.body.ok === false && r.body.rules && r.body.rules.minRows === 120, "empty learner answers ok:false with the rules"); }
 
 /* 2. rows in: NO PLAY rows are accepted; rows made after the start or without a line are refused */
 const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "USA - NFL", lk: "nfl", espnId: "401873123", hid: "30", mode: "hard", mv: "mv-test" };
@@ -62,16 +62,26 @@ const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "US
 /* 4. tuner (pure) */
 const mk = (i, edge, win, opt) => Object.assign({ id: "sr:match:" + i, mk: "ft", t: now - (200 - i) * 3600e3, line: 74.5, edge, need: 4, thr: 4, base: 4, play: Math.abs(edge) >= 4, use: true, status: win ? "win" : "loss", price: 1.85, lg: "L", lk: "nfl", espnId: "1", hid: "1", mv: "mv-test", at: 0 }, opt || {});
 {
-  const few = Array.from({ length: 49 }, (_, i) => mk(i, 5, true));
+  const few = Array.from({ length: 119 }, (_, i) => mk(i, 5, true));
   const r = Lm.tuneOne(few, null, now);
-  ok(r.log === null && /waiting 49\/50/.test(r.state.status) && r.state.v === 4, "49 rows: waiting, no change");
+  ok(r.log === null && /waiting 119\/120/.test(r.state.status) && r.state.v === 4, "119 rows in one league + market: waiting, no change");
 }
 { /* edges 3..3.9 (NO PLAY today) win often, edges >= 4 too: lowering to 3.5 should be found and confirmed out of sample */
+  const rows = []; for (let i = 0; i < 400; i++) { const e = i % 2 ? 3.6 : 4.6; rows.push(mk(i, e, i % 3 !== 0)); }
+  const r = Lm.tuneOne(rows, null, now);
+  ok(r.log && r.log.action === "lowered" && r.state.v === 3.5 && r.state.prev === 4, "winning NO PLAY rows just under the threshold: the nearest value that plays them (3.5) is chosen: " + JSON.stringify(r.log));
+  ok(r.state.noPlays === 200 && r.state.n === 400, "NO PLAY rows count toward the 120-row requirement");
+  ok(r.state.searched >= 20 && /values tried/.test(r.log.reason) && /p=/.test(r.log.reason), "the whole grid is searched and the proof is logged: " + r.state.searched);
+}
+{ /* LEARN-LM-V2: the same pattern on only 120 rows is real but not proven on the newest 30%: kept */
   const rows = []; for (let i = 0; i < 120; i++) { const e = i % 2 ? 3.6 : 4.6; rows.push(mk(i, e, i % 3 !== 0)); }
   const r = Lm.tuneOne(rows, null, now);
-  ok(r.log && r.log.action === "lowered" && r.state.v === 3.5 && r.state.prev === 4, "winning NO PLAY rows just under the threshold lower it by 0.5: " + JSON.stringify(r.log));
-  ok(r.state.noPlays === 60 && r.state.n === 120, "NO PLAY rows count toward the 50-row requirement");
-  ok(Math.abs(r.state.v - 4) <= 0.5, "never more than ±0.5 per change");
+  ok(r.log === null && r.state.v === 4 && /not proven/.test(r.state.status), "a gain that is not significant on the newest 30% changes nothing: " + r.state.status);
+}
+{ /* a large move is allowed when the games prove it: edges 4-6 lose, 6+ win -> raised to 6 in one change */
+  const rows = []; for (let i = 0; i < 600; i++) { const e = [4.2, 4.8, 5.4, 6.2, 7][i % 5]; rows.push(mk(i, e, e >= 6 ? i % 4 !== 0 : i % 3 === 0)); }
+  const r = Lm.tuneOne(rows, null, now);
+  ok(r.log && r.log.action === "raised" && r.state.v > 5.4 && r.state.v <= 6.2, "the best value found by replay is adopted in one change when proven: " + JSON.stringify(r.log));
 }
 { /* rows under the threshold lose: nothing changes (no lowering), and edges above win: no raise either */
   const rows = []; for (let i = 0; i < 120; i++) { const e = i % 2 ? 3.6 : 4.6; rows.push(mk(i, e, e > 4 ? i % 4 !== 0 : i % 4 === 0)); }
@@ -98,7 +108,7 @@ const mk = (i, edge, win, opt) => Object.assign({ id: "sr:match:" + i, mk: "ft",
 /* 5. nightly pass end to end: change log served, versions, 120-day deletion */
 {
   const env2 = { TT_BUCKET: memBucket() };
-  const rows = {}; for (let i = 0; i < 120; i++) { const r = mk(i, i % 2 ? 3.6 : 4.6, i % 3 !== 0, { lg: "USA - NFL", mv: "mv-test", at: now - (200 - i) * 3600e3 }); rows[r.id + "|ft"] = r; }
+  const rows = {}; for (let i = 0; i < 400; i++) { const r = mk(i, i % 2 ? 3.6 : 4.6, i % 3 !== 0, { lg: "USA - NFL", mv: "mv-test", t: now - (500 - i) * 3600e3, at: now - (500 - i) * 3600e3 }); rows[r.id + "|ft"] = r; }
   const d = new Date(now - 86400e3).toISOString().slice(0, 10);
   env2.TT_BUCKET.m.set("af/v1/learn/" + d + ".json", { etag: "a", body: JSON.stringify({ rows }) });
   env2.TT_BUCKET.m.set("af/v1/learn/2026-01-01.json", { etag: "b", body: JSON.stringify({ rows: {} }) });
@@ -107,7 +117,7 @@ const mk = (i, edge, win, opt) => Object.assign({ id: "sr:match:" + i, mk: "ft",
   const g = await Lm.thresholdsGet(env2);
   ok(g.ok && g.modelVersion === "mv-test" && g.dataVersion === "any" && g.thresholds.leagues["USA - NFL"]["225"].v === 3.5, "GET thresholds: page-shaped value " + JSON.stringify(g.thresholds));
   ok(g.changelog.length === 1 && g.changelog[0].action === "lowered" && g.changelog[0].market === "225" && /NO PLAY/.test(g.changelog[0].reason), "change log entry with the reason");
-  ok(g.counts["USA - NFL"]["225"].noPlays === 60, "counts show NO PLAY rows");
+  ok(g.counts["USA - NFL"]["225"].noPlays === 200, "counts show NO PLAY rows");
 }
 
 console.log(`learn: ${pass} passed, ${fail} failed`);
