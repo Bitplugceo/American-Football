@@ -4524,7 +4524,7 @@ function afSpecLine(mk, spec) {
 }
 /* Design: lines only. The main line is the one the feed marks favourite (Cloudbet's main line; the worker marks
    SportyBet's), else the middle line. Open lines first; when a market has none open, its listed lines still count. Every
-   usable line of the market is the ladder for the buffer line. */
+   usable line of the market is the ladder: a whole-number main line looks for its .5 line there. */
 function pickMainLine(markets, mk, eventId, ev) {
   const id = AF_MARKETS[mk] && AF_MARKETS[mk].id; if (!id || !eventId) return null;
   const all = (Array.isArray(markets) ? markets : []).filter((m) => m && Number(m.id) === Number(id)).map((m) => {
@@ -4556,41 +4556,19 @@ function afFillLineBoxes(odds) {
   });
 }
 /* Design: The engine never plays a whole-number line. The side is decided on the bookmaker's line, then the pick gets the half point in its own favour:
-   UNDER 44 -> UNDER 44.5, OVER 44 -> OVER 43.5, a home side at -3 -> -2.5. The step to a safer line and a typed line follow the same rule. */
+   UNDER 44 -> UNDER 44.5, OVER 44 -> OVER 43.5, a home side at -3 -> -2.5. A typed line follows the same rule. */
 function afHalfLine(line, side) { var n = Number(line); return Number.isInteger(n) ? n + (side === "OVER" ? -0.5 : 0.5) : n; }
 function afHalfLeg(x, line, rows) {
   var same = (rows || []).find(function (r) { return Math.abs(Number(r.line) - line) < 1e-6; }); if (same) return { line: line, overBook: same.overBook, underBook: same.underBook };
   var bk = function (b) { return b ? Object.assign({}, b, { specifier: String(b.specifier || "").replace(/(total\s*=\s*)[+-]?[\d.]+/, "$1" + line).replace(/(hcp\s*=\s*)[+-]?[\d.]+/, "$1" + (0 - line)) }) : b; };
   return { line: line, overBook: bk(x.overBook), underBook: bk(x.underBook) };
 }
-/* Design: buffer line. Over -> next lower listed line, Under -> next higher listed line, one step, re-evaluated by the
-   model at that line; otherwise the main line stays. Grade, tracking, booking and settlement use the moved line. */
-var AF_BUFFER_MAX_STEPS = 1;
-function afBufferCandidates(ladder, mainLine, side, maxSteps) {
-  var out = [], rows = (ladder || []).filter(function (x) { return x && Number.isFinite(Number(x.line)); }).slice().sort(function (a, b) { return a.line - b.line; });
-  if (side !== "OVER" && side !== "UNDER") return out;
-  var i0 = rows.findIndex(function (x) { return Math.abs(Number(x.line) - Number(mainLine)) < 1e-6; }); if (i0 < 0) return out;
-  var last = Number(mainLine), half = afHalfLine(last, side);
-  if (half !== last) { out.push(Object.assign({ steps: 0 }, afHalfLeg(rows[i0], half, rows))); last = half; }
-  for (var k = 1; k <= maxSteps; k++) {
-    var r = rows[side === "OVER" ? i0 - k : i0 + k]; if (!r || !(side === "OVER" ? r.overBook : r.underBook)) break;
-    var ln = afHalfLine(r.line, side); if (Math.abs(ln - last) < 1e-6) { if (out.length) out[out.length - 1].steps = k; continue; }
-    out.push(Object.assign({ steps: k }, afHalfLeg(r, ln, rows))); last = ln;
-  }
-  return out;
-}
-function afBufferLeg(o, side, decAt, noSteps) {
-  if (!o || typeof decAt !== "function") return null; var whole = Number.isInteger(Number(o.line)), own = [{ line: Number(o.line), overBook: o.overBook, underBook: o.underBook }];
-  var cands = noSteps ? [] : afBufferCandidates(o.ladder, o.line, side, AF_BUFFER_MAX_STEPS); if (!cands.length && whole) cands = afBufferCandidates(own, o.line, side, 0);
-  for (var i = cands.length - 1; i >= 0; i--) {
-    var c = cands[i], alt = { line: c.line, overBook: c.overBook, underBook: c.underBook, ladder: o.ladder };
-    var d = decAt(alt);
-    if (!d || d.gated || !d.p || d.p.pick === "NO PLAY" || d.p.side !== side) continue;
-    return { dec: d, o: alt, steps: c.steps };
-  }
-  /* nothing plays at the .5 line: then nothing is played, never the whole number */
-  if (whole && cands.length) { var h = Object.assign({ ladder: o.ladder }, afHalfLeg(o, afHalfLine(o.line, side), o.ladder)); return { dec: decAt(h), o: h, steps: 0 }; }
-  return null;
+/* Design: every pick stands on the bookmaker's main line (the owner's order of 22 Dec 2026: no buffer, no forced picks). Only a main line that is a whole number becomes the .5 line in
+   the pick's favour, judged again by the model there; when nothing plays at the .5 line nothing is played, never the whole number. */
+function afMainLeg(o, side, decAt) {
+  if (!o || typeof decAt !== "function" || (side !== "OVER" && side !== "UNDER") || !Number.isInteger(Number(o.line))) return null;
+  var h = Object.assign({ ladder: o.ladder }, afHalfLeg(o, afHalfLine(o.line, side), o.ladder)), d = decAt(h);
+  return d && d.p ? { dec: d, o: h, steps: 0 } : null;
 }
 /* LOCKED INPUT fetchLines: owner order, do not change. */
 async function fetchLines(forceRefresh) {
@@ -4734,9 +4712,10 @@ function afSavedRowsFor(f, lines, lg) {
     const p = { marketKey: mk, mk, name: AF_MARKETS[mk].label, line: Number(z.line), proj: Number(x.proj), edge: Number(z.edge), needEdge: Number(x.need), side: z.side, pSide: Number(z.p), pPush: Number(z.push) || 0, reason: String(z.why || ""), h2hEvidence: z.h2h || null, saved: true };
     if (!z.pick) { out.push(Object.assign(p, { pick: "NO PLAY", grade: "NaN" })); continue; }
     const leg = Number(z.line) === Number(q.line) ? q : (q.ladder || []).find((y) => Number(y.line) === Number(z.line));
-    if (!leg) return null;
+    /* a saved pick beside a .5 main line was made before the order "no buffer": it is predicted again */
+    if (!leg || leg !== q && !(Number.isInteger(Number(q.line)) && Math.abs(Number(leg.line) - Number(q.line)) === 0.5)) return null;
     out.push(Object.assign(p, { pick: afPickText(mk, z.side, Number(z.line)), grade: z.grade, book: z.side === "OVER" ? leg.overBook : leg.underBook, pAdj: 0.5 + AF_CONFIG.modelShrink * (Number(z.p) - 0.5) },
-      leg === q ? {} : { midLine: Number(q.line), midPick: afPickText(mk, z.side, Number(q.line)), midEdge: Number(x.edge), bufferSteps: 1, bufferVersion: "AF-BUFFER-LINE-V1" }));
+      leg === q ? {} : { midLine: Number(q.line), midPick: afPickText(mk, z.side, Number(q.line)), midEdge: Number(x.edge), bufferSteps: 0, bufferVersion: "AF-BUFFER-LINE-V1" }));
   }
   return out.length ? out : null;
 }
@@ -4937,7 +4916,7 @@ function afPredictLegs(o) {
     dec = afLeaguePauseGate(L, dec);
     let mid = null;
     if (!dec.gated && dec.p.pick !== "NO PLAY") {
-      let buf = null; try { buf = afBufferLeg(q, dec.p.side, decAt, !!(o.manual || q.manual)); } catch (_bufE) { buf = null; }
+      let buf = null; try { buf = afMainLeg(q, dec.p.side, decAt); } catch (_halfE) { buf = null; }
       if (buf) { mid = { midLine: Number(q.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferVersion: "AF-BUFFER-LINE-V1" }; dec = buf.dec; oo = buf.o; }
     }
     const p = Object.assign({}, dec.p, { model, marketKey: mk, mk }, mid || {});
@@ -5082,7 +5061,21 @@ function renderRows(table, rows, lg, nameA, nameB, L) {
   if (toTrack.length && lg) trackPicks(toTrack, lg, nameA, nameB);
 }
 let g_tracker = { picks: [] };
-function trackerLoad() { try { setTimeout(() => { const st = g_tracker.picks.reduce((o, p) => { o[p.resultStatus] = (o[p.resultStatus] || 0) + 1; return o; }, {}); engineDebug("hydrate state snapshot", { local: { totalCount: g_tracker.picks.length, pending: st.pending || 0, wins: st.win || 0, losses: st.loss || 0, pushes: st.push || 0 } }); }, 0); const j = JSON.parse(localStorage.getItem(TRACKER_KEY) || "null"); g_tracker = j && Array.isArray(j.picks) ? j : { picks: [] }; } catch (_e) { g_tracker = { picks: [] }; } }
+/* Design: open picks stored before the order "no buffer" stand one listed line beside the bookmaker's main line. They go back to it, with the edge and the chance they had there (every
+   one of them was a pick on the main line too). A game that has started stays as it was played. */
+function afMainLineOnly() {
+  const now = Date.now(); let n = 0;
+  (g_tracker.picks || []).forEach((p) => {
+    if (!p || p.lean || p.resultStatus !== "pending" || !(Number(p.eventDate) > now) || !isFiniteVal(p.midLine) || Math.abs(Number(p.line) - Number(p.midLine)) <= 0.5) return;
+    const side = String(p.side || "").toUpperCase(), mid = Number(p.midLine), was = Number(p.line), line = afHalfLine(mid, side), a = Number(p.proj) - was, b = Number(p.proj) - line, pr = Number(p.prob); if (side !== "OVER" && side !== "UNDER") return;
+    /* the spread of the game is the same at both lines */
+    let prob = pr; if (pr > 0.5 && pr < 1 && a !== 0) { let lo = 0, hi = 8; for (let i = 0; i < 50; i++) { const z = (lo + hi) / 2; if (normCdf(z) < pr) lo = z; else hi = z; } prob = Math.round(normCdf((side === "OVER" ? 1 : -1) * lo * b / Math.abs(a)) * 1000) / 1000; }
+    p.lineCorrected = { from: was, prob: pr, grade: p.grade }; p.line = line; p.pick = afPickText(p.marketKey, side, line); p.prob = prob; if (isFiniteVal(prob)) p.grade = afGradeOf(prob); if (isFiniteVal(p.edge)) p.edge = Math.round((Number(p.edge) + was - line) * 10) / 10;
+    if (line === mid) { delete p.midLine; delete p.midPick; } delete p.bufferSteps; delete p.probAdj; delete p.sportyBook; p.synced = false; n++;
+  });
+  return n;
+}
+function trackerLoad() { try { setTimeout(() => { const st = g_tracker.picks.reduce((o, p) => { o[p.resultStatus] = (o[p.resultStatus] || 0) + 1; return o; }, {}); engineDebug("hydrate state snapshot", { local: { totalCount: g_tracker.picks.length, pending: st.pending || 0, wins: st.win || 0, losses: st.loss || 0, pushes: st.push || 0 } }); }, 0); const j = JSON.parse(localStorage.getItem(TRACKER_KEY) || "null"); g_tracker = j && Array.isArray(j.picks) ? j : { picks: [] }; } catch (_e) { g_tracker = { picks: [] }; } if (afMainLineOnly()) { trackerSave(); setTimeout(() => { renderTracker(); syncPicksToWorker(); }, 0); } }
 const AF_TRACKER_ARCHIVE_AGE_MS = 10 * 60 * 60 * 1000;
 function afEventTimeMs(value) { const n = Number(value); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; const parsed = Date.parse(String(value || "")); return Number.isFinite(parsed) ? parsed : NaNv; }
 function archiveOldTrackedPicks(nowMs) {
@@ -5302,6 +5295,7 @@ async function pullWorkerPicks() {
       g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, lk: x.lk || leagueKeyOf(x.lg || ""), espnId: String(x.espnId || ""), hid: String(x.hid || ""), homeTeam: x.h || "Home", awayTeam: x.a || "Away", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: AF_MARKETS[mk].label, line: x.line, side: x.side, pick: x.pick || afPickText(mk, x.side, x.line), grade: x.grade || (lean ? "LEAN" : "PLAY"), proj: isFiniteVal(x.proj) ? x.proj : NaNv, edge: isFiniteVal(x.edge) ? x.edge : NaNv, autoPick: x.src === "shadow", lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true, prob: isFiniteVal(x.prob) ? Number(x.prob) : NaNv, midLine: isFiniteVal(x.midLine) ? Number(x.midLine) : undefined });
       added++;
     });
+    if (afMainLineOnly()) { upd++; syncPicksToWorker(); }
     if (added || upd) { g_tracker.picks.sort((a, b) => b.eventDate - a.eventDate); trackerSave(); renderTracker(); }
     return added;
   } catch (e) { reportSoftFailure("worker-picks-pull", e); return 0; }
@@ -6428,9 +6422,10 @@ function load(srcObj) {
       }
       if (Array.isArray(g.alts)) g.alts = g.alts.filter(function (x) { return x && AF_ACTIVE_MARKETS.indexOf(String(x.marketKey || x.mk || "").toLowerCase()) >= 0; });
       if (g.status === "play" && !g.best) g.status = "pending";
+      /* once: games stored before the order "main line only" are predicted again */
+      if (s.lineRule !== "main" && (g.status === "play" || g.status === "noplay" || g.status === "projection")) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; }
     });
-     
-     
+    s.lineRule = "main";
     return s;
   }
 var IDB_NAME = "AF_AUTOPARLAY_DB", IDB_STORE = "kv", _idbP = null, _idbLatest = null, _idbT = null, _lsFailed = false;

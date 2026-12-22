@@ -1,5 +1,5 @@
-/* AF-BUFFER-LINE-V1: a played Over/Under moves one listed SportyBet line to its safe side when the model still plays
-   that side there and the side price is >= 1.55; pickMainLine keeps the priced ladder. Synthetic markets only. */
+/* No buffer (owner's order of 22 Dec 2026): every pick stands on the bookmaker's main line; only a whole number becomes the .5 line in the pick's favour. Open picks saved
+   one line beside go back to the main line. Synthetic markets only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,48 +16,44 @@ const R = await page.evaluate(() => {
   out.main = main && main.line; out.ladder = main && main.ladder.map((x) => x.line); out.bookOk = !!(main && main.ladder[2].underBook);
   const calls = [];
   const decAt = (sideAt) => (x) => { calls.push(x.line); return { p: { pick: sideAt(x.line) + " " + x.line, side: sideAt(x.line), line: x.line }, gated: false }; };
-  const u = afBufferLeg(main, "UNDER", decAt(() => "UNDER")); out.u = u && { line: u.o.line, steps: u.steps, priced: 'price' in u, book: u.o.underBook && u.o.underBook.specifier };
-  const o = afBufferLeg(main, "OVER", decAt(() => "OVER")); out.o = o && { line: o.o.line };
-  const flip = afBufferLeg(main, "UNDER", decAt((l) => l > 75 ? "OVER" : "UNDER")); out.flip = flip;
-  const noplay = afBufferLeg(main, "UNDER", () => ({ p: { pick: "NO PLAY" }, gated: false })); out.noplay = noplay;
-  const gated = afBufferLeg(main, "UNDER", (x) => ({ p: { pick: "UNDER " + x.line, side: "UNDER" }, gated: true })); out.gated = gated;
-  out.last = afBufferCandidates(main.ladder, 75.5, "UNDER", 1).map((x) => x.line); out.end = afBufferCandidates(main.ladder, 76.5, "UNDER", 1).length;
-  out.single = afBufferLeg(Object.assign({}, main, { ladder: [main.ladder[1]] }), "UNDER", decAt(() => "UNDER"));
+  const u = afMainLeg(main, "UNDER", decAt(() => "UNDER")); out.u = u && { line: u.o.line, steps: u.steps, priced: 'price' in u, book: u.o.underBook && u.o.underBook.specifier };
+  const o = afMainLeg(main, "OVER", decAt(() => "OVER")); out.o = o && { line: o.o.line };
+  const flip = afMainLeg(main, "UNDER", decAt((l) => l > 75 ? "OVER" : "UNDER")); out.flip = flip;
+  const noplay = afMainLeg(main, "UNDER", () => ({ p: { pick: "NO PLAY" }, gated: false })); out.noplay = noplay;
+  const gated = afMainLeg(main, "UNDER", (x) => ({ p: { pick: "UNDER " + x.line, side: "UNDER" }, gated: true })); out.gated = gated;
+  out.single = afMainLeg(Object.assign({}, main, { ladder: [main.ladder[1]] }), "UNDER", decAt(() => "UNDER"));
   /* AF handicap 223: hcp=X is the home handicap, outcomes 1714 home / 1715 away; the line is the home margin -X */
   const hm = (x, fav) => ({ id: 223, favourite: fav ? 1 : 0, specifier: "hcp=" + x, status: 0, outcomes: [{ id: "1714", desc: "Home (" + x + ")", isActive: 1 }, { id: "1715", desc: "Away (" + (-x) + ")", isActive: 1 }] });
   const hc = pickMainLine([hm(-2.5), hm(-3.5, 1), hm(-4.5)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" });
   out.hcp = hc && { line: hc.line, ladder: hc.ladder.map((x) => x.line), home: hc.overBook.outcomeId, away: hc.underBook.outcomeId, text: afPickText("hcp", "OVER", hc.line) + " / " + afPickText("hcp", "UNDER", hc.line), box: afLineBoxValue("hcp", hc.line) };
-  const hb = afBufferLeg(hc, "UNDER", decAt(() => "UNDER")); out.hb = hb && { line: hb.o.line, spec: hb.o.underBook.specifier };
+  const hb = afMainLeg(hc, "UNDER", decAt(() => "UNDER")); out.hb = hb;
   /* whole-number lines: the pick gets the half point in its own favour, a safer line never stops on a whole number */
   const leg = (b) => b && [b.o.line, b.o.overBook.specifier, b.o.underBook.specifier, b.steps].join(" ");
   const w = pickMainLine([mkt(43), mkt(43.5), mkt(44, 1), mkt(44.5), mkt(45)], "ft", "sr:match:1"), one = pickMainLine([mkt(44, 1)], "ft", "sr:match:1"), next = pickMainLine([mkt(44.5, 1), mkt(45), mkt(46)], "ft", "sr:match:1");
-  out.wU = leg(afBufferLeg(w, "UNDER", decAt(() => "UNDER"))); out.wO = leg(afBufferLeg(w, "OVER", decAt(() => "OVER"))); out.oneU = leg(afBufferLeg(one, "UNDER", decAt(() => "UNDER"))); out.nextU = leg(afBufferLeg(next, "UNDER", decAt(() => "UNDER")));
-  const wh = pickMainLine([hm(-3, 1), hm(-4)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" }), hA = afBufferLeg(wh, "OVER", decAt(() => "OVER")), hB = afBufferLeg(wh, "UNDER", decAt((l) => l > 4 ? "OVER" : "UNDER"));
+  out.wU = leg(afMainLeg(w, "UNDER", decAt(() => "UNDER"))); out.wO = leg(afMainLeg(w, "OVER", decAt(() => "OVER"))); out.oneU = leg(afMainLeg(one, "UNDER", decAt(() => "UNDER"))); out.nextU = leg(afMainLeg(next, "UNDER", decAt(() => "UNDER")));
+  const wh = pickMainLine([hm(-3, 1), hm(-4)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" }), hA = afMainLeg(wh, "OVER", decAt(() => "OVER")), hB = afMainLeg(wh, "UNDER", decAt((l) => l > 4 ? "OVER" : "UNDER"));
   out.hA = hA && afPickText("hcp", "OVER", hA.o.line) + " " + hA.o.overBook.specifier; out.hB = hB && afPickText("hcp", "UNDER", hB.o.line) + " " + hB.o.underBook.specifier;
-  out.typed = leg(afBufferLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true) ? Object.assign({ steps: 0 }, { o: { line: afBufferLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true).o.line, overBook: { specifier: "" }, underBook: { specifier: "" } } }) : null);
-  const none = afBufferLeg(one, "UNDER", (x) => ({ p: { pick: Number.isInteger(x.line) ? "UNDER 44" : "NO PLAY", side: "UNDER", line: x.line }, gated: false })); out.none = none && none.dec.p.pick + " " + none.o.line;
-  out.untouched = afBufferLeg({ line: 44.5, ladder: null }, "UNDER", decAt(() => "UNDER"), true);
+  out.typed = leg(afMainLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true) ? Object.assign({ steps: 0 }, { o: { line: afMainLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true).o.line, overBook: { specifier: "" }, underBook: { specifier: "" } } }) : null);
+  const none = afMainLeg(one, "UNDER", (x) => ({ p: { pick: Number.isInteger(x.line) ? "UNDER 44" : "NO PLAY", side: "UNDER", line: x.line }, gated: false })); out.none = none && none.dec.p.pick + " " + none.o.line;
+  out.untouched = afMainLeg({ line: 44.5, ladder: null }, "UNDER", decAt(() => "UNDER"), true);
+  const H = 36e5, now = Date.now(), pk = (sig, x) => Object.assign({ signature: sig, eventId: sig, marketKey: "ft", side: "OVER", line: 41.5, midLine: 44.5, pick: "OVER 41.5", grade: "A", prob: 0.841, proj: 48.5, edge: 7, eventDate: now + H, resultStatus: "pending", synced: true, bufferSteps: 1 }, x || {});
+  const keep = g_tracker; g_tracker = { picks: [pk("a"), pk("b", { eventDate: now - H }), pk("c", { line: 43.5, midLine: 44 }), pk("d", { resultStatus: "win" }), pk("e", { side: "UNDER", line: 47, midLine: 44, proj: 40, edge: -7, prob: 0.76 })] };
+  out.fixed = afMainLineOnly(); out.second = afMainLineOnly(); out.picks = g_tracker.picks.map((p) => [p.pick, p.line, p.grade, p.prob, p.edge, p.synced, p.lineCorrected ? p.lineCorrected.from : null]); g_tracker = keep;
   return out;
 });
-ok("UNDER 44 becomes UNDER 44.5, OVER 44 becomes OVER 43.5, with the bookmaker's own listed lines", R.wU === "44.5 total=44.5 total=44.5 1" && R.wO === "43.5 total=43.5 total=43.5 1", R.wU + " | " + R.wO);
+ok("UNDER 44 becomes UNDER 44.5, OVER 44 becomes OVER 43.5, with the bookmaker's own listed lines", R.wU === "44.5 total=44.5 total=44.5 0" && R.wO === "43.5 total=43.5 total=43.5 0", R.wU + " | " + R.wO);
 ok("a single whole-number line still becomes the .5 line", R.oneU === "44.5 total=44.5 total=44.5 0", R.oneU);
-ok("the step to a safer line never stops on a whole number", R.nextU === "45.5 total=45.5 total=45.5 1", R.nextU);
+ok("a .5 main line stays, whatever else is listed", R.u === null && R.o === null && R.hb === null && R.single === null && !R.nextU, JSON.stringify([R.u, R.o, R.hb, R.single, R.nextU]));
 ok("a -3 handicap: home -2.5, away +3.5", R.hA === "HOME -2.5 hcp=-2.5" && R.hB === "AWAY +3.5 hcp=-3.5", R.hA + " | " + R.hB);
 ok("a typed whole number follows the same rule, a typed .5 line stays", /^44\.5 /.test(R.typed) && R.untouched === null, R.typed);
 ok("when nothing plays at the .5 line nothing is played, never the whole number", R.none === "NO PLAY 44.5", R.none);
 ok("handicap main line is the home margin", R.hcp && R.hcp.line === 3.5 && JSON.stringify(R.hcp.ladder) === "[2.5,3.5,4.5]" && R.hcp.home === "1714" && R.hcp.away === "1715", JSON.stringify(R.hcp));
 ok("handicap pick text and box", R.hcp && R.hcp.text === "HOME -3.5 / AWAY +3.5" && R.hcp.box === "-3.5", JSON.stringify(R.hcp));
-ok("away handicap buffer moves to +4.5", R.hb && R.hb.line === 4.5 && R.hb.spec === "hcp=-4.5", JSON.stringify(R.hb));
 ok("main line is the marked one", R.main === 74.5, String(R.main));
 ok("ladder keeps every open line", JSON.stringify(R.ladder) === "[73.5,74.5,75.5,76.5]", JSON.stringify(R.ladder));
 ok("ladder lines carry booking selections", R.bookOk);
-ok("Under moves to 75.5, without a price", R.u && R.u.line === 75.5 && R.u.steps === 1 && R.u.priced === false && R.u.book === "total=75.5", JSON.stringify(R.u));
-ok("Over moves to 73.5", R.o && R.o.line === 73.5, JSON.stringify(R.o));
-ok("side flips at the alt line: no move", R.flip === null);
-ok("not a play at the alt line: no move", R.noplay === null);
-ok("H2H-gated at the alt line: no move", R.gated === null);
-ok("any next listed line may be used; the last line has none", JSON.stringify(R.last) === "[76.5]" && R.end === 0);
-ok("single listed line: no move", R.single === null);
+ok("open picks go back to the main line with the chance they had there", R.fixed === 2 && JSON.stringify(R.picks[0].slice(0, 3).concat(R.picks[0].slice(4))) === '["OVER 44.5",44.5,"A",4,false,41.5]' && Math.abs(R.picks[0][3] - 0.716) < 0.003 && R.picks[4][0] === "UNDER 44.5" && R.picks[4][4] === -4.5, JSON.stringify(R.picks));
+ok("started and finished games and .5 steps stay, a second pass changes nothing", R.second === 0 && [1, 2, 3].every((i) => R.picks[i][5] === true && R.picks[i][6] === null), JSON.stringify(R.picks));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " af buffer-line: " + pass + " passed, " + fail + " failed");
