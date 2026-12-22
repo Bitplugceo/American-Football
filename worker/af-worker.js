@@ -10,7 +10,7 @@ import { espnCron } from "./espn.js";
 import { linesTick, linesPage } from "./lines.js";
 import { pushRoute, pushSettled } from "./push.js";
 import { learnPost, settleLearn, tuneThresholds, thresholdsGet, savedPredictions, leagueTrustPass, leagueTrustGet } from "./learn.js";
-const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/Table-tennis/", watch: false };
+const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/American-Football/", watch: false };
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "af-worker-v1.0.0";
@@ -19,7 +19,7 @@ const json = (body, status) => new Response(JSON.stringify(body), { status: stat
 
 export default {
   async fetch(request, env, ctx) {
-    { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/Table-tennis/"); }
+    { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/American-Football/"); }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       { const u0 = new URL(request.url); const lr = await TT_LOCK.route(request, env, u0); if (lr) return lr;
