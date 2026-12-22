@@ -100,6 +100,11 @@ const res2 = await L.legacyCron(env2, now + 60e3);
 Date.now = () => now;
 ok(sb === 1 && res2.job === null, "nothing due a minute later: no SportyBet request, lists re-tagged");
 globalThis.fetch = realFetch; delete globalThis.__TN_GATE_GAP_MS;
+/* the page read next is the one whose last try is the longest ago: a refused page never keeps the others waiting */
+{ const st = { snap: { nPages: 3 }, tried: {} }, seq = [], M = 60e3; let tt = now; for (let i = 0; i < 6; i++) { const j = L.nextJob(st, tt, 0); seq.push(j ? j.page : 0); if (j) st.tried[j.page] = tt; tt += 10 * M; }
+  ok(seq.join() === "1,2,3,1,2,3", "three pages in turn, whether SportyBet answers or refuses: " + seq.join());
+  ok(L.nextJob({ snap: { nPages: 1 }, tried: { 1: now } }, now + 19 * M, 0) === null && L.nextJob({ snap: { nPages: 1 }, tried: { 1: now } }, now + 20 * M, 0).page === 1, "one page: read again after 20 minutes, not before");
+  ok(L.nextJob({ v: 2, snap: { cycleAt: now, page: 2 } }, now, 0).page === 1, "a state saved before this rule starts with page 1"); }
 
 /* 7. the page's routes */
 const call = async (e, path) => { const r = await W.fetch(new Request("https://af.local" + path), e, { waitUntil() {} }); return { status: r.status, body: await r.json() }; };

@@ -120,16 +120,18 @@ export async function writeLists(env, snap) {
 }
 
 const freshState = () => ({ v: 2, caps: {}, snap: { cycleAt: 0, page: 1 }, jobs: [] });
+/* Design: The page of the upcoming list whose last try is the longest ago, once that is SNAP_EVERY ago (stretched with the gate's gap); null when nothing is due.
+   A page SportyBet refuses goes to the back and never keeps the others waiting. */
 export function nextJob(state, now, gapMs) {
-  const stretch = Math.max(1, (Number(gapMs) || GAP_MS) / GAP_MS), sn = state.snap || {};
-  if (sn.page > 1) return { kind: "snapshot", page: sn.page };
-  if (now - (sn.cycleAt || 0) >= SNAP_EVERY * stretch) return { kind: "snapshot", page: 1 };
-  return null;
+  const stretch = Math.max(1, (Number(gapMs) || GAP_MS) / GAP_MS), sn = state.snap || {}, tried = state.tried || {}; let page = 1;
+  for (let p = 2; p <= (sn.nPages || 1); p++) if ((tried[p] || 0) < (tried[page] || 0)) page = p;
+  return now - (tried[page] || 0) >= SNAP_EVERY * stretch ? { kind: "snapshot", page } : null;
 }
 async function runJob(env, state, job, now) {
   const opt = { kind: job.kind, reuseMs: 0, maxWaitMs: 60e3 };
   const size = pageSizeFor(state.caps, job.page);
   const r = await sbJson(env, upcomingPath(job.page, size), opt);
+  if (!/^gate_(busy|paused|cap)$/.test(String(r.error || ""))) state.tried = Object.assign({}, state.tried, { [job.page]: now }); /* a read the gate did not send is no try */
   if (!r.body) { if (size === BIG_PAGE && /^sportybet_bizcode_/.test(String(r.error))) state.caps.upcomingPageSize = 100; return { ok: false, page: job.page, error: r.error, reason: r.reason }; }
   learnPageSize(state.caps, size, rowsOf(r.body), Number(r.body.data && r.body.data.totalNum) || 0);
   const snap = mergeUpcoming((await getJson(env, K.snap, null)).value, r.body, job.page, r.at || now, state.caps.upcomingPageSize || 100);
