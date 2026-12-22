@@ -1,0 +1,117 @@
+/* === PHONE-ROOM BEGIN === */
+/* Design: All four engines stand at one web address and share the phone's one small storage of about five million characters. When it is full every further
+   save fails: a setting is forgotten, a ready prediction is not used, a result never reaches the learner. So a save that does not fit first takes the room of
+   copies that an engine loads again by itself, of all four engines. What still does not fit is kept in the large storage and read from there. The large storage
+   answers a moment later than the app starts, so a start that needs it waits: the page stops, fetches the values, and begins again with all of them there.
+   A full phone never costs a prediction. The file is the same in all engines; PHONE_ROOM_CFG gives the engine's name and the keys it looks after itself. */
+(function () {
+  "use strict";
+  var ls = null, ss = null; try { ls = window.localStorage; ls.length; } catch (_e) { ls = null; } try { ss = window.sessionStorage; ss.length; } catch (_e) { ss = null; }
+  var P = typeof Storage === "undefined" ? null : Storage.prototype, C = window.PHONE_ROOM_CFG || {}, NAME = String(C.name || "ENGINE") + "_PHONE_ROOM_V1", OWN = C.skip || null;
+  if (window.phoneRoom || !ls || !P) return;
+  var COPIES = /^(BB_PWA_WORKSPACE_V2|BB_PWA_CONTINUITY_V1|BB_SP_LIST_CACHE_V2|BB_LAST20_V1|BB_NET_FAILS_V2|BB_ERR_NOTES_V2|IH_SP_LIST_CACHE_V1|IH_SR_HOCKEY_LEAGUES_V1|IH_ADV_CACHE_V1|AF_SAVED_PRED_V1|AF_THRESH_CACHE_V1|AF_LEAGUE_TRUST_V1|TN_SAVED_PRED_V1|TN_LEAGUE_TRUST_V1|TN_MIN_EDGE_V1)$/;
+  var set = P.setItem, get = P.getItem, rem = P.removeItem, clr = P.clear, has = Object.prototype.hasOwnProperty, AGAIN_MS = 15000;
+  /* over: values that stand in the large storage only, at: when each was written; todo: keys to write or delete there; fresh: keys written or removed since the start */
+  var over = {}, at = {}, todo = {}, fresh = {}, dbP = null, timer = null, tries = 0, hold = false, st = { ready: false, full: 0, room: 0, waited: false, error: "" };
+
+  function open() {
+    if (!dbP) dbP = new Promise(function (res) {
+      var t = setTimeout(function () { res(null); }, 7000), end = function (d) { clearTimeout(t); res(d); }, rq;
+      try { rq = window.indexedDB.open(NAME, 1); } catch (_e) { end(null); return; }
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("kv"); };
+      rq.onsuccess = function () { var d = rq.result; d.onversionchange = function () { d.close(); dbP = null; }; d.onclose = function () { dbP = null; }; end(d); };
+      rq.onerror = rq.onblocked = function () { end(null); };
+    }).then(function (d) { if (!d) dbP = null; return d; });
+    return dbP;
+  }
+  function rows() {
+    return open().then(function (d) {
+      if (!d) return [];
+      return new Promise(function (res) {
+        var out = [], t; try { t = d.transaction("kv", "readonly"); } catch (_e) { res(out); return; }
+        var c = t.objectStore("kv").openCursor(); c.onsuccess = function () { var x = c.result; if (x) { if (typeof x.value === "string") out.push([String(x.key), x.value]); x.continue(); } };
+        t.oncomplete = t.onerror = t.onabort = function () { res(out); };
+      });
+    });
+  }
+  /* the note in the small storage: k the keys whose newest value stands in the large one, with the time of that value, r when a start last waited. It always
+     takes the same room, so it can still be changed on a full phone. */
+  var note = { k: {}, r: 0 }; try { var n0 = JSON.parse(get.call(ls, NAME) || "{}"); if (n0.k && typeof n0.k === "object") note = { k: n0.k, r: Number(n0.r) || 0 }; } catch (_e) {}
+  function mark() {
+    if (!hold) { note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; }); } var txt = JSON.stringify(note);
+    try { set.call(ls, NAME, txt + new Array(Math.max(1, 1500 - txt.length)).join(" ")); return true; } catch (_e) {}
+    return Object.keys(note.k).some(function (k) { if (get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
+  }
+  /* the tab's own storage has the values too, so only the first start of a tab has to wait */
+  function tab(k, v) { try { if (!ss) return; rem.call(ss, NAME + "|" + k); if (v != null) set.call(ss, NAME + "|" + k, at[k] + "|" + v); } catch (_e) {} }
+  function keep(k, v, t) { over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
+  function drop(k) { delete over[k]; todo[k] = 1; tab(k, null); }
+  function later(ms) { if (!timer) timer = setTimeout(flush, ms || 60); }
+  function flush() {
+    if (timer) clearTimeout(timer); timer = null;
+    var ks = Object.keys(todo); if (!ks.length) return Promise.resolve(true); todo = {};
+    return open().then(function (d) {
+      if (!d) throw new Error("the large storage did not open");
+      return new Promise(function (res, rej) {
+        var t = d.transaction("kv", "readwrite"), s = t.objectStore("kv");
+        ks.forEach(function (k) { if (has.call(over, k)) s.put(over[k], k); else s.delete(k); });
+        t.oncomplete = function () { res(true); }; t.onerror = t.onabort = function () { rej(t.error || new Error("the large storage refused a value")); };
+      });
+    }).then(function () { tries = 0; st.error = ""; return true; }, function (e) {
+      st.error = String(e && e.message || e); ks.forEach(function (k) { todo[k] = 1; }); if (++tries < 6) later(2000 * tries); return false;
+    });
+  }
+  function makeRoom(key) {
+    var n = 0; try { for (var i = ls.length - 1; i >= 0; i--) { var k = ls.key(i); if (k && k !== key && COPIES.test(k)) { rem.call(ls, k); n++; } } } catch (_e) {}
+    st.room += n; return n > 0;
+  }
+  P.setItem = function (k, v) {
+    if (this !== ls || arguments.length < 2) return set.apply(this, arguments);
+    var key = String(k), val = String(v); if (key === NAME || OWN && OWN.test(key)) return set.apply(this, arguments);
+    if (hold) return;
+    for (var step = 0; ; step++) {
+      try { set.call(ls, key, val); fresh[key] = 1; if (has.call(over, key)) { drop(key); mark(); later(); } return; }
+      catch (e) {
+        if (!step && makeRoom(key)) continue;
+        if (!window.indexedDB) throw e;
+        keep(key, val); fresh[key] = 1; todo[key] = 1; st.full++; mark(); later(); return;
+      }
+    }
+  };
+  P.getItem = function (k) { return this === ls && has.call(over, k) ? over[k] : get.apply(this, arguments); };
+  P.removeItem = function (k) {
+    if (this === ls) { if (hold) return; var key = String(k); fresh[key] = 1; if (has.call(over, key)) { drop(key); mark(); later(); } }
+    return rem.apply(this, arguments);
+  };
+  P.clear = function () {
+    if (this !== ls) return clr.apply(this, arguments); if (hold) return;
+    Object.keys(over).forEach(function (k) { drop(k); fresh[k] = 1; }); var r = clr.apply(this, arguments); mark(); later(); return r;
+  };
+
+  /* the start: the values of this tab, else a start that waits for the large storage, once */
+  Object.keys(note.k).forEach(function (k) { at[k] = Number(note.k[k]) || 1; try { var v = ss && get.call(ss, NAME + "|" + k), h = at[k] + "|"; if (v != null && v.slice(0, h.length) === h) over[k] = v.slice(h.length); } catch (_e) {} });
+  var ready;
+  if (Object.keys(note.k).some(function (k) { return !has.call(over, k); }) && window.indexedDB && ss && !(Math.abs(Date.now() - note.r) < AGAIN_MS)) {
+    hold = true; note.r = Date.now(); mark(); try { window.stop(); } catch (_e) {}
+    var go = function () { if (go.done) return; go.done = true; window.location.reload(); };
+    setTimeout(go, 4000);
+    ready = rows().then(function (all) {
+      all.sort(function (a, b) { return a[1].length - b[1].length; }).forEach(function (x) { if (has.call(note.k, x[0])) tab(x[0], x[1]); });
+      go(); return new Promise(function () {});
+    });
+  } else ready = rows().then(function (all) {
+    st.waited = Object.keys(over).length > 0 && Math.abs(Date.now() - note.r) < AGAIN_MS;
+    all.forEach(function (x) {
+      var k = x[0]; if (fresh[k]) { if (!has.call(over, k)) todo[k] = 1; return; }
+      if (!has.call(over, k) && !has.call(note.k, k) && get.call(ls, k) != null) { todo[k] = 1; return; }
+      var v = has.call(over, k) ? over[k] : x[1]; try { set.call(ls, k, v); drop(k); } catch (_e) { if (!has.call(over, k)) keep(k, v, at[k]); }
+    });
+    mark(); if (Object.keys(todo).length) later(); st.ready = true; return true;
+  }).catch(function (e) { st.ready = true; st.error = String(e && e.message || e); return false; });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); }); window.addEventListener("pagehide", flush);
+  window.phoneRoom = {
+    ready: ready, flush: flush,
+    status: function () { var n = 0; try { for (var i = 0; i < ls.length; i++) { var k = ls.key(i); n += k.length + (get.call(ls, k) || "").length; } } catch (_e) {} return { ready: st.ready, waited: st.waited, full: st.full, room: st.room, error: st.error, chars: n, large: Object.keys(over) }; }
+  };
+})();
+/* === PHONE-ROOM END === */

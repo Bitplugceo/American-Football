@@ -1,7 +1,7 @@
 name: American football engine tests
 on:
   push:
-    paths: ["index.html", "engine/**", "worker/**", "tests/**", "tools/**", ".github/workflows/tests.yml"]
+    paths: ["index.html", "engine/**", "worker/**", "shared/**", "tests/**", "tools/**", ".github/workflows/tests.yml"]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -11,6 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: The page carries the current shared files
+        run: node tools/sync-formula.mjs --check
       - name: American football worker (ESPN finals, SportyBet snapshot, ESPN tagging, history, head to head)
         run: node tests/af-worker.test.mjs
       - name: Tracked picks stored and settled by the worker (ESPN finals)
@@ -50,3 +52,5 @@ jobs:
           node tests/names-page.test.mjs
           node tests/buffer-line.test.mjs
           node tests/results-view.test.mjs
+      - name: A full phone storage costs nothing (and the page tests once more on a full phone)
+        run: node tests/full-phone-page.test.mjs
