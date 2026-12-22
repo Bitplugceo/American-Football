@@ -28,8 +28,23 @@ const R = await page.evaluate(() => {
   const hc = pickMainLine([hm(-2.5), hm(-3.5, 1), hm(-4.5)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" });
   out.hcp = hc && { line: hc.line, ladder: hc.ladder.map((x) => x.line), home: hc.overBook.outcomeId, away: hc.underBook.outcomeId, text: afPickText("hcp", "OVER", hc.line) + " / " + afPickText("hcp", "UNDER", hc.line), box: afLineBoxValue("hcp", hc.line) };
   const hb = afBufferLeg(hc, "UNDER", decAt(() => "UNDER")); out.hb = hb && { line: hb.o.line, spec: hb.o.underBook.specifier };
+  /* whole-number lines: the pick gets the half point in its own favour, a safer line never stops on a whole number */
+  const leg = (b) => b && [b.o.line, b.o.overBook.specifier, b.o.underBook.specifier, b.steps].join(" ");
+  const w = pickMainLine([mkt(43), mkt(43.5), mkt(44, 1), mkt(44.5), mkt(45)], "ft", "sr:match:1"), one = pickMainLine([mkt(44, 1)], "ft", "sr:match:1"), next = pickMainLine([mkt(44.5, 1), mkt(45), mkt(46)], "ft", "sr:match:1");
+  out.wU = leg(afBufferLeg(w, "UNDER", decAt(() => "UNDER"))); out.wO = leg(afBufferLeg(w, "OVER", decAt(() => "OVER"))); out.oneU = leg(afBufferLeg(one, "UNDER", decAt(() => "UNDER"))); out.nextU = leg(afBufferLeg(next, "UNDER", decAt(() => "UNDER")));
+  const wh = pickMainLine([hm(-3, 1), hm(-4)], "hcp", "sr:match:1", { homeTeamName: "A", awayTeamName: "B" }), hA = afBufferLeg(wh, "OVER", decAt(() => "OVER")), hB = afBufferLeg(wh, "UNDER", decAt((l) => l > 4 ? "OVER" : "UNDER"));
+  out.hA = hA && afPickText("hcp", "OVER", hA.o.line) + " " + hA.o.overBook.specifier; out.hB = hB && afPickText("hcp", "UNDER", hB.o.line) + " " + hB.o.underBook.specifier;
+  out.typed = leg(afBufferLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true) ? Object.assign({ steps: 0 }, { o: { line: afBufferLeg({ line: 44 }, "UNDER", decAt(() => "UNDER"), true).o.line, overBook: { specifier: "" }, underBook: { specifier: "" } } }) : null);
+  const none = afBufferLeg(one, "UNDER", (x) => ({ p: { pick: Number.isInteger(x.line) ? "UNDER 44" : "NO PLAY", side: "UNDER", line: x.line }, gated: false })); out.none = none && none.dec.p.pick + " " + none.o.line;
+  out.untouched = afBufferLeg({ line: 44.5, ladder: null }, "UNDER", decAt(() => "UNDER"), true);
   return out;
 });
+ok("UNDER 44 becomes UNDER 44.5, OVER 44 becomes OVER 43.5, with the bookmaker's own listed lines", R.wU === "44.5 total=44.5 total=44.5 1" && R.wO === "43.5 total=43.5 total=43.5 1", R.wU + " | " + R.wO);
+ok("a single whole-number line still becomes the .5 line", R.oneU === "44.5 total=44.5 total=44.5 0", R.oneU);
+ok("the step to a safer line never stops on a whole number", R.nextU === "45.5 total=45.5 total=45.5 1", R.nextU);
+ok("a -3 handicap: home -2.5, away +3.5", R.hA === "HOME -2.5 hcp=-2.5" && R.hB === "AWAY +3.5 hcp=-3.5", R.hA + " | " + R.hB);
+ok("a typed whole number follows the same rule, a typed .5 line stays", /^44\.5 /.test(R.typed) && R.untouched === null, R.typed);
+ok("when nothing plays at the .5 line nothing is played, never the whole number", R.none === "NO PLAY 44.5", R.none);
 ok("handicap main line is the home margin", R.hcp && R.hcp.line === 3.5 && JSON.stringify(R.hcp.ladder) === "[2.5,3.5,4.5]" && R.hcp.home === "1714" && R.hcp.away === "1715", JSON.stringify(R.hcp));
 ok("handicap pick text and box", R.hcp && R.hcp.text === "HOME -3.5 / AWAY +3.5" && R.hcp.box === "-3.5", JSON.stringify(R.hcp));
 ok("away handicap buffer moves to +4.5", R.hb && R.hb.line === 4.5 && R.hb.spec === "hcp=-4.5", JSON.stringify(R.hb));

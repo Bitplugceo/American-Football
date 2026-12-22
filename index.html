@@ -4435,28 +4435,41 @@ function afFillLineBoxes(odds) {
     const x = odds && odds[mk]; setVal(AF_LINE_IDS[mk][0], x ? afLineBoxValue(mk, x.line) : "");
   });
 }
+/* Design: The engine never plays a whole-number line. The side is decided on the bookmaker's line, then the pick gets the half point in its own favour:
+   UNDER 44 -> UNDER 44.5, OVER 44 -> OVER 43.5, a home side at -3 -> -2.5. The step to a safer line and a typed line follow the same rule. */
+function afHalfLine(line, side) { var n = Number(line); return Number.isInteger(n) ? n + (side === "OVER" ? -0.5 : 0.5) : n; }
+function afHalfLeg(x, line, rows) {
+  var same = (rows || []).find(function (r) { return Math.abs(Number(r.line) - line) < 1e-6; }); if (same) return { line: line, overBook: same.overBook, underBook: same.underBook };
+  var bk = function (b) { return b ? Object.assign({}, b, { specifier: String(b.specifier || "").replace(/(total\s*=\s*)[+-]?[\d.]+/, "$1" + line).replace(/(hcp\s*=\s*)[+-]?[\d.]+/, "$1" + (0 - line)) }) : b; };
+  return { line: line, overBook: bk(x.overBook), underBook: bk(x.underBook) };
+}
 /* Design: buffer line. Over -> next lower listed line, Under -> next higher listed line, one step, re-evaluated by the
    model at that line; otherwise the main line stays. Grade, tracking, booking and settlement use the moved line. */
 var AF_BUFFER_MAX_STEPS = 1;
 function afBufferCandidates(ladder, mainLine, side, maxSteps) {
   var out = [], rows = (ladder || []).filter(function (x) { return x && Number.isFinite(Number(x.line)); }).slice().sort(function (a, b) { return a.line - b.line; });
-  if (rows.length < 2 || (side !== "OVER" && side !== "UNDER")) return out;
+  if (side !== "OVER" && side !== "UNDER") return out;
   var i0 = rows.findIndex(function (x) { return Math.abs(Number(x.line) - Number(mainLine)) < 1e-6; }); if (i0 < 0) return out;
+  var last = Number(mainLine), half = afHalfLine(last, side);
+  if (half !== last) { out.push(Object.assign({ steps: 0 }, afHalfLeg(rows[i0], half, rows))); last = half; }
   for (var k = 1; k <= maxSteps; k++) {
     var r = rows[side === "OVER" ? i0 - k : i0 + k]; if (!r || !(side === "OVER" ? r.overBook : r.underBook)) break;
-    out.push(Object.assign({ steps: k }, r));
+    var ln = afHalfLine(r.line, side); if (Math.abs(ln - last) < 1e-6) { if (out.length) out[out.length - 1].steps = k; continue; }
+    out.push(Object.assign({ steps: k }, afHalfLeg(r, ln, rows))); last = ln;
   }
   return out;
 }
-function afBufferLeg(o, side, decAt) {
-  if (!o || !Array.isArray(o.ladder) || typeof decAt !== "function") return null;
-  var cands = afBufferCandidates(o.ladder, o.line, side, AF_BUFFER_MAX_STEPS);
+function afBufferLeg(o, side, decAt, noSteps) {
+  if (!o || typeof decAt !== "function") return null; var whole = Number.isInteger(Number(o.line)), own = [{ line: Number(o.line), overBook: o.overBook, underBook: o.underBook }];
+  var cands = noSteps ? [] : afBufferCandidates(o.ladder, o.line, side, AF_BUFFER_MAX_STEPS); if (!cands.length && whole) cands = afBufferCandidates(own, o.line, side, 0);
   for (var i = cands.length - 1; i >= 0; i--) {
     var c = cands[i], alt = { line: c.line, overBook: c.overBook, underBook: c.underBook, ladder: o.ladder };
     var d = decAt(alt);
     if (!d || d.gated || !d.p || d.p.pick === "NO PLAY" || d.p.side !== side) continue;
     return { dec: d, o: alt, steps: c.steps };
   }
+  /* nothing plays at the .5 line: then nothing is played, never the whole number */
+  if (whole && cands.length) { var h = Object.assign({ ladder: o.ladder }, afHalfLeg(o, afHalfLine(o.line, side), o.ladder)); return { dec: decAt(h), o: h, steps: 0 }; }
   return null;
 }
 /* LOCKED INPUT fetchLines: owner order, do not change. */
@@ -4803,8 +4816,8 @@ function afPredictLegs(o) {
     const main = dec;
     dec = afLeaguePauseGate(L, dec);
     let mid = null;
-    if (!o.manual && !q.manual && !dec.gated && dec.p.pick !== "NO PLAY") {
-      let buf = null; try { buf = afBufferLeg(q, dec.p.side, decAt); } catch (_bufE) { buf = null; }
+    if (!dec.gated && dec.p.pick !== "NO PLAY") {
+      let buf = null; try { buf = afBufferLeg(q, dec.p.side, decAt, !!(o.manual || q.manual)); } catch (_bufE) { buf = null; }
       if (buf) { mid = { midLine: Number(q.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferVersion: "AF-BUFFER-LINE-V1" }; dec = buf.dec; oo = buf.o; }
     }
     const p = Object.assign({}, dec.p, { model, marketKey: mk, mk }, mid || {});
