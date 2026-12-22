@@ -31,6 +31,8 @@ jobs:
         run: node tests/cb-fallback.test.mjs
       - name: Line history (both bookmakers, final scores, clock)
         run: node tests/lines.test.mjs
+      - name: Past seasons and the backtest
+        run: node tests/season-store.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:

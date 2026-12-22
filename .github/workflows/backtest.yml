@@ -1,0 +1,42 @@
+name: Backtest on past seasons
+run-name: "Backtest: ${{ github.event.inputs.what || 'daily' }}"
+
+# Started every day by the clock (tools/clock-jobs.mjs), or by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "fill (read the past seasons) or daily (all of it)"
+        required: false
+        default: "daily"
+      mode:
+        description: "dry (stores nothing) or write"
+        required: false
+        default: "write"
+
+permissions:
+  contents: read
+
+concurrency:
+  # runs that only read may stand beside each other, runs that store wait for each other
+  group: backtest-${{ contains(fromJSON('["bench","facts","shape"]'), github.event.inputs.what) && github.run_id || 'store' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_BUCKET: thebetceo-tabletennis
+      WHAT: ${{ github.event.inputs.what || 'daily' }}
+      W: ${{ github.event.inputs.mode != 'dry' && '--write' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read and store the past seasons (ESPN and storage only, none of the Worker's daily requests)
+        if: contains(fromJSON('["fill","daily"]'), env.WHAT)
+        run: node tools/season-fill.mjs $W
