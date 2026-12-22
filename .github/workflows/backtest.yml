@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons) or daily (all of it)"
+        description: "fill (read the past seasons), probe (how the source answers, only reads) or daily (all of it)"
         required: false
         default: "daily"
       mode:
@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   # runs that only read may stand beside each other, runs that store wait for each other
-  group: backtest-${{ contains(fromJSON('["bench","facts","shape"]'), github.event.inputs.what) && github.run_id || 'store' }}
+  group: backtest-${{ contains(fromJSON('["bench","facts","shape","probe"]'), github.event.inputs.what) && github.run_id || 'store' }}
   cancel-in-progress: false
 
 jobs:
@@ -40,3 +40,6 @@ jobs:
       - name: Read and store the past seasons (ESPN and storage only, none of the Worker's daily requests)
         if: contains(fromJSON('["fill","daily"]'), env.WHAT)
         run: node tools/season-fill.mjs $W
+      - name: How the source answers (only reads)
+        if: ${{ env.WHAT == 'probe' }}
+        run: node tools/season-fill.mjs --probe
