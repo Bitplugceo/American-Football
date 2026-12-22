@@ -1,0 +1,58 @@
+name: Clock (every hour, lines, final scores, and every job that is late)
+
+# GitHub starts timed jobs hours late or drops them. So this one starts itself again every hour, starts the jobs that are late, and it and the
+# background predictor start each other when one of them stands still. The timer below is only the last resort.
+on:
+  schedule:
+    - cron: "49 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: clock
+  cancel-in-progress: false
+
+jobs:
+  hour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_BUCKET: thebetceo-tabletennis
+    steps:
+      - name: One run an hour
+        id: guard
+        run: |
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+          N=$(gh api "repos/${{ github.repository }}/actions/workflows/clock.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select((now - (.created_at | fromdate)) < 3000)] | length' || echo 0)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$N" != "0" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != '1'
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.skip != '1'
+        with:
+          node-version: 22
+      - name: Start every job that is late
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        run: node tools/clock.mjs
+      - name: Fold the recorded lines and the final scores (storage and Sportradar only)
+        id: lines
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: node tools/lines-job.mjs --write
+      - name: Start the next hour
+        if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main'
+        run: |
+          W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
+          gh workflow run clock.yml --ref main || echo "could not start the next hour (the background predictor will)"
+      - name: Show a part that failed
+        if: steps.lines.outcome == 'failure'
+        run: |
+          echo "lines: ${{ steps.lines.outcome }}"; exit 1

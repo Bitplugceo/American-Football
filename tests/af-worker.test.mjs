@@ -8,6 +8,7 @@ const E = await import("../worker/espn.js");
 const L = await import("../worker/legacy.js");
 const W = (await import("../worker/af-worker.js")).default;
 const { _resetLocalGate } = await import("../worker/gate.js");
+const { linesPage } = await import("../worker/lines.js");
 let pass = 0, fail = 0;
 const ok = (c, msg) => { if (c) pass++; else { fail++; console.log("FAIL:", msg); } };
 function memBucket() {
@@ -93,12 +94,13 @@ const env2 = { TT_BUCKET: memBucket() };
 env2.TT_BUCKET.m.set("af/v1/espn/nfl/sched.json", { body: JSON.stringify([schedRow]), etag: "s" });
 const realFetch = globalThis.fetch; let sb = 0;
 globalThis.fetch = async (u) => { const s = String(u); if (/sportybet\.com/.test(s)) { sb++; ok(/sportId=sr%3Asport%3A16&marketId=225,68,227,228,223&/.test(s), "SportyBet asked for American football and exactly the five markets: " + s); return new Response(JSON.stringify(upcoming), { status: 200 }); } return new Response(JSON.stringify({ events: [] }), { status: 200 }); };
-const res = await L.legacyCron(env2, now);
+const res = await L.legacyCron(env2, now, null, (page) => linesPage(env2.TT_BUCKET, page));
 ok(sb === 1 && res.job === "snapshot" && res.res && res.res.ok, "one SportyBet request per cron run: " + JSON.stringify(res).slice(0, 300));
 Date.now = () => now + 60e3;
 const res2 = await L.legacyCron(env2, now + 60e3);
 Date.now = () => now;
 ok(sb === 1 && res2.job === null, "nothing due a minute later: no SportyBet request, lists re-tagged");
+{ const raw = [...env2.TT_BUCKET.m].filter((x) => x[0].startsWith("af/v1/lines/raw/sb-")); ok(raw.length === 1 && JSON.stringify(JSON.parse(raw[0][1].body).raw) === JSON.stringify(upcoming) && !JSON.stringify(res).includes("bizCode"), "the page SportyBet answered with is put away once for the line history, and stays out of the run's log"); }
 globalThis.fetch = realFetch; delete globalThis.__TN_GATE_GAP_MS;
 /* the page read next is the one whose last try is the longest ago: a refused page never keeps the others waiting */
 { const st = { snap: { nPages: 3 }, tried: {} }, seq = [], M = 60e3; let tt = now; for (let i = 0; i < 6; i++) { const j = L.nextJob(st, tt, 0); seq.push(j ? j.page : 0); if (j) st.tried[j.page] = tt; tt += 10 * M; }

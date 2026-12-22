@@ -127,7 +127,8 @@ export function nextJob(state, now, gapMs) {
   for (let p = 2; p <= (sn.nPages || 1); p++) if ((tried[p] || 0) < (tried[page] || 0)) page = p;
   return now - (tried[page] || 0) >= SNAP_EVERY * stretch ? { kind: "snapshot", page } : null;
 }
-async function runJob(env, state, job, now) {
+/* Design: onPage gets the page as SportyBet sent it (the line recorder puts it away); its failure never stops the run */
+async function runJob(env, state, job, now, onPage) {
   const opt = { kind: job.kind, reuseMs: 0, maxWaitMs: 60e3 };
   const size = pageSizeFor(state.caps, job.page);
   const r = await sbJson(env, upcomingPath(job.page, size), opt);
@@ -138,6 +139,7 @@ async function runJob(env, state, job, now) {
   if (job.page === 1) snap.sample = sampleOf(r.body);
   await putJson(env, K.snap, snap);
   state.snap = { cycleAt: job.page === 1 ? now : (state.snap.cycleAt || now), page: snap.next, nPages: snap.nPages, totalNum: snap.totalNum };
+  if (onPage && !r.reused) { try { await onPage({ text: r.text, page: job.page, at: r.at || now }); } catch (_e) { /* the page counts all the same */ } }
   return { ok: true, page: job.page, nPages: snap.nPages, totalNum: snap.totalNum, lists: await writeLists(env, snap) };
 }
 export function sampleOf(body) {
@@ -148,7 +150,7 @@ export function sampleOf(body) {
   }));
   return out;
 }
-export async function legacyCron(env, when, espnStep) {
+export async function legacyCron(env, when, espnStep, onPage) {
   if (!hasStore(env)) return { skipped: "no_r2_binding" };
   const now = when || Date.now(), out = {};
   if (espnStep) { try { out.espn = await espnStep(env, now); } catch (e) { out.espn = { error: String(e && e.message || e) }; } }
@@ -168,7 +170,7 @@ export async function legacyCron(env, when, espnStep) {
     if (snap && snap.v === 2) out.lists = await writeLists(env, snap);
     return Object.assign(out, { job: null });
   }
-  let res; try { res = await runJob(env, state, job, now); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+  let res; try { res = await runJob(env, state, job, now, onPage); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
   state.jobs = [{ at: now, kind: job.kind, page: job.page || null, res }].concat(state.jobs || []).slice(0, 30);
   await putJson(env, K.state, state);
   return Object.assign(out, { job: job.kind, res });

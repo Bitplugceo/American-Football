@@ -67,6 +67,7 @@ jobs:
         run: |
           WAIT=$(( RUN_T0 + 3600 - $(date +%s) )); [ "$WAIT" -lt 300 ] && WAIT=300
           echo "next run in $WAIT s"; sleep "$WAIT"
+          node tools/clock.mjs clock.yml || true
           OTHERS=$(for st in queued pending waiting requested in_progress; do gh run list -R "$GITHUB_REPOSITORY" -w shadow-run.yml -s "$st" --json databaseId -q '.[].databaseId'; done | grep -v "^${GITHUB_RUN_ID}$" | grep -c . || true)
           if [ "$OTHERS" != "0" ]; then echo "another run is already queued or running: not starting one"; exit 0; fi
           gh workflow run shadow-run.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start the next run (the schedule remains)"

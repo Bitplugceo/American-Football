@@ -25,6 +25,7 @@ jobs:
           node tests/locked-inputs.test.mjs
           node tests/af-worker.test.mjs
           node tests/cb-fallback.test.mjs
+          node tests/lines.test.mjs
           node tests/picks.test.mjs
           node tests/learn.test.mjs
           node tests/league-trust.test.mjs

@@ -139,5 +139,5 @@ export async function sbJson(env, path, opt) {
   if (r.gate !== "ok") return { error: "gate_" + r.gate, reason: r.reason || r.error || null, retryAt: r.retryAt || null };
   let body; try { body = JSON.parse(r.text); } catch (_e) { return { error: "sportybet_http_" + r.status + "_not_json", reason: String(r.text || "").slice(0, 160) }; }
   if (!body || body.bizCode !== 10000) return { error: "sportybet_bizcode_" + (body && body.bizCode), reason: body && (body.message || body.innerMsg) || null };
-  return { body, at: r.at, reused: !!r.reused };
+  return { body, at: r.at, reused: !!r.reused, text: r.text };
 }

@@ -29,6 +29,8 @@ jobs:
         run: node tests/lock-rank.test.mjs
       - name: Cloudbet backup (AF-CB-FALLBACK-V1, real Cloudbet answer of 21 Dec 2026)
         run: node tests/cb-fallback.test.mjs
+      - name: Line history (both bookmakers, final scores, clock)
+        run: node tests/lines.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
