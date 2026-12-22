@@ -74,5 +74,8 @@ async function appMirrorRoute(request, url, repoPath) {
   try { r = await fetch(APP_MIRROR_ORIGIN + repoPath + file, { cf: { cacheTtl: 20, cacheEverything: true } }); }
   catch (_e) { return new Response("github unreachable", { status: 502, headers: H }); }
   if (!r.ok) return new Response("github " + r.status, { status: r.status === 404 ? 404 : 502, headers: H });
+  const tag = String(r.headers.get("ETag") || "").replace(/^W\//, "");
+  if (tag && url.searchParams.get("have") === tag) { try { await r.body.cancel(); } catch (_c) {} return new Response(null, { status: 204, headers: H }); }
+  H["X-App-Tag"] = tag; H["Access-Control-Expose-Headers"] = "X-App-Tag";
   return new Response(r.body, { status: 200, headers: Object.assign({ "Content-Type": APP_MIRROR_TYPES[ext.toLowerCase()] }, H) });
 }

@@ -1,31 +1,44 @@
-/* Design: Page files come fresh from GitHub Pages or, when that cannot be reached, from this engine's worker. */
 const ENGINE = "af";
 const CACHE = ENGINE + "-app-v2";
 const OWN_OLD = ["af-shell-", "af-app-", ["t", "t-shell-"].join(""), ["t", "t-app-"].join("")];
 const MIRROR = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/app-mirror/";
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;
 
+/* Design: The page opens from the copy on this device; a small check asks whether it changed, and only a new version is downloaded. */
+const WAIT_MS = 1500, TAG_HEADER = "X-App-Tag";
 function relPath(u) { let p = u.pathname; if (p.indexOf(SCOPE_PATH) === 0) p = p.slice(SCOPE_PATH.length); return p; }
 function keyOf(u) { const k = new URL(u.href); k.search = ""; k.hash = ""; if (k.pathname.endsWith("/index.html")) k.pathname = k.pathname.slice(0, -10); return k.href; }
 function timed(p, ms) { return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error("timeout")), ms); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); }); }
-async function okOrThrow(r) { if (!r || !r.ok) throw new Error("http " + (r && r.status)); return r; }
-function fromGithub(u) { return timed(fetch(new Request(u.href, { cache: "no-store", credentials: "same-origin" })).then(okOrThrow), 9000); }
-function fromMirror(u) {
-  const rel = relPath(u);
-  return timed(fetch(MIRROR + rel, { cache: "no-store", mode: "cors", credentials: "omit" }).then(okOrThrow), 15000)
-    .then(async (r) => new Response(await r.blob(), { status: 200, headers: { "Content-Type": r.headers.get("Content-Type") || "text/html; charset=utf-8" } }));
+async function savedCopy(u) { try { return await (await caches.open(CACHE)).match(keyOf(u)) || null; } catch (_e) { return null; } }
+async function keep(u, res, from) {
+  const h = new Headers(); h.set("Content-Type", res.headers.get("Content-Type") || "text/html; charset=utf-8"); h.set(TAG_HEADER, from + "|" + (res.headers.get(TAG_HEADER) || res.headers.get("ETag") || ""));
+  const body = await res.blob();
+  try { await (await caches.open(CACHE)).put(keyOf(u), new Response(body, { status: 200, headers: h })); } catch (_e) {}
+  return new Response(body, { status: 200, headers: h });
 }
-function firstOk(list) {
-  return new Promise((res, rej) => { let left = list.length; list.forEach((p) => p.then(res, () => { if (--left === 0) rej(new Error("all sources failed")); })); });
+function tagOf(saved, from) { const t = String(saved && saved.headers.get(TAG_HEADER) || ""), i = t.indexOf("|"); return i > 0 && t.slice(0, i) === from ? t.slice(i + 1) : ""; }
+async function ask(u, saved, from) {
+  const tag = tagOf(saved, from), github = from === "github", headers = tag ? { "If-None-Match": tag } : {};
+  const url = github ? u.href : MIRROR + relPath(u) + (tag ? "?have=" + encodeURIComponent(tag) : "");
+  const r = await timed(fetch(url, github ? { cache: tag ? "no-store" : "no-cache", credentials: "same-origin", headers: headers } : { cache: "no-store", mode: "cors", credentials: "omit" }), github ? 9000 : 15000);
+  if (saved && (r.status === 304 || r.status === 204)) return { same: true };
+  if (!r.ok) throw new Error("http " + r.status);
+  return { res: r, from: from };
 }
-async function freshCopy(u) {
-  const r = await firstOk([fromGithub(u), fromMirror(u)]);
-  try { const c = await caches.open(CACHE); await c.put(keyOf(u), r.clone()); } catch (_e) {}
-  return r;
+/* Design: One source is asked; the other only when the first does not answer. */
+async function newest(u, saved) {
+  let a; try { a = await ask(u, saved, "github"); } catch (_e) { a = await ask(u, saved, "mirror"); }
+  return a.same ? null : await keep(u, a.res, a.from);
+}
+async function openFile(e, u) {
+  const saved = await savedCopy(u);
+  if (!saved) return await newest(u, null);
+  const job = newest(u, saved); e.waitUntil(job.catch(() => undefined));
+  try { return await timed(job, WAIT_MS) || saved; } catch (_e) { return saved; }
 }
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(freshCopy(new URL(SCOPE_PATH, self.location.href)).catch(() => undefined));
+  e.waitUntil((async () => { const u = new URL(SCOPE_PATH, self.location.href); if (!await savedCopy(u)) await newest(u, null); })().catch(() => undefined));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
@@ -41,7 +54,7 @@ self.addEventListener("fetch", (e) => {
   const u = new URL(req.url);
   if (u.origin !== self.location.origin || u.pathname.indexOf(SCOPE_PATH) !== 0) return;
   e.respondWith((async () => {
-    try { return await freshCopy(u); }
+    try { return await openFile(e, u); }
     catch (_e) {
       const c = await caches.match(keyOf(u));
       if (c) return c;
@@ -56,7 +69,7 @@ self.addEventListener("message", (e) => {
   if (d.type === "APP_REFRESH") {
     e.waitUntil((async () => {
       let ok = false;
-      try { await freshCopy(new URL(SCOPE_PATH, self.location.href)); ok = true; } catch (_e) { ok = false; }
+      try { const u = new URL(SCOPE_PATH, self.location.href); await newest(u, await savedCopy(u)); ok = true; } catch (_e) { ok = false; }
       try { if (e.source && e.source.postMessage) e.source.postMessage({ type: "APP_REFRESHED", ok: ok }); } catch (_p) {}
     })());
   }
