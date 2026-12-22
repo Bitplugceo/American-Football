@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), lines (the bookmakers' lines of past games) bench, facts, fit (compare settings, only read) or daily (all of it)"
+        description: "fill (read the past seasons), lines (the bookmakers' lines of past games), replay (play the past seasons again), bench, fit (compare settings, only read) or daily (all of it)"
         required: false
         default: "daily"
       mode:
@@ -49,3 +49,6 @@ jobs:
       - name: Our numbers beside the bookmakers' lines, and the spread of real scores (only reads)
         if: ${{ env.WHAT == 'fit' }}
         run: node tools/ratings-fit.mjs --beside
+      - name: Play the past seasons again against the real lines (storage only)
+        if: contains(fromJSON('["replay","daily"]'), env.WHAT)
+        run: node tools/backtest-job.mjs $W
