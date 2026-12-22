@@ -56,39 +56,34 @@
 
   /* Design: How much of our difference to a line is real. Measured on past games beside the bookmakers' first line (days before) and their last one (at the
      start), and measured again every day by tools/ratings-job.mjs, whose newest numbers go before these. t: total, d: margin, each [first line, last line];
-     part: how much of the gap between a line for one side, or for the first half, and what the game's own two lines say about it is real */
-  var TRUST = { nfl: { t: [0, 0], d: [0.14, 0] }, ncaaf: { t: [0.29, 0.14], d: [0.11, 0.02] }, part: 0.5 };
+     part: how much of the gap between a line for one side, or for the first half, and what the game's own two lines say about it is real. That share starts
+     at nothing until recorded lines have shown one */
+  var TRUST = { nfl: { t: [0, 0], d: [0.137, 0] }, ncaaf: { t: [0.295, 0.199], d: [0.117, 0.012] }, part: 0 }, SIDES = ["h1", "tth", "tta"];
   function trustOf(T, lk, what, hours) { var k = ((T && T[lk]) || TRUST[lk] || TRUST.nfl)[what], early = Math.max(0, Math.min(1, (fin(hours) ? hours : 0) / 96)); return k[1] + (k[0] - k[1]) * early; }
-  /* a game: x: our numbers { t, d } or null; lines: the bookmaker's main lines by market; hours: until the start; T: the newest trust */
+  /* a game: x: our numbers { t, d } or null; lines: the bookmaker's main lines by market; hours: until the start; T: the newest trust. The first half stays
+     with the bookmaker's numbers: on past games ours made it no better */
   function honest(lk, x, lines, hours, T) {
-    var b = bookNumbers(lk, lines, x); if (!b) return null; var kt = x && !b.own.t ? trustOf(T, lk, "t", hours) : 0, kd = x && !b.own.d ? trustOf(T, lk, "d", hours) : 0;
-    var m = scores(lk, b.t + (x ? kt * (x.t - b.t) : 0), b.d + (x ? kd * (x.d - b.d) : 0)); m.book = b; m.ours = x || null; m.trust = { t: kt, d: kd, part: T && fin(T.part) ? T.part : TRUST.part }; m.lines = lines; return m;
+    var b = bookNumbers(lk, lines, x); if (!b) return null; var kt = x && !b.own.t ? trustOf(T, lk, "t", hours) : 0, kd = x && !b.own.d ? trustOf(T, lk, "d", hours) : 0, book = scores(lk, b.t, b.d);
+    var m = scores(lk, b.t + (x ? kt * (x.t - b.t) : 0), b.d + (x ? kd * (x.d - b.d) : 0)), part = T && fin(T.part) ? T.part : TRUST.part; m.half = book.half; m.book = b; m.ours = x || null; m.trust = { t: kt, d: kd, part: part }; m.move = {};
+    SIDES.forEach(function (mk) { if (fin(lines[mk])) m.move[mk] = (1 - part) * (lines[mk] - lineAt(book, mk, 0.5, lines[mk])); }); return m;
   }
-  /* the honest chance over a line of a market. For the total and the margin it is read from the scores. For one side's points and the first half the
-     bookmaker has a line of his own: there the chance starts at one half, and only part of the gap counts */
-  function honestOver(m, mk, line) {
-    var p = over(m, mk, line), own = m.lines && m.lines[mk]; if (mk === "ft" || mk === "hcp" || !fin(own)) return p; var shift = own - shiftTo(m, mk, own), k = m.trust.part;
-    /* the line at which the scores call his line even; between it and his own line the truth is thought to stand */
-    return over(m, mk, line) + (1 - k) * (overAt(m, mk, line - shift) - p);
-  }
+  /* the honest chance over a line. For the total and the margin it is read from the scores. For one side's points and the first half the bookmaker has a
+     line of his own: the scores are moved to it, all but the part of the gap that is real */
+  function honestOver(m, mk, line) { var by = m.move && m.move[mk] || 0; return by ? overAt(m, mk, line - by) : over(m, mk, line); }
+  /* the chance over a line that may stand between two half points */
   function overAt(m, mk, line) { var a = Math.floor(line), w = line - a, lo = over(m, mk, a - 0.5 + (w >= 0.5 ? 1 : 0)), hi = over(m, mk, a + 0.5 + (w >= 0.5 ? 1 : 0)), f = w >= 0.5 ? w - 0.5 : w + 0.5; return lo + (hi - lo) * f; }
-  /* the line at which the scores say one half */
-  function shiftTo(m, mk, near) { var a = near - 30, b = near + 30; for (var i = 0; i < 14; i++) { var c = (a + b) / 2; if (overAt(m, mk, c) > 0.5) a = c; else b = c; } return (a + b) / 2; }
+  /* the line over which the chance is p */
+  function lineAt(m, mk, p, near) { var by = m.move && m.move[mk] || 0, a = near - 40, b = near + 40; for (var i = 0; i < 16; i++) { var c = (a + b) / 2; if (overAt(m, mk, c - by) > p) a = c; else b = c; } return (a + b) / 2; }
 
-  /* Design: what the app did before it had ratings: a team's points for and against come from its last ten games, each measured against that opponent's own
-     last ten and the home side, and pulled toward the league's average, which counts for four games. n: the league's numbers, games: the app's lists */
-  var LAST = { shrink: 4 };
-  function rate(games, n, half) {
-    var avg = Number(half ? n.avgTeamH1 : n.avgTeam), he = Number(half ? n.homeEdgeH1 : n.homeEdge) || 0, off = [], def = [];
-    (games || []).forEach(function (g) {
-      var pf = half ? g.pf1 : g.pf, pa = half ? g.pa1 : g.pa; if (!fin(pf) || !fin(pa)) return; var oa = half ? g.oppPA1 : g.oppPA, of = half ? g.oppPF1 : g.oppPF, v = g.home === true && !g.ns ? 1 : g.home === false && !g.ns ? -1 : 0;
-      off.push(pf - (fin(oa) ? oa - avg : 0) - v * he / 2); def.push(pa - (fin(of) ? of - avg : 0) + v * he / 2);
-    });
-    var k = off.length, w = k / (k + LAST.shrink); return { n: k, off: k ? avg + w * (mean(off) - avg) : avg, def: k ? avg + w * (mean(def) - avg) : avg };
-  }
-  function lastTen(n, gH, gA, neutral) {
-    var hv = neutral ? 0 : 1, avg = Number(n.avgTeam), H = rate(gH, n, false), A = rate(gA, n, false), he = Number(n.homeEdge) || 0, h = Math.max(3, avg + (H.off - avg) + (A.def - avg) + hv * he / 2), a = Math.max(3, avg + (A.off - avg) + (H.def - avg) - hv * he / 2);
-    return fin(h) && fin(a) ? { t: h + a, d: h - a, h: h, a: a, n: Math.min(H.n, A.n) } : null;
+  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%), in Strong mode from 54% on. Where our number
+     stands more than `cap` points from the bookmaker's, he knows something that we do not (an absence, another game), and nothing plays. */
+  var PLAY = { from: 0.525, strong: 0.54, cap: 14 };
+  /* a line of a market as the app shows it: fair: the line that would be an even bet; edge: how far the line on offer stands from it; side: 1 over or home,
+     -1 under or away; p: the chance of that side, push: that the money comes back; need: the edge at which the chance reaches `from`; far: how far our own
+     number stands from the bookmaker's */
+  function view(m, mk, line, from) {
+    var fair = lineAt(m, mk, 0.5, line), o = honestOver(m, mk, line), side = o >= 0.5 ? 1 : -1, x = m.ours, b = m.book, t = x && b ? Math.abs(x.t - b.t) : 0, d = x && b ? Math.abs(x.d - b.d) : 0;
+    return { fair: fair, edge: fair - line, side: side, p: side > 0 ? o : 1 - o, push: Number.isInteger(Number(line)) ? chance(m, mk, line).push : 0, need: Math.abs(fair - lineAt(m, mk, side > 0 ? from : 1 - from, line)), far: mk === "ft" ? t : mk === "hcp" ? d : mk === "h1" ? 0 : Math.max(t, d) };
   }
 
   /* Design: every pick carries the version of the formula that made it: a number, and a code made from the formula's own text, so no change goes unseen */
@@ -97,7 +92,7 @@
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h.toString(36);
   }
-  var NO = 2, ID = NO + "." + codeId([SHAPE, LAST, spread, scores, halfOf, listOf, chance, over, bookNumbers, even, trustOf, honest, honestOver, overAt, shiftTo, rate, lastTen]);
-  return { NO: NO, ID: ID, MARKETS: MARKETS, MAX: MAX, SHAPE: SHAPE, TRUST: TRUST, fin: fin, mean: mean, sd: sd, scores: scores, chance: chance, expected: expected, over: over, bookNumbers: bookNumbers, honest: honest, honestOver: honestOver, trustOf: trustOf, lastTen: lastTen, rate: rate, codeId: codeId };
+  var NO = 2, ID = NO + "." + codeId([SHAPE, PLAY, spread, scores, halfOf, listOf, chance, over, bookNumbers, even, trustOf, honest, honestOver, overAt, lineAt, view]);
+  return { NO: NO, ID: ID, MARKETS: MARKETS, MAX: MAX, SHAPE: SHAPE, TRUST: TRUST, fin: fin, mean: mean, sd: sd, scores: scores, chance: chance, expected: expected, over: over, bookNumbers: bookNumbers, honest: honest, honestOver: honestOver, trustOf: trustOf, lineAt: lineAt, view: view, PLAY: PLAY, codeId: codeId };
 });
 /* === AF-FORMULA END === */
