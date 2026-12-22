@@ -13,8 +13,8 @@ export const SPORT = { game: 4.5 * 3600, nfl: { home: 2.2, homeV: 0.004, levelV:
    known: games both teams must have played before the home side learns from them */
 const LEVEL = { level: 2e-5, levelNew: 0.002, known: 0 }, COURT = { level: 0, levelNew: 0.0005, known: 5 }, memories = (list, x) => list.map(([spread, fade, keep]) => Object.assign({ spread, fade, keep }, x));
 export const RATING = {
-  nfl: [memories([[0.04, 800, 0.6], [0.08, 400, 0.6], [0.02, 1600, 0.6]], LEVEL), memories([[0.2, 800, 0.6], [0.3, 400, 0.6], [0.12, 1600, 0.6]], COURT), memories([[0.04, 800, 0.6], [0.02, 1600, 0.6]], LEVEL)],
-  ncaaf: [memories([[0.15, 800, 0.7], [0.25, 400, 0.7], [0.1, 1600, 0.7]], LEVEL), memories([[0.6, 800, 0.75], [1, 400, 0.75], [0.4, 1600, 0.75]], COURT), memories([[0.12, 800, 0.7], [0.06, 1600, 0.7]], LEVEL)],
+  nfl: [memories([[0.08, 400, 0.85], [0.08, 800, 0.7], [0.08, 2000, 0.6]], LEVEL), memories([[0.2, 800, 0.85], [0.2, 1500, 0.75], [0.3, 3000, 0.6]], COURT), memories([[0.04, 600, 0.85], [0.04, 1200, 0.7]], LEVEL)],
+  ncaaf: [memories([[0.15, 800, 0.85], [0.15, 3000, 0.65], [0.15, 400, 0.9]], LEVEL), memories([[1, 3000, 1], [0.7, 6000, 0.9], [1, 12000, 0.9]], COURT), memories([[0.1, 1200, 0.75], [0.1, 600, 0.9], [0.1, 3000, 0.6]], LEVEL)],
 };
 const add = (v) => v.reduce((x, y) => x + y, 0);
 

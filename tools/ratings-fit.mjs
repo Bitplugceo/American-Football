@@ -32,26 +32,32 @@ function grid(T, D, sT, sD, u, w, each) {
   const pt = new Float64Array(2 * N + 1), pd = new Float64Array(2 * N + 1); for (let i = 0; i <= 2 * N; i++) { pt[i] = Math.exp(-0.5 * ((i - T) / sT) ** 2); pd[i] = Math.exp(-0.5 * ((i - N - D) / sD) ** 2); } let all = 0;
   for (let h = 0; h <= N; h++) { const uh = u[h]; for (let a = 0; a <= N; a++) { const p = pt[h + a] * pd[N + h - a] * uh * u[a] * w[Math.abs(h - a)]; all += p; each(h, a, p); } } return all;
 }
-export function shape(rows, opt = {}) {
-  let u = new Float64Array(N + 1).fill(1), w = new Float64Array(N + 1).fill(1), p = Object.assign({ sT: 13, sD: 13, gT: 0, gD: 0 }, opt); const fitR = rows.filter((r) => !r.b), mT = mean(fitR.map((r) => r.T1));
-  const sd = (r, q) => [q.sT * Math.exp(q.gT * (r.T1 - mT) / 10), q.sD * Math.exp(q.gD * (r.T1 - mT) / 10)];
-  /* loss of the exact score, of the total, of the margin, of each side's points */
-  const loss = (l, q, uu, ww) => { let s = [0, 0, 0, 0]; for (const r of l) { const [sT, sD] = sd(r, q); let t = 0, d = 0, h = 0, x = 0; const all = grid(r.T1, r.D1, sT, sD, uu, ww, (i, j, z) => { if (i + j === r.T) t += z; if (i - j === r.D) d += z; if (i === r.h) h += z; if (i === r.h && j === r.a) x = z; }); s[0] -= Math.log(Math.max(1e-12, x / all)); s[1] -= Math.log(Math.max(1e-12, t / all)); s[2] -= Math.log(Math.max(1e-12, d / all)); s[3] -= Math.log(Math.max(1e-12, h / all)); } return s.map((y) => y / l.length); };
-  const one = new Float64Array(N + 1).fill(1), sample = fitR.filter((_r, i) => i % Math.max(1, Math.floor(fitR.length / 1500)) === 0), tune = (uu, ww) => { let best = loss(sample, p, uu, ww)[0]; for (const step of [0.08, 0.03, 0.01]) for (const k of ["sT", "sD", "gT", "gD"]) for (const dir of [1, -1]) for (;;) { const q = Object.assign({}, p, { [k]: k[0] === "s" ? p[k] * (1 + dir * step) : p[k] + dir * step / 2 }), l = loss(sample, q, uu, ww)[0]; if (l < best - 1e-6) { best = l; p = q; } else break; } };
-  tune(one, one); const plain = Object.assign({}, p), P0 = [0, 1].map((b) => loss(rows.filter((r) => r.b === b), plain, one, one));
-  for (let round = 0; round < 14; round++) {
-    const eu = new Float64Array(N + 1), ew = new Float64Array(N + 1), ou = new Float64Array(N + 1), ow = new Float64Array(N + 1), bu = new Float64Array(N + 1), bw = new Float64Array(N + 1);
-    for (const r of fitR) { const [sT, sD] = sd(r, p); bu.fill(0); bw.fill(0); const all = grid(r.T1, r.D1, sT, sD, u, w, (i, j, z) => { bu[i] += z; bu[j] += z; bw[Math.abs(i - j)] += z; }); for (let i = 0; i <= N; i++) { eu[i] += bu[i] / all; ew[i] += bw[i] / all; } ou[Math.min(N, r.h)]++; ou[Math.min(N, r.a)]++; ow[Math.min(N, Math.abs(r.D))]++; }
-    u = u.map((x, i) => x * ((ou[i] + 8) / (eu[i] + 8)) ** 0.7); w = w.map((x, i) => x * ((ow[i] + 8) / (ew[i] + 8)) ** 0.7); if (round === 4 || round === 9) tune(u, w);
+const sdOf = (r, q) => [q.sT * Math.exp(q.gT * (r.T1 - 48) / 10), q.sD * Math.exp(q.gD * (r.T1 - 48) / 10)];
+/* loss of the exact score, of the total, of the margin, of the home side's points */
+function lossOf(l, q, uu, ww) { const s = [0, 0, 0, 0]; for (const r of l) { const [sT, sD] = sdOf(r, q); let t = 0, d = 0, h = 0, x = 0; const all = grid(r.T1, r.D1, sT, sD, uu, ww, (i, j, z) => { if (i + j === r.T) t += z; if (i - j === r.D) d += z; if (i === r.h) h += z; if (i === r.h && j === r.a) x = z; }); s[0] -= Math.log(Math.max(1e-12, x / all)); s[1] -= Math.log(Math.max(1e-12, t / all)); s[2] -= Math.log(Math.max(1e-12, d / all)); s[3] -= Math.log(Math.max(1e-12, h / all)); } return s.map((y) => y / l.length); }
+const some = (l, n) => l.filter((_r, i) => i % Math.max(1, Math.floor(l.length / n)) === 0);
+function tune(l, p, uu, ww) { const few = some(l, 1200); let best = lossOf(few, p, uu, ww)[0]; for (const step of [0.08, 0.03, 0.01]) for (const k of ["sT", "sD", "gT", "gD"]) for (const dir of [1, -1]) for (;;) { const q = Object.assign({}, p, { [k]: k[0] === "s" ? p[k] * (1 + dir * step) : p[k] + dir * step / 2 }), x = lossOf(few, q, uu, ww)[0]; if (x < best - 1e-6) { best = x; p = q; } else break; } return p; }
+/* how often football makes each score and each margin, against the plain curves: from: where the search starts, sure: how many games that start counts for */
+export function weights(lists, ps, from, sure, rounds = 12) {
+  let u = from ? from.u.slice() : new Float64Array(N + 1).fill(1), w = from ? from.w.slice() : new Float64Array(N + 1).fill(1); const u0 = u.slice(), w0 = w.slice(), ou = new Float64Array(N + 1), ow = new Float64Array(N + 1); lists.forEach((l) => l.forEach((r) => { ou[Math.min(N, r.h)]++; ou[Math.min(N, r.a)]++; ow[Math.min(N, Math.abs(r.D))]++; }));
+  for (let round = 0; round < rounds; round++) {
+    const eu = new Float64Array(N + 1), ew = new Float64Array(N + 1), bu = new Float64Array(N + 1), bw = new Float64Array(N + 1);
+    lists.forEach((l, k) => { for (const r of l) { const [sT, sD] = sdOf(r, ps[k]); bu.fill(0); bw.fill(0); const all = grid(r.T1, r.D1, sT, sD, u, w, (i, j, z) => { bu[i] += z; bu[j] += z; bw[Math.abs(i - j)] += z; }); for (let i = 0; i <= N; i++) { eu[i] += bu[i] / all; ew[i] += bw[i] / all; } } });
+    /* `sure` games at the start's own weight stand beside the real ones */
+    u = u.map((x, i) => x * ((ou[i] + sure * u0[i]) / (eu[i] + sure * x)) ** 0.8); w = w.map((x, i) => x * ((ow[i] + sure * w0[i]) / (ew[i] + sure * x)) ** 0.8);
   }
-  return { u, w, p, plain, P0, P1: [0, 1].map((b) => loss(rows.filter((r) => r.b === b), p, u, w)), mT };
+  return { u, w };
 }
 async function run() {
-  const store = openStore();
-  for (const L of AF_LEAGUES) {
-    const file = await store.json(SEASONS + L.key + ".json.gz"), lines = await store.json(SEASONS + L.key + "-lines.json.gz"), rows = rowsOf(file, lines); beside(L.name, rows);
-    const t = Date.now(), have = rows.filter((r) => r.T1 !== null && r.D1 !== null), s = shape(have), g = (v) => v.map((x) => f(x, 4)).join(" "); console.log(L.name + " SHAPE around the last line, " + have.length + " games, " + Math.round((Date.now() - t) / 1000) + " s; loss of the exact score, total, margin, home points");
-    console.log("   plain normal " + JSON.stringify(s.plain) + ": before " + g(s.P0[0]) + " | since " + g(s.P0[1])); console.log("   with football's own scores " + JSON.stringify(s.p) + ": before " + g(s.P1[0]) + " | since " + g(s.P1[1])); console.log("   mean total " + f(s.mT, 2) + "; points " + Array.from(s.u.slice(0, 61)).map((x) => f(x, 3)).join(",")); console.log("   margins " + Array.from(s.w.slice(0, 41)).map((x) => f(x, 3)).join(","));
-  }
+  const store = openStore(), all = {}; for (const L of AF_LEAGUES) all[L.key] = rowsOf(await store.json(SEASONS + L.key + ".json.gz"), await store.json(SEASONS + L.key + "-lines.json.gz")); if (process.argv.includes("--beside")) for (const L of AF_LEAGUES) beside(L.name, all[L.key]);
+  const t0 = Date.now(), keys = Object.keys(all), rows = keys.map((k) => all[k].filter((r) => r.T1 !== null && r.D1 !== null)), fit = rows.map((l) => some(l.filter((r) => !r.b), 3500)), late = rows.map((l) => l.filter((r) => r.b)), one = new Float64Array(N + 1).fill(1), g = (v) => v.map((x) => f(x, 4)).join(" "), tell = (name, ps, ws) => keys.forEach((k, i) => console.log("SHAPE " + k + " " + name + " " + JSON.stringify(ps[i]) + ": before " + g(lossOf(some(rows[i].filter((r) => !r.b), 2500), ps[i], ws[i].u, ws[i].w)) + " | since " + g(lossOf(late[i], ps[i], ws[i].u, ws[i].w))));
+  let ps = keys.map((_k, i) => tune(fit[i], { sT: 14, sD: 14, gT: 0, gD: 0 }, one, one)); tell("plain normal", ps, keys.map(() => ({ u: one, w: one })));
+  let both = weights(fit, ps, null, 10); ps = keys.map((_k, i) => tune(fit[i], ps[i], both.u, both.w)); both = weights(fit, ps, both, 10, 8); tell("one set of scores for both leagues", ps, keys.map(() => both));
+  for (const sure of [15, 60]) { const own = keys.map((_k, i) => weights([fit[i]], [ps[i]], both, sure)); tell("own scores, the common ones count for " + sure, ps, own); if (sure === 60) keys.forEach((k, i) => console.log("WEIGHTS " + k + " u " + Array.from(own[i].u.slice(0, 81)).map((x) => f(x, 2)).join(",") + " w " + Array.from(own[i].w.slice(0, 71)).map((x) => f(x, 2)).join(","))); }
+  console.log("WEIGHTS both u " + Array.from(both.u.slice(0, 81)).map((x) => f(x, 2)).join(",") + " w " + Array.from(both.w.slice(0, 71)).map((x) => f(x, 2)).join(",") + "; " + Math.round((Date.now() - t0) / 1000) + " s");
+  /* the first half: how much of the full game's points it holds, and what is left of our own number for it */
+  keys.forEach((k, i) => { for (const b of [0, 1]) { const l = rows[i].filter((r) => r.b === b), X = l.map((r) => [1, r.T1, Math.abs(r.D1), r.x.h - r.x.t * 0.5]), y = l.map((r) => r.half), c = solve(X, y), e = l.map((r, n) => y[n] - add(X[n].map((v, m) => v * c[m]))), sd = Math.sqrt(mean(e.map((v) => v * v))), plain = Math.sqrt(mean(l.map((r) => (r.half - 0.5 * r.T1) ** 2))); console.log("HALF " + k + (b ? " since" : " before") + ": first half = " + f(c[0], 2) + " + " + f(c[1], 4) + " x total line + " + f(c[2], 4) + " x size of the handicap + " + f(c[3], 3) + " x (our half - half of our total); spread " + f(sd, 3) + ", with half of the total line " + f(plain, 3) + ", mean " + f(mean(y), 2) + " of " + f(mean(l.map((r) => r.T)), 2)); } });
 }
+/* least squares */
+export function solve(X, y) { const n = X[0].length, A = Array.from({ length: n }, () => new Float64Array(n + 1)); X.forEach((x, r) => { for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] += x[i] * x[j]; A[i][n] += x[i] * y[r]; } }); for (let i = 0; i < n; i++) { A[i][i] += 1e-9; for (let k = i + 1; k < n; k++) { const m = A[k][i] / A[i][i]; for (let j = i; j <= n; j++) A[k][j] -= m * A[i][j]; } } const c = new Array(n).fill(0); for (let i = n - 1; i >= 0; i--) { c[i] = A[i][n]; for (let j = i + 1; j < n; j++) c[i] -= A[i][j] * c[j]; c[i] /= A[i][i]; } return c; }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Fit: " + ((e && e.stack) || e)); process.exit(1); });

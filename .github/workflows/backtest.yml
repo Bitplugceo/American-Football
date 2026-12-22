@@ -48,4 +48,4 @@ jobs:
         run: node tools/ratings-bench.mjs
       - name: Our numbers beside the bookmakers' lines, and the spread of real scores (only reads)
         if: ${{ env.WHAT == 'fit' }}
-        run: node tools/ratings-fit.mjs
+        run: node tools/ratings-fit.mjs --beside
