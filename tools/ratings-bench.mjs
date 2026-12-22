@@ -4,7 +4,7 @@
 import { fileURLToPath } from "url"; import path from "path"; import { openStore } from "./r2-store.mjs"; import { SEASONS, AF_LEAGUES } from "./season-store.mjs"; import { prepare, track, blend, RATING, SPORT, TOTAL, MARGIN, HALF } from "./ratings-core.mjs";
 export const LATER_FROM = Date.UTC(2024, 6, 1) / 1000;
 const all = (...lists) => lists.reduce((a, l) => a.flatMap((x) => l.map((y) => [...x, y])), [[]]);
-const TRY = { nfl: [all([0.02, 0.04, 0.08, 0.15], [200, 400, 800, 3000], [0.4, 0.6, 0.8]), all([0.1, 0.2, 0.3, 0.5], [150, 300, 600, 3000], [0.3, 0.45, 0.6, 0.75]), all([0.01, 0.02, 0.04, 0.08], [200, 400, 800, 3000], [0.4, 0.6, 0.8])], ncaaf: [all([0.08, 0.15, 0.25, 0.4], [200, 400, 800, 3000], [0.4, 0.6, 0.75, 0.9]), all([0.4, 0.7, 1, 1.5], [200, 400, 800, 3000], [0.5, 0.65, 0.8, 0.9]), all([0.05, 0.1, 0.2, 0.3], [200, 400, 800, 3000], [0.4, 0.6, 0.75, 0.9])] };
+const TRY = { nfl: [all([0.08, 0.12, 0.2], [400, 800, 1500, 3000], [0.6, 0.7, 0.8, 0.9]), all([0.15, 0.2, 0.3], [800, 1500, 3000, 8000], [0.55, 0.65, 0.75, 0.85]), all([0.03, 0.04, 0.06], [600, 1200, 3000], [0.5, 0.7, 0.85])], ncaaf: [all([0.1, 0.15, 0.2], [500, 800, 1500, 3000], [0.65, 0.75, 0.85, 0.95]), all([0.4, 0.7, 1], [3000, 6000, 12000, 1e6], [0.85, 0.9, 0.95, 1]), all([0.07, 0.1, 0.15], [600, 1200, 3000], [0.6, 0.75, 0.9])] };
 /* the league's level or home side: slower and faster */
 const HOW = [[{}, { level: 0, levelNew: 0 }, { level: 0, levelNew: 0.002 }, { level: 1e-4, levelNew: 0.002 }, { level: 2e-5, levelNew: 0.01 }, { level: 5e-5, levelNew: 0.03 }], [{}, { level: 0, levelNew: 0 }, { level: 0, levelNew: 0.002 }, { level: 1e-5, levelNew: 0.0005 }, { level: 0, levelNew: 0.005 }]];
 const f = (x) => x.toFixed(3);
