@@ -95,8 +95,12 @@
 
   /* the start: the values of this tab, else a start that waits for the large storage, once */
   Object.keys(note.k).forEach(function (k) { at[k] = Number(note.k[k]) || 1; try { var v = ss && get.call(ss, NAME + "|" + k), h = at[k] + "|"; if (v != null && v.slice(0, h.length) === h) over[k] = v.slice(h.length); } catch (_e) {} });
+  /* Design: the time of the last waiting start also stands in the tab's own storage. On a phone that is full to the last character the note cannot always be changed, and a
+     start that does not know that it waited already would wait and begin again without end. A start that can remember it nowhere does not wait. */
+  var TAB_R = NAME + "#start", last = note.r; try { last = Math.max(last, Number(ss && get.call(ss, TAB_R)) || 0); } catch (_e) {}
+  function remember() { try { var t = String(Date.now()); set.call(ss, TAB_R, t); return get.call(ss, TAB_R) === t; } catch (_e) { return false; } }
   var ready;
-  if (Object.keys(note.k).some(function (k) { return !has.call(over, k); }) && window.indexedDB && ss && !(Math.abs(Date.now() - note.r) < AGAIN_MS)) {
+  if (Object.keys(note.k).some(function (k) { return !has.call(over, k); }) && window.indexedDB && ss && !(Math.abs(Date.now() - last) < AGAIN_MS) && remember()) {
     hold = true; note.r = Date.now(); mark(); try { window.stop(); } catch (_e) {}
     var go = function () { if (go.done) return; go.done = true; window.location.reload(); };
     setTimeout(go, 4000);
@@ -105,7 +109,7 @@
       go(); return new Promise(function () {});
     });
   } else ready = rows().then(function (all) {
-    st.waited = Object.keys(over).length > 0 && Math.abs(Date.now() - note.r) < AGAIN_MS;
+    st.waited = Object.keys(over).length > 0 && Math.abs(Date.now() - last) < AGAIN_MS;
     all.forEach(function (x) {
       var k = x[0]; if (fresh[k]) { if (!has.call(over, k)) todo[k] = 1; return; }
       if (!has.call(over, k) && !has.call(note.k, k) && get.call(ls, k) != null) { todo[k] = 1; return; }
@@ -3822,6 +3826,9 @@ const AF_IMPORT_WORKER_PICKS = false;
 const AF_TEST_MODE = /[?&]afTest=1\b/.test(location.search) || !!window.__AF_NO_TRACKER;
 function afIsHcp(mk) { return String(mk || "") === "hcp"; }
 function afHcpText(m) { const v = -Number(m); return (v > 0 ? "+" : "") + (Math.round(v * 100) / 100); }
+/* Design: a handicap's saved line is the margin the home side has to beat; the tables show it from the home side, "-3.5" or "3.5", and the picked team's own line stands in the pick. */
+function afLineText(p) { return !p || !isFiniteVal(p.line) ? "" : afIsHcp(p.marketKey) ? String(Math.round((0 - Number(p.line)) * 100) / 100 || 0) : String(p.line); }
+function afTableText(p) { const t = String(p && p.pick || ""); return p && afIsHcp(p.marketKey) ? t.replace(/^HOME(?=\s)/, String(p.homeTeam || "HOME").replace(/\$/g, "")).replace(/^AWAY(?=\s)/, String(p.awayTeam || "AWAY").replace(/\$/g, "")) : t; }
 function afPickText(mk, side, line) {
   if (!afIsHcp(mk)) return side + " " + line;
   return side === "OVER" ? "HOME " + afHcpText(line) : "AWAY " + afHcpText(-Number(line));
@@ -5430,7 +5437,7 @@ function reportHtml() {
   const lg = _groupRows(settledAll, (p) => p.league);
   const ge = settledAll.slice().sort((a, b) => (b.eventDate || 0) - (a.eventDate || 0)).slice(0, 40).map((p) => {
     const st = p.resultStatus, c = st === "win" ? "color: #3a9c35;" : st === "loss" ? "color: #c91920;" : "color: #888;";
-    return `<tr><td><strong>${escapeHtml(p.homeTeam + " vs " + p.awayTeam)}</strong><br><span style="color: var(--muted); font-size: 9px;">${escapeHtml(p.market)} (Line: ${escapeHtml(String(p.line))})</span></td><td style="font-weight:bold; white-space: nowrap;">${escapeHtml(p.pick)}</td><td style="font-weight:900; text-transform:uppercase; ${c}">${escapeHtml(st)}${isFiniteVal(p.actual) ? `<br><span style="font-size:9px; color:var(--muted);">Score: ${p.actual}</span>` : ""}</td><td style="font-size: 9px; color: var(--muted); line-height: 1.4;"><strong>Edge:</strong> <span style="color:var(--text)">${isFiniteVal(p.edge) ? (p.edge > 0 ? "+" : "") + p.edge.toFixed(1) + " pts" : "NaN"}</span> | <strong>Grade:</strong> <span style="color:var(--text)">${escapeHtml(p.grade)}</span><br><strong>Proj:</strong> ${isFiniteVal(p.proj) ? p.proj : "NaN"} · bo${escapeHtml(String(p.bo || "NaN"))}<br><strong>Settled:</strong> ${p.settledAt ? escapeHtml(fmtDT(p.settledAt)) : "NaN"}${p.settledBy ? " (" + escapeHtml(p.settledBy) + ")" : p.manual ? " (manual)" : ""}</td></tr>`;
+    return `<tr><td><strong>${escapeHtml(p.homeTeam + " vs " + p.awayTeam)}</strong><br><span style="color: var(--muted); font-size: 9px;">${escapeHtml(p.market)} (Line: ${escapeHtml(afLineText(p) || "—")})</span></td><td style="font-weight:bold; white-space: nowrap;">${escapeHtml(afTableText(p))}</td><td style="font-weight:900; text-transform:uppercase; ${c}">${escapeHtml(st)}${isFiniteVal(p.actual) ? `<br><span style="font-size:9px; color:var(--muted);">Score: ${p.actual}</span>` : ""}</td><td style="font-size: 9px; color: var(--muted); line-height: 1.4;"><strong>Edge:</strong> <span style="color:var(--text)">${isFiniteVal(p.edge) ? (p.edge > 0 ? "+" : "") + p.edge.toFixed(1) + " pts" : "NaN"}</span> | <strong>Grade:</strong> <span style="color:var(--text)">${escapeHtml(p.grade)}</span><br><strong>Proj:</strong> ${isFiniteVal(p.proj) ? p.proj : "NaN"} · bo${escapeHtml(String(p.bo || "NaN"))}<br><strong>Settled:</strong> ${p.settledAt ? escapeHtml(fmtDT(p.settledAt)) : "NaN"}${p.settledBy ? " (" + escapeHtml(p.settledBy) + ")" : p.manual ? " (manual)" : ""}</td></tr>`;
   }).join("");
   const archivedCount = all.filter((p) => !!p.archived || (isFiniteVal(afEventTimeMs(p.eventDate)) && Date.now() - afEventTimeMs(p.eventDate) >= AF_TRACKER_ARCHIVE_AGE_MS)).length;
   const activeCount = all.length - archivedCount;
@@ -5438,7 +5445,7 @@ function reportHtml() {
     const st = String(p.resultStatus || "pending").toLowerCase();
     const dt = afEventTimeMs(p.eventDate); const date = Number.isFinite(dt) && dt > 0 ? fmtDT(dt) : "NaN";
     const archived = !!p.archived || (isFiniteVal(dt) && Date.now() - dt >= AF_TRACKER_ARCHIVE_AGE_MS);
-    return `<tr><td>${escapeHtml(date)}</td><td style="font-weight:800;">${archived ? "ARCHIVED" : "ACTIVE"}</td><td>${escapeHtml(p.league || "NaN")}</td><td><strong>${escapeHtml((p.homeTeam || "Player A") + " vs " + (p.awayTeam || "Player B"))}</strong></td><td>${escapeHtml(p.market || "NaN")}</td><td>${escapeHtml(String(p.line ?? "NaN"))}</td><td>${escapeHtml(p.pick || "NaN")}</td><td>${escapeHtml(String(p.grade || "NaN"))}</td><td>${isFiniteVal(p.proj) ? escapeHtml(String(p.proj)) : "NaN"}</td><td>${isFiniteVal(p.edge) ? escapeHtml(String(p.edge)) : "NaN"}</td><td>${escapeHtml(st.toUpperCase())}${isFiniteVal(p.actual) ? " · " + escapeHtml(String(p.actual)) : ""}</td></tr>`;
+    return `<tr><td>${escapeHtml(date)}</td><td style="font-weight:800;">${archived ? "ARCHIVED" : "ACTIVE"}</td><td>${escapeHtml(p.league || "NaN")}</td><td><strong>${escapeHtml((p.homeTeam || "Player A") + " vs " + (p.awayTeam || "Player B"))}</strong></td><td>${escapeHtml(p.market || "NaN")}</td><td>${escapeHtml(afLineText(p) || "NaN")}</td><td>${escapeHtml(afTableText(p) || "NaN")}</td><td>${escapeHtml(String(p.grade || "NaN"))}</td><td>${isFiniteVal(p.proj) ? escapeHtml(String(p.proj)) : "NaN"}</td><td>${isFiniteVal(p.edge) ? escapeHtml(String(p.edge)) : "NaN"}</td><td>${escapeHtml(st.toUpperCase())}${isFiniteVal(p.actual) ? " · " + escapeHtml(String(p.actual)) : ""}</td></tr>`;
   }).join("");
   const archive = _card("Complete tracked-picks archive", `${all.length} total picks · ${activeCount} active · ${archivedCount} archived · all statuses and model versions`, `<div class="tracker-report-subtitle">Picks leave the Tracked Picks table 10 hours after scheduled start and remain here in the complete archive. Records are retained and included in exports.</div>${_table("<th>Date</th><th>Archive status</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Projection</th><th>Edge</th><th>Result / Actual</th>", archiveRows, "No tracked picks saved yet.", 11)}`);
   const body = `
@@ -5594,8 +5601,8 @@ function renderTracker() {
         <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${escapeHtml(String(p.league || "NaN").toUpperCase())}</td>
         <td style="font-weight:900; text-transform:uppercase;">${escapeHtml((p.homeTeam || "A") + " vs " + (p.awayTeam || "B"))}</td>
         <td style="font-weight:800;">${escapeHtml(p.market || "NaN")}</td>
-        <td>${ escapeHtml(isFiniteVal(p.line) ? String(p.line) : p.marketKey === "win" ? (String(p.side || "").toUpperCase() === "HOME" || String(p.side || "").toUpperCase() === "AWAY" ? String(p.side).toUpperCase() : "—") : p.marketKey === "oe" ? "ODD/EVEN" : "—")}</td>
-        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${escapeHtml(p.pick || "NaN")}</span>${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}</td>
+        <td>${ escapeHtml(isFiniteVal(p.line) ? afLineText(p) : p.marketKey === "win" ? (String(p.side || "").toUpperCase() === "HOME" || String(p.side || "").toUpperCase() === "AWAY" ? String(p.side).toUpperCase() : "—") : p.marketKey === "oe" ? "ODD/EVEN" : "—")}</td>
+        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${escapeHtml(afTableText(p) || "NaN")}</span>${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}</td>
         <td class="conf-none">${escapeHtml(String(p.grade || "NaN").toUpperCase())}</td>
         <td class="${cls}"><div class="tracker-status-stack">${sh}</div></td>
       </tr>`;

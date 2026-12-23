@@ -37,6 +37,10 @@ await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) i
 await open(); await page.evaluate(() => window.phoneRoom.flush()); const fourth = { key: (await raw(KEY) || "").slice(0, 6), big: (await raw(BIG) || "").length, st: await page.evaluate(() => window.phoneRoom.status()) };
 ok("once there is room the values move back", fourth.key === "newest" && fourth.big === 9e5 && fourth.st.large.length === 0, fourth);
 await closed(); await open(); ok("a start with room does not wait", (await page.evaluate(() => window.phoneRoom.status().waited)) === false);
+/* the app was closed before a value reached the large storage, and the note about it cannot be changed because not one character is free */
+await closed(); await page.evaluate(([NAME]) => { localStorage.clear(); localStorage.setItem(NAME, JSON.stringify({ k: { LOST_VALUE: 5 }, r: 0 })); }, [N + "_PHONE_ROOM_V1"]); await brim("OTHER_");
+let starts = 0; page.on("framenavigated", (f) => { if (f === page.mainFrame()) starts++; }); const rest = await open().then(() => true, () => false);
+ok("a start never waits twice, so the app always opens", rest && starts <= 3, { rest, starts });
 ok("no error on the page", errors.length === 0, errors.slice(0, 3)); await browser.close();
 
 for (let i = 0; i < others.length; i += 4) for (const r of await Promise.all(others.slice(i, i + 4).map(again))) ok(r.f + " on a full phone", r.code === 0, r.out.split("\n").filter((l) => /FAIL|Error/.test(l)).slice(0, 3));
