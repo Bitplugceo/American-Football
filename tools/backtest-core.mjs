@@ -9,8 +9,8 @@ export const MARKETS = ["ft", "hcp", "h1", "tth", "tta"], BOOKED = ["ft", "hcp"]
    from its last ten games of the last 120 days, each measured against that opponent's own last ten and the home side, and pulled toward the league's
    average, which counted for four games; a pick needed a number of points between that and the line, and a chance of 55% on a smooth curve */
 export const OLD = { lastN: 10, shrink: 4, minLeagueGames: 60, cap: { ft: 14, h1: 10, tth: 10, tta: 10, hcp: 14 }, from: 0.55, to: 0.85, edge: { nfl: { ft: 3.5, h1: 2.5, tth: 2.5, tta: 2.5, hcp: 3 }, ncaaf: { ft: 4.5, h1: 3, tth: 3, tta: 3, hcp: 3.5 } } };
-/* the owner's rule on the last ten games, cut out of the page: so many of them on the pick's side of the line, for both teams */
-export function formRule(html) { const name = "const AF_RECENT_FORM_POLICY = Object.freeze({", i = html.indexOf(name), a = html.indexOf("{", i), b = html.indexOf("});", a); if (i < 0) throw new Error("the rule on the last ten games is not in the page"); return new Function("return " + html.slice(a, b + 1))(); }
+/* the rule on the last ten games that the app had until 23 Dec 2026: so many of them on the pick's side of the line, for both teams. It stays here as a comparison */
+export const FORM = Object.freeze({ minValid: 10, minHits: 6 });
 const mean = F.mean, sd = F.sd, r2 = (x) => Math.round(x * 100) / 100;
 /* the league's numbers as the server makes them from the finals it holds */
 export function leagueNumbers(rows) {
@@ -71,9 +71,9 @@ export function truster(sd = 0.15, luck = 180) {
 }
 /* the honest chance (honest() in the formula): it starts from the line and takes only the part of our difference that is real. [from this chance on it
    plays, which rules]; cap: no pick where our number stands further from the bookmaker's than so many points; form, met: the rules on past games. The app
-   plays the last three: Normal, Hard and Strong mode */
+   plays the one with only the cap (Normal) and the last two (Hard and Strong mode, where the meetings decide in totals only) */
 const P0 = F.PLAY, CAP = { cap: P0.cap };
-export const HONEST = [[0.5, NONE], [0.51, NONE], [0.52, NONE], [0.525, NONE], [0.53, NONE], [0.54, NONE], [0.55, NONE], [0.56, NONE], [0.525, { cap: 7 }], [0.525, { cap: 10 }], [0.525, CAP], [0.525, { cap: 20 }], [P0.from, Object.assign({ form: 1 }, CAP)], [P0.from, Object.assign({ form: 1, met: 1 }, CAP)], [P0.strong, Object.assign({ form: 1, met: 1 }, CAP)]];
+export const HONEST = [[0.5, NONE], [0.51, NONE], [0.52, NONE], [0.525, NONE], [0.53, NONE], [0.54, NONE], [0.55, NONE], [0.56, NONE], [0.525, { cap: 7 }], [0.525, { cap: 10 }], [0.525, CAP], [0.525, { cap: 20 }], [P0.from, Object.assign({ form: 1, met: 1 }, CAP)], [P0.from, Object.assign({ met: "totals" }, CAP)], [P0.strong, Object.assign({ met: "totals" }, CAP)]];
 /* how far a played line is moved to the safe side, for the chance called against what came true */
 export const MOVED = [0, 1, 3], SIDES = ["tth", "tta"];
 export const WAYS = ["ratings", "last ten games", "league average", "last line", "last line and ratings"];
@@ -83,8 +83,8 @@ export const newSaid = () => MOVED.map(() => [0, 1].map(() => [0, 1].map(newCall
 function judge(m, real, loss, miss, s) {
   [[real.T, 0], [real.D, F.MAX], [real.half, 0], [real.h, 0], [real.a, 0]].forEach(([v, zero], k) => { const l = [m.total, m.margin, m.half, m.home, m.away][k]; loss[k * S + s] = low(l[Math.max(0, Math.min(l.length - 1, v + zero))]); miss[k * S + s] = Math.abs(v - F.expected(m, MARKETS[k])); });
 }
-/* one league; rule: the owner's rule on the last ten games; part of parts: the share of its games that this thread judges */
-export function replay(file, lines, rule, part = 0, parts = 1, each = null) {
+/* one league; part of parts: the share of its games that this thread judges */
+export function replay(file, lines, part = 0, parts = 1, each = null) {
   const lk = file.lk, P = prepare(file), K0 = follow(P), raw = new Map(file.games.map((g) => [g[0], g])), L = lists(file, P.wait), board = scoreboard(K, S), loss = new Float64Array(K * S), miss = new Float64Array(K * S), book = newBook(), said = newSaid(), calls = [0, 1].map(() => WAYS.slice(0, 2).map(() => BOOKED.map(newCalls))), out = { games: P.rows.length, judged: 0, app: 0, first: 0, last: 0, cells: board.cells, book, said, calls };
   /* the trust of the day: learnt from every game that was over by then */
   const T = truster(), open = []; let n = -1, done = 0; const linesOf = (id) => { const l = lines && lines.games[id], a = l && l[1], b = l && l[2]; return [b && b[0] !== null && b[1] !== null ? { ft: b[1], hcp: -b[0] } : null, a && a[0] !== null && a[1] !== null ? { ft: a[1], hcp: -a[0] } : null]; };
@@ -105,8 +105,8 @@ export function replay(file, lines, rule, part = 0, parts = 1, each = null) {
       for (const mk of SIDES) all[mk] = Math.floor(F.lineAt(his, mk, 0.5, mk === "tth" ? (at.ft + at.hcp) / 2 : (at.ft - at.hcp) / 2)) + 0.5; const m = F.honest(lk, own, all, w ? 0 : 96, now);
       BOOKED.concat(SIDES).forEach((mk, k) => {
         const side0 = k >= BOOKED.length, line = all[mk], v = value[mk];
-        if (!side0) PICKS.forEach((q, i) => { const x = who[q[1]]; if (!x) return; const side = decideOld(rule, lk, mk, { mu: x[mk === "ft" ? "t" : "d"], over: q[2] === "app" ? plain(x[mk === "ft" ? "t" : "d"], mk === "ft" ? N.sdTotal : N.sdMargin) : (y) => F.over(mine, mk, y) }, line, form[mk], old[mk], q[3]); if (side) put(book[i][k][w][block], v, line, side); });
-        const V = F.view(m, mk, line, P0.from); HONEST.forEach(([lo, what], i) => { if (V.p >= lo && !(what.cap && V.far > what.cap) && !(what.form && !formOk(rule, form[mk], line, V.side)) && !(what.met && !metOk(old[mk], line, V.side))) put(book[PICKS.length + i][k][w][block], v, line, V.side); });
+        if (!side0) PICKS.forEach((q, i) => { const x = who[q[1]]; if (!x) return; const side = decideOld(FORM, lk, mk, { mu: x[mk === "ft" ? "t" : "d"], over: q[2] === "app" ? plain(x[mk === "ft" ? "t" : "d"], mk === "ft" ? N.sdTotal : N.sdMargin) : (y) => F.over(mine, mk, y) }, line, form[mk], old[mk], q[3]); if (side) put(book[i][k][w][block], v, line, side); });
+        const V = F.view(m, mk, line, P0.from); HONEST.forEach(([lo, what], i) => { if (V.p >= lo && !(what.cap && V.far > what.cap) && !(what.form && !formOk(FORM, form[mk], line, V.side)) && !(what.met && !(what.met === "totals" && mk === "hcp") && !metOk(old[mk], line, V.side))) put(book[PICKS.length + i][k][w][block], v, line, V.side); });
         if (V.p >= P0.from && !(V.far > P0.cap)) MOVED.forEach((by, i) => { const l = line - V.side * by, o = F.honestOver(m, mk, l); if (v !== l) call(said[i][w][block], V.side > 0 ? o : 1 - o, (v - l) * V.side > 0); });
         if (w === 1 && !side0) [mine, made[1]].forEach((x, i) => { const o = F.over(x, mk, line); if (v !== line) call(calls[block][i][k], Math.max(o, 1 - o), (v > line) === (o >= 0.5)); });
       });

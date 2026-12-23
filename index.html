@@ -5134,31 +5134,6 @@ function effectiveEdge(L, market) {
   if (isFiniteVal(raw) && !sane) engineDebug("worker threshold ignored (outside sane range)", { league: L && L.league, market: mid, value: raw, baseline: base });
   return sane ? raw : base;
 }
-const AF_RECENT_FORM_POLICY = Object.freeze({ window: 10, minValid: 10, minHits: 6, minShare: 0.6 });
-function afRecentFormEvidence(sample, line, side, windowN) {
-  const P = AF_RECENT_FORM_POLICY, L = Number(line), win = Number.isFinite(windowN) && windowN > 0 ? Math.min(P.window, Math.floor(windowN)) : P.window;
-  const src = sample && typeof sample === "object" && !Array.isArray(sample) ? sample : { A: sample, B: sample };
-  const one = (arr) => {
-    const vals = [];
-    if (Array.isArray(arr)) for (const x of arr) { if (x === null || x === undefined || x === "") continue; const v = Number(x); if (Number.isFinite(v)) vals.push(v); if (vals.length >= win) break; }
-    let support = 0, push = 0, against = 0;
-    vals.forEach((v) => { if (v === L) push++; else if ((side === "OVER") === (v > L)) support++; else against++; });
-    return { n: vals.length, support, push, against, share: vals.length ? support / vals.length : NaNv, status: vals.length < P.minValid ? "INSUFFICIENT" : support >= P.minHits ? "PASS" : "FAIL" };
-  };
-  const A = one(src.A), B = one(src.B), n = A.n + B.n, support = A.support + B.support, push = A.push + B.push, against = A.against + B.against;
-  const status = A.n < P.minValid || B.n < P.minValid ? "INSUFFICIENT" : (A.support >= P.minHits && B.support >= P.minHits ? "PASS" : "FAIL");
-  return { side, line: L, n, support, push, against, share: n ? support / n : NaNv, required: P.minShare, minValid: P.minValid, minHits: P.minHits, status, players: { A, B } };
-}
-function afRecentFormSamples(gH, gA) {
-  const v = (arr, f) => (Array.isArray(arr) ? arr : []).slice(0, AF_RECENT_FORM_POLICY.window).map((g) => { const x = f(g); return isFiniteVal(x) ? Number(x) : null; });
-  return {
-    ft: { A: v(gH, (g) => g.pf + g.pa), B: v(gA, (g) => g.pf + g.pa) },
-    h1: { A: v(gH, (g) => g.pf1 + g.pa1), B: v(gA, (g) => g.pf1 + g.pa1) },
-    tth: { A: v(gH, (g) => g.pf), B: v(gA, (g) => g.pa) },
-    tta: { A: v(gH, (g) => g.pa), B: v(gA, (g) => g.pf) },
-    hcp: { A: v(gH, (g) => g.pf - g.pa), B: v(gA, (g) => g.pa - g.pf) }
-  };
-}
 /* one decimal, two where the edge and the needed one would look the same */
 function afEdgeText(v, other) { const x = Number(v), y = Number(other), two = isFiniteVal(other) && Math.abs(x).toFixed(1) === Math.abs(y).toFixed(1) && Math.abs(x).toFixed(2) !== Math.abs(y).toFixed(2); return x.toFixed(two ? 2 : 1).replace(/^-(0\.0+)$/, "$1"); }
 function afProjText(mk, v) { if (!isFiniteVal(v)) return "NaN"; return afIsHcp(mk) ? (v >= 0 ? "home by " : "away by ") + fmt1(Math.abs(v)) : fmt1(v); }
@@ -5183,12 +5158,6 @@ function evaluate(market, L, model, line, ctx) {
   if (Math.abs(edge) < needEdge - 1e-3) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: `Below ${L.league} threshold: edge ${afEdgeText(edge, needEdge)} (need ±${afEdgeText(needEdge, edge)}), win chance ${fmtPct(pSide)}.` });
   if (base.shut) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: afShutWhy(model.open, model.lk, market) });
   if (ctx.blockReason) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: ctx.blockReason });
-  const _rf = afRecentFormEvidence(ctx.recentFormSamples && ctx.recentFormSamples[market], line, side, AF_RECENT_FORM_POLICY.window);
-  base.recentFormEvidence = _rf;
-  if (_rf.status !== "PASS") {
-    const tx = "home " + _rf.players.A.support + "/" + _rf.players.A.n + ", away " + _rf.players.B.support + "/" + _rf.players.B.n;
-    return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: _rf.status === "FAIL" ? "recent form " + tx + " for " + afPickText(market, side, line) + "; each team needs " + _rf.minHits + "/" + _rf.minValid : "recent form evidence insufficient (" + tx + ")" });
-  }
   if (pSide > AF_CONFIG.maxProbSide) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: `Win chance ${fmtPct(pSide)} is above ${fmtPct(AF_CONFIG.maxProbSide)}: no line is that wrong — wrong line, wrong game or broken data.` });
   const grade = afGradeOf(pSide);
   return Object.assign(base, { pick: afPickText(market, side, line), grade,
@@ -5242,7 +5211,6 @@ function afPredictLegs(o) {
   else if (!R) why = !afRatings.fresh() ? "the team ratings of today have not been loaded yet; they are asked for again every minute" : "there is no rating of both teams for this game: one of them has fewer than five earlier games, or the game is new in ESPN's list";
   else if (gH.length < AF_CONFIG.minGames || gA.length < AF_CONFIG.minGames) why = "last 10 incomplete: home " + gH.length + "/" + AF_CONFIG.minGames + ", away " + gA.length + "/" + AF_CONFIG.minGames;
   const model = why ? null : computeModel(o.lg.key, R, o.odds, o.fixture && o.fixture.start);
-  const samples = afRecentFormSamples(gH, gA);
   let vol = "";
   if (!why) {
     const vH = sd(gH.map((g) => g.pf + g.pa)), vA = sd(gA.map((g) => g.pf + g.pa)), volCap = AF_CONFIG.volatilityMult * Number(L.sdTotal);
@@ -5252,7 +5220,7 @@ function afPredictLegs(o) {
     const q = o.odds && o.odds[mk]; if (!q || !isFiniteVal(q.line)) return;
     if (why) { rows.push(noPlay(mk, Number(q.line), NaNv, why.charAt(0).toUpperCase() + why.slice(1) + "; NO PLAY.")); return; }
     const block = o.blockReason || vol || null;
-    const decAt = (x) => bridge.decideLeg(mk, L, model, Number(x.line), { odds: x, recentFormSamples: samples, blockReason: block }, o.h2h, o.strictH2H);
+    const decAt = (x) => bridge.decideLeg(mk, L, model, Number(x.line), { odds: x, blockReason: block }, o.h2h, o.strictH2H);
     let dec = decAt(q), oo = q;
     const main = dec;
     dec = afLeaguePauseGate(L, dec);
@@ -5345,7 +5313,7 @@ function explainDetails(p, L, nameA, nameB) {
   if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy);
   facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—")) + (isFiniteVal(p.pSide) ? " · win chance " + fmtPct(p.pSide) : "")));
   const hh = p.h2hEvidence;
-  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "fewer than two meetings, not applied" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed")));
+  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "fewer than two meetings, not applied" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed") + (p.marketKey === "hcp" ? ", only shown for a handicap" : "")));
   if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) + " pts" : ""));
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
@@ -7819,6 +7787,9 @@ function afH2HEvidence(h2, mk, side, line) {
   const required = afH2HRequiredHits(n);
   return { status: support >= required ? "PASS" : "FAIL", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, n, support, against, push, required, requiredHits: required, vetoApplied: true, meetings: latest };
 }
+/* Design: The rule on the meetings (3 of 5) decides in totals only. On past bookmaker lines it made no handicap better, so there it is only shown. The rule on
+   the last ten games is gone: it won nothing at the first line and lost at the last one. */
+function afH2HDecides(mk) { return mk !== "hcp"; }
 function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavailable (need 2–5 valid meetings)" : "H2H " + hh.support + "/" + hh.n + " (need " + hh.required + ")"; }
 /* Design: Normal shows the H2H check, Hard requires it when there is enough H2H, Strong is the strictest. One choice
    serves Run, Auto Parlay and the whole-slate run. */
@@ -7834,10 +7805,10 @@ function afPredMode() {
 window.afPredMode = afPredMode; window.AF_PRED_MODE_KEY = AF_PRED_MODE_KEY;
 function afDecideLeg(k, L, model, line, ctx, h2, strictH2H) {
   const p = evaluate(k, L, model, line, ctx), mode = afPredMode();
-  const hh = p.side ? afH2HEvidence(h2, k, p.side, p.line) : null;
+  const hh = p.side ? afH2HEvidence(h2, k, p.side, p.line) : null, decides = afH2HDecides(k);
   const strict = strictH2H === undefined ? mode !== "normal" : strictH2H !== false;
-  if (strict && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: afH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
-  if (!strict && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") p.reason = (p.reason || "") + " Normal mode: H2H " + hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + "), not applied.";
+  if (strict && decides && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: afH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
+  if (!strict && decides && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") p.reason = (p.reason || "") + " Normal mode: H2H " + hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + "), not applied.";
   if (hh && !p.h2hEvidence) p.h2hEvidence = hh;
   return { p, hh, gated: false };
 }
@@ -7846,7 +7817,8 @@ root.__afEngineBridge = Object.freeze({
   bookComplete: bookComplete,
   h2hGateReason: afH2HGateReason,
   decideLeg: afDecideLeg,
-  h2hEvidence: afH2HEvidence
+  h2hEvidence: afH2HEvidence,
+  h2hDecides: afH2HDecides
 });
 async function afPredictCore(f, opts) {
   opts = opts || {};
@@ -7888,7 +7860,7 @@ async function afPredictCore(f, opts) {
   if (res.why && !res.model && /last 10 incomplete|no rating of both teams/i.test(res.why)) r.nodata = true;
   if (!afRatings.fresh()) return noplayAll("The team ratings of today have not been loaded yet; this game is tried again.", "RATINGS_NOT_LOADED", true);
   const legs = res.rows.map((p) => {
-    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: p.h2hEvidence || null };
+    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, h2hEvidence: p.h2hEvidence || null };
     if (p.pick === "NO PLAY") return Object.assign(base, { pick: "NO PLAY", no: p.reason || "NO PLAY" });
     if (guardInfo[p.marketKey]) return Object.assign(base, { pick: "NO PLAY", no: guardInfo[p.marketKey] });
     const leg = Object.assign(base, { pick: p.pick, side: p.side, pPush: p.pPush || 0, pAdj: p.pAdj, grade: p.grade, book: p.book || null, reason: p.reason || "" });
@@ -8770,7 +8742,7 @@ function apSetQualificationMode(control, mode, persist) {
     control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
     control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
     control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification." : mode === "strong" ? "Strong prediction mode: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.");
-    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard: a pick needs same-market H2H support (2-5 latest meetings, 60%; with fewer than two it is not applied). Tap to switch to Strong.";
+    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard: a total needs same-market H2H support (for a handicap it is only shown) (2-5 latest meetings, 60%; with fewer than two it is not applied). Tap to switch to Strong.";
   }
   if (persist) { try { localStorage.setItem(window.AF_PRED_MODE_KEY, mode); } catch (_e) {} }
 }

@@ -2,14 +2,14 @@
    how near were the ratings, the last ten games, the league's average and the bookmakers, and what would each way of picking have won at the real first
    and last lines. It asks the storage directly, so it uses none of the Worker's daily requests.
    CF_TOKEN=... R2_BUCKET=... node tools/backtest-job.mjs [--write] */
-import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), F = require("../shared/af-formula.js");
-import { openStore } from "./r2-store.mjs"; import { SEASONS, AF_LEAGUES } from "./season-store.mjs"; import { newCells, addCells, readCells, newCalls, addCalls, tellCalls } from "./scoreboard.mjs"; import { MARKETS, BOOKED, SIDES, WAYS, PICKS, HONEST, MOVED, LATER_FROM, newBook, newSaid, replay, formRule } from "./backtest-core.mjs"; import { RATING_ID } from "./ratings-core.mjs";
-const PAGE = fileURLToPath(new URL("../index.html", import.meta.url)), day = (s) => new Date(s * 1000).toISOString().slice(0, 10), r4 = (x) => Math.round(x * 1e4) / 1e4, names = PICKS.map((p) => p[0]).concat(HONEST.map(([h, w]) => "honest chance from " + +(100 * h).toFixed(1) + "%" + (w.cap ? ", at most " + w.cap + " points from his number" : "") + (w.form ? ", last ten games as gate" : "") + (w.met ? ", last meetings as gate" : "")));
+import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import path from "path"; import { createRequire } from "module"; const require = createRequire(import.meta.url), F = require("../shared/af-formula.js");
+import { openStore } from "./r2-store.mjs"; import { SEASONS, AF_LEAGUES } from "./season-store.mjs"; import { newCells, addCells, readCells, newCalls, addCalls, tellCalls } from "./scoreboard.mjs"; import { MARKETS, BOOKED, SIDES, WAYS, PICKS, HONEST, MOVED, LATER_FROM, newBook, newSaid, replay } from "./backtest-core.mjs"; import { RATING_ID } from "./ratings-core.mjs";
+const day = (s) => new Date(s * 1000).toISOString().slice(0, 10), r4 = (x) => Math.round(x * 1e4) / 1e4, names = PICKS.map((p) => p[0]).concat(HONEST.map(([h, w]) => "honest chance from " + +(100 * h).toFixed(1) + "%" + (w.cap ? ", at most " + w.cap + " points from his number" : "") + (w.form ? ", last ten games as gate" : "") + (w.met ? ", last meetings as gate" + (w.met === "totals" ? " in totals" : "") : "")));
 export const addBook = (to, from) => { from.forEach((r, i) => r.forEach((m, j) => m.forEach((l, k) => l.forEach((b, n) => b.forEach((v, x) => { to[i][j][k][n][x] += v; }))))); return to; };
 /* picks, and the share won with its uncertainty; a push counts for neither */
 export const share = ([n, won, push]) => { const k = n - push; return k ? n + " picks " + (100 * won / k).toFixed(1) + "%" + (k >= 20 ? " +-" + (50 / Math.sqrt(k)).toFixed(1) : "") : "none"; };
 if (!isMainThread && workerData && workerData.lk) {
-  const store = openStore(), { lk, part, parts } = workerData, file = await store.json(SEASONS + lk + ".json.gz"), lines = await store.json(SEASONS + lk + "-lines.json.gz"); parentPort.postMessage(replay(file, lines, formRule(fs.readFileSync(PAGE, "utf8")), part, parts));
+  const store = openStore(), { lk, part, parts } = workerData, file = await store.json(SEASONS + lk + ".json.gz"), lines = await store.json(SEASONS + lk + "-lines.json.gz"); parentPort.postMessage(replay(file, lines, part, parts));
 }
 async function run() {
   const at = Date.now(), WRITE = process.argv.includes("--write"), N = 4, res = { v: 1, at, formula: F.ID, ratings: RATING_ID, laterFrom: LATER_FROM * 1000, ways: WAYS, picks: names, leagues: {} };
