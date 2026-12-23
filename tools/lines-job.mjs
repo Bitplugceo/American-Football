@@ -13,7 +13,7 @@ export const scoreDays = (now, first) => (first || new Date(now).getUTCHours() %
 export function trouble(state, seen, now) {
   const last = Math.max(0, ...Object.values((state && state.last) || {}).map(Number)), cb = (state && state.cb) || {};
   if (!last || now - last > 3 * HOUR) return "the recorder stands still (last read " + (last ? Math.round((now - last) / 60e3) + " min ago" : "never") + ")";
-  if (!seen.cb.pieces && (Number(cb.errAt) || 0) > (Number(cb.okAt) || 0) && !(cb.oks > 0)) return "Cloudbet let no read through (" + cb.err + ")";
+  if (!seen.cb.pieces && (Number(cb.errAt) || 0) > (Number(cb.okAt) || 0) && !(cb.oks > 0)) return /40[13]/.test(cb.err) ? "Cloudbet refuses the key of this repository (" + cb.err + "): put a new key under Settings, Secrets and variables, Actions" : "Cloudbet let no read through (" + cb.err + ")";
   return seen.sr.looks ? null : "no score list was read";
 }
 async function readScores(day) {

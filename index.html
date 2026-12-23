@@ -4585,8 +4585,8 @@ const AppState = { fixtures: [], fixture: null, h2hSets: null, lastFetch: null, 
 const PLAYER_FIELDS = ["FTScored", "FTAllowed", "1HScored", "1HAllowed"];
 function setVal(id, v) { const el = document.getElementById(id); if (el) el.value = v; }
 function setTag(id, on) { const el = document.getElementById(id); if (el) el.style.display = on ? "inline-block" : "none"; }
-function fmtDT(ms) { const d = new Date(Number(ms)); if (!isFinite(d.getTime())) return "NaN"; return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + " at " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }); }
-function fmtT(ms) { const d = new Date(Number(ms)); return isFinite(d.getTime()) ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "NaN"; }
+function fmtDT(ms) { const d = new Date(Number(ms)); if (!isFinite(d.getTime())) return "time not known"; return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + " at " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }); }
+function fmtT(ms) { const d = new Date(Number(ms)); return isFinite(d.getTime()) ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "time not known"; }
 function setStatusHTML(html, type) { const el = document.getElementById("fetchStatus"); if (!el) return; el.className = type || ""; el.style.color = ""; el.innerHTML = html || ""; }
 function fetchSpin(msg) { try { AFDB.log("FETCH", "FETCH", msg); } catch (_e) {} setStatusHTML('<span class="spinner"></span>' + escapeHtml(msg), "loading"); }
 function fetchDone(msg, bad) { try { AFDB.log(bad ? "WARN" : "SUCCESS", "FETCH", msg); } catch (_e) {} setStatusHTML('<div style="font-weight:bold;">' + escapeHtml(msg) + "</div>", bad ? "err" : "ok"); if (bad) addIssue(msg); }
@@ -6783,7 +6783,7 @@ function idbOpen() {
       try {
         var rq = root.indexedDB.open(IDB_NAME, 1);
         rq.onupgradeneeded = function () { try { rq.result.createObjectStore(IDB_STORE); } catch (e) {} };
-        rq.onsuccess = function () { res(rq.result); };
+        rq.onsuccess = function () { rq.result.onclose = function () { _idbP = null; }; res(rq.result); };
         rq.onerror = function () { rej(rq.error || new Error("IndexedDB open failed")); };
         rq.onblocked = function () { rej(new Error("IndexedDB blocked")); };
       } catch (e) { rej(e); }
