@@ -36,10 +36,27 @@
   }
   /* the note in the small storage: k the keys whose newest value stands in the large one, with the time of that value, r when a start last waited. It always
      takes the same room, so it can still be changed on a full phone. */
-  var note = { k: {}, r: 0 }; try { var n0 = JSON.parse(get.call(ls, NAME) || "{}"); if (n0.k && typeof n0.k === "object") note = { k: n0.k, r: Number(n0.r) || 0 }; } catch (_e) {}
+  /* Design: a phone that was full to the last character before the note existed has no room for the note itself. The next start then knew nothing of the values in the large storage,
+     began with empty settings and wrote them over the learned ones. So such a note stands in the tab's own storage, a small cookie says that the note is missing or
+     old, and a start that finds that, or has no room to write a first note, waits for the large storage like any other start that needs it. */
+  var TAB_N = NAME + "#note", lost = false, small = null;
+  function missing(on) { try { document.cookie = NAME + "=" + (on ? "1; max-age=31536000" : "0; max-age=0") + "; path=" + window.location.pathname + "; SameSite=Strict"; } catch (_e) {} }
+  function noted(txt) { try { if (ss) { if (txt == null) rem.call(ss, TAB_N); else set.call(ss, TAB_N, txt); } } catch (_e) {} }
+  function read(v) { try { var n = JSON.parse(v); return n && n.k && typeof n.k === "object" ? { k: n.k, r: Number(n.r) || 0 } : null; } catch (_e) { return null; } }
+  function newest(n) { return n ? Object.keys(n.k).reduce(function (m, k) { return Math.max(m, Number(n.k[k]) || 0); }, 0) : -1; }
+  try { small = get.call(ls, NAME); } catch (_e) {}
+  var note = read(small), mine = null; try { mine = ss && read(get.call(ss, TAB_N)); } catch (_e) {}
+  /* a note that could not be changed any more is older than the one of this tab */
+  if (mine && newest(mine) >= newest(note)) note = mine;
+  else { try { lost = document.cookie.indexOf(NAME + "=1") >= 0; } catch (_e) {} if (!lost && small == null) try { set.call(ls, NAME, "{}" + new Array(1499).join(" ")); } catch (_f) { lost = true; } }
+  note = note || { k: {}, r: 0 };
   function mark() {
     if (!hold) { note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; }); } var txt = JSON.stringify(note);
+    var ok = write(txt); missing(!ok); noted(ok ? null : txt); return ok;
+  }
+  function write(txt) {
     try { set.call(ls, NAME, txt + new Array(Math.max(1, 1500 - txt.length)).join(" ")); return true; } catch (_e) {}
+    try { set.call(ls, NAME, txt); return true; } catch (_e) {}
     return Object.keys(note.k).some(function (k) { if (get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
@@ -90,16 +107,17 @@
 
   /* the start: the values of this tab, else a start that waits for the large storage, once */
   Object.keys(note.k).forEach(function (k) { at[k] = Number(note.k[k]) || 1; try { var v = ss && get.call(ss, NAME + "|" + k), h = at[k] + "|"; if (v != null && v.slice(0, h.length) === h) over[k] = v.slice(h.length); } catch (_e) {} });
-  /* Design: the time of the last waiting start also stands in the tab's own storage. On a phone that is full to the last character the note cannot always be changed, and a
+  /* Design: the time of the last waiting start stands in the tab's own storage only: an app that is closed and opened again a few seconds later has to wait again. On a phone that is full to the last character the note cannot always be changed, and a
      start that does not know that it waited already would wait and begin again without end. A start that can remember it nowhere does not wait. */
-  var TAB_R = NAME + "#start", last = note.r; try { last = Math.max(last, Number(ss && get.call(ss, TAB_R)) || 0); } catch (_e) {}
+  var TAB_R = NAME + "#start", last = 0; try { last = Number(ss && get.call(ss, TAB_R)) || 0; } catch (_e) {}
   function remember() { try { var t = String(Date.now()); set.call(ss, TAB_R, t); return get.call(ss, TAB_R) === t; } catch (_e) { return false; } }
   var ready;
-  if (Object.keys(note.k).some(function (k) { return !has.call(over, k); }) && window.indexedDB && ss && !(Math.abs(Date.now() - last) < AGAIN_MS) && remember()) {
-    hold = true; note.r = Date.now(); mark(); try { window.stop(); } catch (_e) {}
+  if ((lost || Object.keys(note.k).some(function (k) { return !has.call(over, k); })) && window.indexedDB && ss && !(Math.abs(Date.now() - last) < AGAIN_MS) && remember()) {
+    hold = true; note.r = Date.now(); if (!lost) mark(); try { window.stop(); } catch (_e) {}
     var go = function () { if (go.done) return; go.done = true; window.location.reload(); };
     setTimeout(go, 4000);
     ready = rows().then(function (all) {
+      if (lost) { note.k = {}; all.forEach(function (x) { note.k[x[0]] = at[x[0]] = 1; }); lost = false; mark(); }
       all.sort(function (a, b) { return a[1].length - b[1].length; }).forEach(function (x) { if (has.call(note.k, x[0])) tab(x[0], x[1]); });
       go(); return new Promise(function () {});
     });

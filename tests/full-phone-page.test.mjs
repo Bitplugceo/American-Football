@@ -41,6 +41,13 @@ await closed(); await open(); ok("a start with room does not wait", (await page.
 await closed(); await page.evaluate(([NAME]) => { localStorage.clear(); localStorage.setItem(NAME, JSON.stringify({ k: { LOST_VALUE: 5 }, r: 0 })); }, [N + "_PHONE_ROOM_V1"]); await brim("OTHER_");
 let starts = 0; page.on("framenavigated", (f) => { if (f === page.mainFrame()) starts++; }); const rest = await open().then(() => true, () => false);
 ok("a start never waits twice, so the app always opens", rest && starts <= 3, { rest, starts });
+/* found on 23 Dec 2026: the phone was full before this engine was ever opened, so not even the note about the large storage fits. A learned value was then lost at the next start */
+await closed(); await page.evaluate(() => { localStorage.clear(); document.cookie = "x=1"; }); await context.clearCookies(); await brim("OTHER_"); await open();
+await page.evaluate(async ([KEY, BIG]) => { localStorage.setItem(KEY, "learnt"); localStorage.setItem(BIG, "b".repeat(9e5)); await window.phoneRoom.flush(); }, [KEY, BIG]);
+const noNote = await raw(N + "_PHONE_ROOM_V1"); await open(); const same = await page.evaluate(() => window.__seen); await closed(); await open(); const later = await page.evaluate(() => window.__seen);
+await closed(); await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); }); await open(); const roomy = await page.evaluate(() => window.__seen); await closed(); await context.clearCookies();
+ok("a phone that was full from the first day keeps what was learned: same tab, app closed, and after room was made", noNote === null && [same, later, roomy].every((x) => x && x[0] === "learnt" && x[1] === 9e5), { noNote, same, later, roomy });
+await open(); ok("then the note is back and a start does not wait", (await raw(N + "_PHONE_ROOM_V1")) !== null && (await page.evaluate(() => window.phoneRoom.status().waited)) === false);
 ok("no error on the page", errors.length === 0, errors.slice(0, 3)); await browser.close();
 
 for (let i = 0; i < others.length; i += 4) for (const r of await Promise.all(others.slice(i, i + 4).map(again))) ok(r.f + " on a full phone", r.code === 0, r.out.split("\n").filter((l) => /FAIL|Error/.test(l)).slice(0, 3));

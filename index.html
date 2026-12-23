@@ -41,10 +41,27 @@
   }
   /* the note in the small storage: k the keys whose newest value stands in the large one, with the time of that value, r when a start last waited. It always
      takes the same room, so it can still be changed on a full phone. */
-  var note = { k: {}, r: 0 }; try { var n0 = JSON.parse(get.call(ls, NAME) || "{}"); if (n0.k && typeof n0.k === "object") note = { k: n0.k, r: Number(n0.r) || 0 }; } catch (_e) {}
+  /* Design: a phone that was full to the last character before the note existed has no room for the note itself. The next start then knew nothing of the values in the large storage,
+     began with empty settings and wrote them over the learned ones. So such a note stands in the tab's own storage, a small cookie says that the note is missing or
+     old, and a start that finds that, or has no room to write a first note, waits for the large storage like any other start that needs it. */
+  var TAB_N = NAME + "#note", lost = false, small = null;
+  function missing(on) { try { document.cookie = NAME + "=" + (on ? "1; max-age=31536000" : "0; max-age=0") + "; path=" + window.location.pathname + "; SameSite=Strict"; } catch (_e) {} }
+  function noted(txt) { try { if (ss) { if (txt == null) rem.call(ss, TAB_N); else set.call(ss, TAB_N, txt); } } catch (_e) {} }
+  function read(v) { try { var n = JSON.parse(v); return n && n.k && typeof n.k === "object" ? { k: n.k, r: Number(n.r) || 0 } : null; } catch (_e) { return null; } }
+  function newest(n) { return n ? Object.keys(n.k).reduce(function (m, k) { return Math.max(m, Number(n.k[k]) || 0); }, 0) : -1; }
+  try { small = get.call(ls, NAME); } catch (_e) {}
+  var note = read(small), mine = null; try { mine = ss && read(get.call(ss, TAB_N)); } catch (_e) {}
+  /* a note that could not be changed any more is older than the one of this tab */
+  if (mine && newest(mine) >= newest(note)) note = mine;
+  else { try { lost = document.cookie.indexOf(NAME + "=1") >= 0; } catch (_e) {} if (!lost && small == null) try { set.call(ls, NAME, "{}" + new Array(1499).join(" ")); } catch (_f) { lost = true; } }
+  note = note || { k: {}, r: 0 };
   function mark() {
     if (!hold) { note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; }); } var txt = JSON.stringify(note);
+    var ok = write(txt); missing(!ok); noted(ok ? null : txt); return ok;
+  }
+  function write(txt) {
     try { set.call(ls, NAME, txt + new Array(Math.max(1, 1500 - txt.length)).join(" ")); return true; } catch (_e) {}
+    try { set.call(ls, NAME, txt); return true; } catch (_e) {}
     return Object.keys(note.k).some(function (k) { if (get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
@@ -95,16 +112,17 @@
 
   /* the start: the values of this tab, else a start that waits for the large storage, once */
   Object.keys(note.k).forEach(function (k) { at[k] = Number(note.k[k]) || 1; try { var v = ss && get.call(ss, NAME + "|" + k), h = at[k] + "|"; if (v != null && v.slice(0, h.length) === h) over[k] = v.slice(h.length); } catch (_e) {} });
-  /* Design: the time of the last waiting start also stands in the tab's own storage. On a phone that is full to the last character the note cannot always be changed, and a
+  /* Design: the time of the last waiting start stands in the tab's own storage only: an app that is closed and opened again a few seconds later has to wait again. On a phone that is full to the last character the note cannot always be changed, and a
      start that does not know that it waited already would wait and begin again without end. A start that can remember it nowhere does not wait. */
-  var TAB_R = NAME + "#start", last = note.r; try { last = Math.max(last, Number(ss && get.call(ss, TAB_R)) || 0); } catch (_e) {}
+  var TAB_R = NAME + "#start", last = 0; try { last = Number(ss && get.call(ss, TAB_R)) || 0; } catch (_e) {}
   function remember() { try { var t = String(Date.now()); set.call(ss, TAB_R, t); return get.call(ss, TAB_R) === t; } catch (_e) { return false; } }
   var ready;
-  if (Object.keys(note.k).some(function (k) { return !has.call(over, k); }) && window.indexedDB && ss && !(Math.abs(Date.now() - last) < AGAIN_MS) && remember()) {
-    hold = true; note.r = Date.now(); mark(); try { window.stop(); } catch (_e) {}
+  if ((lost || Object.keys(note.k).some(function (k) { return !has.call(over, k); })) && window.indexedDB && ss && !(Math.abs(Date.now() - last) < AGAIN_MS) && remember()) {
+    hold = true; note.r = Date.now(); if (!lost) mark(); try { window.stop(); } catch (_e) {}
     var go = function () { if (go.done) return; go.done = true; window.location.reload(); };
     setTimeout(go, 4000);
     ready = rows().then(function (all) {
+      if (lost) { note.k = {}; all.forEach(function (x) { note.k[x[0]] = at[x[0]] = 1; }); lost = false; mark(); }
       all.sort(function (a, b) { return a[1].length - b[1].length; }).forEach(function (x) { if (has.call(note.k, x[0])) tab(x[0], x[1]); });
       go(); return new Promise(function () {});
     });
@@ -124,6 +142,130 @@
   };
 })();
 /* === PHONE-ROOM END === */
+</script>
+<script id="line-watch-v1">
+/* === LINE-WATCH BEGIN === */
+/* Design: the bookmaker moves its line during the day. A game and market has ONE pick, the one that was published first; it is never rewritten and it is what the record counts.
+   This part only says what a new bet should do now: is the pick still good at the line of this hour, up to which line may it be taken, or is it too late. The same text is used
+   in all four engines. A handicap line is always the home side's line. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(); else root.LineWatch = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var num = function (v) { return v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v); }, EPS = 1e-6;
+  /* +1: a higher number is harder for this side (OVER, away side of a handicap); -1: a higher number is easier (UNDER, home side) */
+  function hard(side) { side = String(side || "").toLowerCase(); return side === "over" || side === "away" ? 1 : side === "under" || side === "home" ? -1 : 0; }
+  /* the last line in steps of a half that is not beyond the limit */
+  function half(v, h) { return h > 0 ? Math.floor(v * 2 + EPS) / 2 : Math.ceil(v * 2 - EPS) / 2; }
+  /* whole numbers can end level, so the limit is one with a half */
+  function noWhole(v, h) { return Math.abs(v - Math.round(v)) < EPS ? v - h * 0.5 : v; }
+  /* x = { side, first: line of the pick, now: the bookmaker's line now or null, step: from here a move counts, big: from here a move against us is a warning,
+       ref: { line, edge } the newest number of the engine: how far it stands on the side of the pick at that line (negative = other side), need: the edge that is asked for,
+       room: the same as edge - need, when the engine decides by chance (see roomOf),
+       plays: the newest check still plays this side at its own line (true / false / null = not checked) }
+     Returns { state, moved, limit, now }: state is
+       "same"   nothing worth telling, "ok" the line went our way and may still be taken, "late" it went too far: only the first line, up to the limit,
+       "better" it moved against us a little: easier now, "hold" it moved against us a lot: somebody knows something, no new bet, "off" the newest check does not play it any more */
+  function judge(x) {
+    var h = hard(x && x.side), first = num(x && x.first); if (!h || first === null) return null;
+    var now = num(x.now), step = num(x.step) || 0.5, big = num(x.big) || step * 4, ref = x.ref || {}, rl = num(ref.line), re = num(ref.edge), need = num(x.need), room = num(x.room), limit = null;
+    if (room === null && re !== null && need !== null && need > 0) room = re - need;
+    if (rl !== null && room !== null) limit = noWhole(half(rl + h * room, h), h);
+    var moved = now === null ? 0 : h * (now - first), state = "same";
+    if (now === null || Math.abs(moved) < EPS) state = x.plays === false ? "off" : "same";
+    else if (moved > 0) state = limit !== null && h * (now - limit) <= EPS && x.plays !== false ? (moved + EPS >= step ? "ok" : "same") : moved + EPS >= step ? "late" : "same";
+    else state = -moved + EPS >= big ? "hold" : x.plays === false ? "off" : -moved + EPS >= step ? "better" : "same";
+    /* the line of the pick itself was good when it was published; the limit is never told as worse than that */
+    if (limit !== null && h * (limit - first) < 0) limit = first;
+    if (state === "hold" || state === "off") limit = null;
+    return { state: state, moved: moved, limit: limit, now: now, first: first, side: String(x.side).toLowerCase() };
+  }
+  /* may a new bet be made on it? */
+  function open(w) { return !w || (w.state !== "hold" && w.state !== "off"); }
+  /* a line that was read more than 20 minutes ago is never shown without its time */
+  function clock(w) { var t = num(w.at), d; if (!(t > 0) || w.now === null || Date.now() - t < 12e5) return ""; d = new Date(t); return " (" + (d.getHours() % 12 || 12) + ":" + ("0" + d.getMinutes()).slice(-2) + (d.getHours() < 12 ? " AM)" : " PM)"); }
+  /* the one short line under a pick. say(line) writes a line the way the engine writes it (a handicap with the sign of the picked side) */
+  function text(w, say) {
+    if (!w) return ""; say = say || String;
+    var way = w.side === "over" ? "up to " : "down to ", up = w.limit === null || Math.abs(w.limit - w.first) < EPS ? "" : "take it " + way + say(w.limit), only = "take only " + say(w.first) + (up ? " to " + say(w.limit) : "");
+    if (w.state === "hold") return "Line now " + say(w.now) + clock(w) + ": big move against us, no new bet";
+    if (w.state === "off") return "Newest check: no new bet" + (w.now !== null && Math.abs(w.now - w.first) > EPS ? " at " + say(w.now) + clock(w) : "");
+    if (w.state === "late") return "Line now " + say(w.now) + clock(w) + ": too late, " + only;
+    if (w.state === "ok") return "Line now " + say(w.now) + clock(w) + ": still good, " + (up || "but no further");
+    if (w.state === "better") return "Line now " + say(w.now) + clock(w) + ": better for you" + (up ? ", " + up : "");
+    return up ? up.charAt(0).toUpperCase() + up.slice(1) : "";
+  }
+  /* the same in a few words, for the narrow columns of a table */
+  function short(w, say) {
+    if (!w) return ""; say = say || String;
+    var up = w.limit === null || Math.abs(w.limit - w.first) < EPS ? "" : (w.side === "over" ? "max " : "min ") + say(w.limit), now = w.now === null || w.state === "same" ? "" : "now " + say(w.now) + clock(w);
+    if (w.state === "hold" || w.state === "off") return (now && w.now !== w.first ? now + " · " : "") + "no new bet";
+    if (w.state === "late") return now + " · too late";
+    return [now, up].filter(Boolean).join(" · ");
+  }
+  /* the pick that counts for a game and market: the one made first among those still open. list: [{ at, … }] */
+  function firstOf(list) { return (list || []).reduce(function (a, b) { return !a || (num(b.at) || Infinity) < (num(a.at) || Infinity) ? b : a; }, null); }
+  /* the normal curve and its way back */
+  function phi(z) { var t = 1 / (1 + 0.2316419 * Math.abs(z)), q = Math.exp(-z * z / 2) / 2.5066282746 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - q : q; }
+  function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
+  /* how far a line may still move against a chance before it falls under the one that is asked for; sd = how much this market swings */
+  function roomOf(chance, need, sd) { chance = num(chance); need = num(need); return chance > 0 && chance < 1 && need > 0 && need < 1 && sd > 0 ? sd * (phiAt(chance) - phiAt(need)) : null; }
+  /* Design: what a page needs, the same for the four engines. c = { picks(): all tracked picks, open(p), ids(p), market(p), side(p), line(p), at(p), steps(market, p): [from here a move
+     counts, from here it is a warning], newest(ids, market): the newest answer of the engine or null, now(p, market): { at, line } the bookmaker's line
+     when the page knows it (may be left out), self(p): the pick as such an answer, name(p): its text,
+     plays(m): is this result a play?, fresh(m): a result as a pick made now, wear(m, f): result m with the line, side and chance of the published pick f, none(m): m as NO PLAY, redraw() }
+     An answer is { at, line, side, plays, edge + need (points, edge above zero = OVER or home side) or chance + need + sd }. */
+  function page(c) {
+    var bare = function (v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); }, low = function (v) { return String(v == null ? "" : v).toLowerCase(); };
+    function openOf(ids) { var want = {}; (ids || []).map(bare).forEach(function (i) { if (i) want[i] = 1; }); return (c.picks() || []).filter(function (p) { return p && c.open(p) && c.ids(p).map(bare).some(function (i) { return want[i]; }); }); }
+    /* the open pick that counts for a game and market: the one made first */
+    function firstPick(ids, mk) { var f = firstOf(openOf(ids).filter(function (p) { return low(c.market(p)) === low(mk) && hard(c.side(p)) && num(c.line(p)) !== null; }).map(function (p) { return { at: c.at(p), p: p }; })); return f && f.p; }
+    /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
+    function watch(p, n) {
+      var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;
+      if (n === undefined) {
+        n = c.newest(c.ids(p), mk); var q = c.now ? c.now(p, mk) : null;
+        /* the bookmaker moved after the engine's last answer: that answer still says how far the line may go */
+        if (q && num(q.line) !== null && (!n || q.at > n.at && Math.abs(q.line - n.line) > EPS)) n = { at: q.at, line: q.line, plays: null, ref: n };
+      }
+      if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
+      var st = c.steps(mk, p), ok = n && num(n.line) !== null, e = n && n.ref || n, m = ok && e && (num(e.edge) !== null || num(e.chance) !== null) ? e : c.self(p) || {}, room = null;
+      if (num(m.chance) !== null) room = roomOf(low(m.side) === side ? m.chance : 1 - m.chance, m.need, m.sd); else if (num(m.edge) !== null && m.need > 0) room = (side === "over" || side === "home" ? 1 : -1) * m.edge - m.need;
+      var w = judge({ side: side, first: first, now: ok ? n.line : null, step: st[0], big: st[1], room: room, ref: { line: m.line }, plays: ok && n.plays !== null ? n.plays === true && low(n.side) === side : null });
+      if (w && ok) w.at = n.at || 0; return w;
+    }
+    /* a line as the picked side reads it */
+    function say(p) { var s = low(c.side(p)); return function (v) { if (s !== "home" && s !== "away") return String(v); v = s === "away" ? -v : v; return (v > 0 ? "+" : "") + (v === 0 ? "0" : v); }; }
+    function long(p, w) { w = w === undefined ? watch(p) : w; return w ? text(w, say(p)) : ""; }
+    function few(p, w) { w = w === undefined ? watch(p) : w; return w ? short(w, say(p)) : ""; }
+    /* the line in the box of a result of just now: the published pick stays, whatever this run says. me = the result as a pick, n = the same as an answer */
+    function boxLine(me, n, ids) {
+      var f = firstPick(ids, c.market(me)); n = Object.assign({}, n, { at: 0 });
+      if (f && !(n.plays && low(c.side(f)) === low(n.side) && Math.abs(c.line(f) - n.line) < EPS)) { var t = long(f, watch(f, n)); return "Your pick stays " + c.name(f) + (t ? ". " + t : ""); }
+      return n.plays ? long(me, watch(me, n)) : "";
+    }
+    /* the markets of one game as every screen shows them: where a pick was published, it stands with its own line, side and chance. now(market): the newest answer when the caller has it */
+    function publish(picks, ids, now) {
+      return (picks || []).map(function (m) {
+        if (!m) return m; var mk = low(c.market(m)), own = m.fromTracked === true, f = own ? m : firstPick(ids, mk), n = now ? now(mk) || null : undefined, w, out, t;
+        if (!f) { w = c.plays(m) ? watch(c.fresh(m), n || null) : null; return w ? Object.assign({}, m, { lineNote: few(m, w), lineNoteLong: long(m, w) }) : m; }
+        w = watch(f, n); out = own ? Object.assign({}, m) : c.wear(m, f); out.published = true; out.lineNote = few(f, w); out.lineNoteLong = long(f, w);
+        if (w && !open(w)) { t = c.name(f); out = Object.assign(c.none(out), { pick: "NO PLAY", displayPick: "NO PLAY", heldPick: t, isLock: false }); out.noPlayReason = out.note = out.reason = t + ". " + out.lineNoteLong; }
+        return out;
+      });
+    }
+    /* the small grey line under a pick in a table; only for a game that has not started */
+    function html(p, start) { var t = ""; try { if (c.open(p) && start > Date.now()) t = few(p); } catch (_h) { t = ""; } return t ? '<div class="line-note" style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + t.replace(/[&<>"]/g, "") + "</div>" : ""; }
+    function any() { return (c.picks() || []).some(function (p) { return p && c.open(p); }); }
+    /* changes when a pick of a game was published or taken away */
+    function stamp(ids) { return openOf(ids).map(function (p) { return low(c.market(p)) + low(c.side(p)) + c.line(p); }).sort().join(); }
+    /* the tracker was drawn again: an open table follows it */
+    var soon = 0; function changed() { if (soon || !c.redraw) return; soon = setTimeout(function () { soon = 0; try { c.redraw(); } catch (_r) {} }, 400); }
+    return { firstPick: firstPick, watch: watch, say: say, text: long, short: few, boxLine: boxLine, publish: publish, html: html, any: any, stamp: stamp, changed: changed };
+  }
+  return { page: page, roomOf: roomOf, judge: judge, open: open, text: text, short: short, firstOf: firstOf, hard: hard };
+});
+/* === LINE-WATCH END === */
 </script>
 <script>
 /* LOCKED INPUT: every part of this file between a LOCKED INPUT note and its END note is locked.
@@ -5014,6 +5156,7 @@ function explainDetails(p, L, nameA, nameB) {
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
   facts.push("Required: edge " + (need > 0 ? "±" + (Math.round(need * 10) / 10).toFixed(1) + " pts" : "—"));
+  if (!window.AF_SHADOW && AppState.fixture && AppState.fixture.eventId && !p.manualLine) { let ln = ""; try { const F = AppState.fixture; ln = afOnePick.boxLine(Object.assign({}, p, { needEdge: need }), [F.eventId, F.bookEventId, F.sourceEventId]); } catch (_ln) {} if (ln) facts.push(ln); }
   const ul = document.createElement("ul"); ul.className = "why-pick-list"; facts.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); b.appendChild(ul); d.appendChild(b); return d;
 }
 function afLockHistory() {
@@ -5063,7 +5206,6 @@ function renderRows(table, rows, lg, nameA, nameB, L) {
     sp.addEventListener("click", toggleWhy); sp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleWhy(e); } });
     wrap.appendChild(sp); wrap.appendChild(det); td5.appendChild(wrap); td5.title = p.reason; row.appendChild(td5);
     if (!isNo && !p.manualLine && (p.grade === "A" || p.grade === "B" || p.grade === "C") && window.__afEngineBridge && window.__afEngineBridge.bookComplete(p.book)) toTrack.push(p);
-    else if (isNo && !p.keepTracked) withdrawPendingPick(p.marketKey);
   });
   if (toTrack.length && lg) trackPicks(toTrack, lg, nameA, nameB);
 }
@@ -5116,20 +5258,47 @@ function trackerCorrelationBlock(lg, A, B) {
   });
   return out;
 }
+/* Design: one pick per game and market, the same on every screen. The pick made first stays; the background run's newest prediction and the bookmaker's list bring the line of now.
+   A handicap is stored as the home side's margin (OVER = home, UNDER = away); here it becomes the home side's line, like the bookmaker writes it. */
+const afOnePick = (() => {
+  const fin = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)), AP = () => window.TTAutoParlay, isH = (p) => afIsHcp(p && (p.marketKey || p.mk));
+  const sideOf = (p) => { const t = String(p && p.side || "").toLowerCase(); return !/^(over|under)$/.test(t) ? "" : isH(p) ? (t === "over" ? "home" : "away") : t; }, bookLine = (mk, v) => (afIsHcp(mk) ? -Number(v) : Number(v));
+  const answer = (m, at) => (m && fin(m.line) ? { at: at || 0, line: bookLine(m.marketKey || m.mk, m.line), side: sideOf(m), plays: !!m.pick && m.pick !== "NO PLAY", edge: fin(m.edge) ? Number(m.edge) : null, need: Number(m.needEdge) > 0 ? Number(m.needEdge) : null } : null);
+  const needOf = (p) => { const L = AF_LEAGUES[p.lk || p.leagueKey]; try { return L ? Number(effectiveEdge({ league: L.name, key: L.key }, p.marketKey)) : null; } catch (_e) { return null; } };
+  const forms = (ids) => ids.flatMap((i) => { const b = String(i || "").replace(/^sr:match:/i, ""); return b ? ["sr:match:" + b, b] : []; });
+  let memo = { at: 0, m: new Map() };
+  /* the lines of the match list that Auto Parlay holds in memory */
+  const listed = (ids) => { if (Date.now() - memo.at > 5e3) { memo = { at: Date.now(), m: new Map() }; const S = AP() && AP()._state && AP()._state(); Object.values(S && S.games || {}).forEach((g) => { if (g && g.marketLines) [g.value, g.bookEventId, g.sourceEventId].forEach((i) => { if (i) memo.m.set(String(i).replace(/^sr:match:/i, ""), g); }); }); }
+    return ids.map((i) => memo.m.get(String(i || "").replace(/^sr:match:/i, ""))).find(Boolean); };
+  const P = window.LineWatch.page({
+    picks: () => (g_tracker && g_tracker.picks) || [], open: (p) => !p.lean && String(p.resultStatus || "pending") === "pending", ids: (p) => [p.eventId, p.bookEventId, p.sourceEventId], market: (p) => p.marketKey || p.mk, side: sideOf, line: (p) => (fin(p.line) ? bookLine(p.marketKey || p.mk, p.line) : null), at: (p) => Number(p.createdAt) || 0,
+    steps: (mk) => (mk === "ft" ? [1, 4] : [1, 3]),
+    newest: (ids, mk) => { const m = afSavedMap(), x = forms(ids).map((i) => m[i + "|" + mk]).find(Boolean), z = x && x.mv === AF_MODEL_VERSION && Number(x.t) > Date.now() ? x.fin : null; return z ? answer({ marketKey: mk, line: z.line, side: z.side, pick: z.pick ? "yes" : "NO PLAY", edge: z.edge, needEdge: x.need }, Number(x.at)) : null; },
+    now: (p, mk) => { const g = listed([p.eventId, p.bookEventId, p.sourceEventId]), v = g && g.marketLines[mk]; return fin(v) ? { at: Number(g.marketCheckedAt) || 0, line: bookLine(mk, v) } : null; },
+    self: (p) => answer(Object.assign({}, p, { needEdge: Number(p.needEdge) > 0 ? p.needEdge : needOf(p) }), 0), name: (p) => String(afTableText(p) || ""), plays: (m) => !!sideOf(m) && !!m.pick && m.pick !== "NO PLAY",
+    fresh: (m) => Object.assign({}, m, { createdAt: 0 }), none: (m) => m,
+    /* m.bookOf(line, side): the bookmaker's selection of that line in the list of now */
+    wear: (m, f) => Object.assign({}, m, { pick: String(f.pick || ""), line: Number(f.line), side: f.side, proj: fin(f.proj) ? Number(f.proj) : m.proj, edge: fin(f.edge) ? Number(f.edge) : m.edge, pSide: fin(f.prob) ? Number(f.prob) : m.pSide, pAdj: fin(f.probAdj) ? Number(f.probAdj) : fin(f.prob) ? Number(f.prob) : m.pAdj, pPush: Number(f.pPush) || 0, grade: f.grade, noHistory: f.noHistory === true, no: "", reason: "", book: m.bookOf ? m.bookOf(Number(f.line), String(f.side || "").toUpperCase()) : Number(f.line) === Number(m.line) && f.side === m.side ? m.book : null }),
+    redraw: () => { AP().fillReady(); }
+  });
+  let asked = false;
+  /* the tracker asks for the background run's newest predictions; pullSavedPredictions itself waits between two questions */
+  const fresh = () => { if (window.AF_SHADOW || asked || document.hidden || !P.any()) return; asked = true; Promise.resolve(pullSavedPredictions(false)).then((n) => { asked = false; if (n) renderTracker(); }, () => { asked = false; }); };
+  const boxLine = (p, ids) => { const n = answer(p, 0); return n ? P.boxLine(Object.assign({}, p, { createdAt: 0 }), n, ids) : ""; };
+  return Object.assign({}, P, { answer, boxLine, fresh });
+})();
+window.afOnePick = afOnePick;
 function trackPicks(list, lg, A, B) {
   const f = AppState.fixture; if (!f || !f.eventId) { addIssue("Pick not tracked: no verified SportyBet fixture is selected."); return; }
   if (!(Number(f.start) > Date.now())) { addIssue("Pick not tracked: the match has already started."); return; }
   list.forEach((p) => {
     const sig = f.eventId + "|" + p.marketKey; const ex = g_tracker.picks.find((x) => x.signature === sig);
     const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, isLock: !!p.isLock, lockOld: !!p.lockOld, lockNew: !!p.lockNew, lockRule: p.lockRule || undefined };
-    if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { const was = Object.keys(fields).reduce((o, k) => { o[k] = ex[k]; return o; }, {}); if (JSON.stringify(was) !== JSON.stringify(fields)) { const moved = ex.line !== p.line || ex.side !== p.side; Object.assign(ex, fields); ex.synced = false; if (moved) addIssue("Tracked pick refreshed with the latest run: " + p.pick); } } return; }     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: AF_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
+    /* the bookmaker moved its line, or a later run sees it otherwise: the pick made first stays the one that counts */
+    if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.marketKey)) return;
+    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: AF_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
   });
   trackerSave(); renderTracker(); syncPicksToWorker();
-}
-function withdrawPendingPick(marketKey) {
-  const f = AppState.fixture; if (!f || !f.eventId || !(Date.now() < f.start)) return; const sig = f.eventId + "|" + marketKey; const i = g_tracker.picks.findIndex((x) => x.signature === sig && x.resultStatus === "pending" && !x.lean);
-  if (i < 0) return; const x = g_tracker.picks[i];
-  if (!x.synced) { g_tracker.picks.splice(i, 1); trackerSave(); renderTracker(); addIssue("Earlier tracked pick withdrawn: latest run is NO PLAY (" + x.pick + ")."); } else { x.resultStatus = "void"; x.withdrawn = true; x.settledBy = "withdrawn"; x.settledAt = Date.now(); x.synced = false; trackerSave(); renderTracker(); syncPicksToWorker(); addIssue("Earlier pick " + x.pick + " voided: the latest run is NO PLAY (it had already been synced)."); }
 }
 function afPickFingerprint(p) { try { return JSON.stringify(p, (k, v) => (k === "synced" ? undefined : v)); } catch (_e) { return null; } }
 function afAckSyncedPicks(sent) {
@@ -5550,6 +5719,7 @@ function afResolveRenderedPick(idx) {
   return sig ? (g_tracker.picks.find((x) => x && x.signature === sig) || null) : null;
 }
 function renderTracker() {
+  try { afOnePick.changed(); afOnePick.fresh(); } catch (_op) {}
   const body = document.getElementById("trackedPicksBody"), empty = document.getElementById("trackerEmpty"), panel = document.getElementById("trackerAnalyticsPanel"), sumEl = document.getElementById("trackerSummary");
   if (!body) return;
   const archiveChanged = archiveOldTrackedPicks(Date.now()); if (archiveChanged) trackerSave();
@@ -5602,7 +5772,7 @@ function renderTracker() {
         <td style="font-weight:900; text-transform:uppercase;">${escapeHtml((p.homeTeam || "A") + " vs " + (p.awayTeam || "B"))}</td>
         <td style="font-weight:800;">${escapeHtml(p.market || "NaN")}</td>
         <td>${ escapeHtml(isFiniteVal(p.line) ? afLineText(p) : p.marketKey === "win" ? (String(p.side || "").toUpperCase() === "HOME" || String(p.side || "").toUpperCase() === "AWAY" ? String(p.side).toUpperCase() : "—") : p.marketKey === "oe" ? "ODD/EVEN" : "—")}</td>
-        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${escapeHtml(afTableText(p) || "NaN")}</span>${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}</td>
+        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${escapeHtml(afTableText(p) || "NaN")}</span>${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${afOnePick.html(p, Number(p.eventDate))}</td>
         <td class="conf-none">${escapeHtml(String(p.grade || "NaN").toUpperCase())}</td>
         <td class="${cls}"><div class="tracker-status-stack">${sh}</div></td>
       </tr>`;
@@ -6524,7 +6694,7 @@ function candFromPick(p, s, lock) {
     grade: normGrade(p.grade), win: pickProbability, edge: isFiniteVal(p.edge) ? Number(p.edge) : null, lock: !!lock,
     side: String(p.side || ""),
     projection: isFiniteVal(p.proj) ? Number(p.proj) : null, reason: String(p.reason || ""),
-    noHistory: p.noHistory === true, book: bk,
+    noHistory: p.noHistory === true, book: bk, lineNote: String(p.lineNote || ""), lineNoteLong: String(p.lineNoteLong || ""),
     pAdj: isFiniteVal(p.pAdj) ? Number(p.pAdj) : null, pPush: isFiniteVal(p.pPush) ? Number(p.pPush) : 0
   };
 }
@@ -6925,6 +7095,23 @@ function setErr(g, msg, diagnostic) {
   g.diagnostic = diagnostic || afDiagnostic("autop-run", g.errorDetail, /timeout|network|HTTP (408|429|5\d\d)/i.test(g.errorDetail));
   g.at = Date.now();
 }
+/* the bookmaker's selection of one line and side in the list of now; null when that line is not listed */
+function afBookAt(ms, mk, line, side) {
+  var bk = ms && ms.books && ms.books[mk]; if (!bk) return null;
+  if (Number(ms.marketLines && ms.marketLines[mk]) === Number(line)) return bk[side] || null;
+  var lr = (ms.ladders && ms.ladders[mk] || []).filter(function (y) { return Number(y.line) === Number(line); })[0]; return lr ? (side === "OVER" ? lr.overBook : lr.underBook) || null : null;
+}
+/* the published pick stands, with the line of now beside it. now: a prediction of just now, so its own numbers are the newest */
+function afPublishLegs(r, g, ms, now) {
+  if (!r || !Array.isArray(r.legs)) return r;
+  var ids = [g.value, g.bookEventId, g.sourceEventId].filter(Boolean), A1 = {}; if (now) r.legs.forEach(function (x) { A1[x.mk || x.marketKey] = afOnePick.answer(Object.assign({}, x, { marketKey: x.mk || x.marketKey }), Date.now()); });
+  g.pub = afOnePick.stamp(ids); g.svAt = afSavedAtOf(g);
+  r.legs = afOnePick.publish(r.legs.map(function (x) { return Object.assign({}, x, { bookOf: function (line, side) { return afBookAt(ms, x.mk || x.marketKey, line, side); } }); }), ids, now ? function (mk) { return A1[mk]; } : null)
+    .map(function (x) { delete x.bookOf; if (x.heldPick) x.no = x.reason; return x; });
+  if (r.status === "play" || r.status === "noplay") { r.alts = r.legs.filter(isFullPlay); r.status = r.alts.length ? "play" : r.status === "play" ? "noplay" : r.status; if (r.status === "noplay" && !r.reason) r.reason = r.legs.map(function (x) { return x.no || ""; }).filter(Boolean).join(" | ").slice(0, 400); if (r.status === "play") r.nodata = false; }
+  return r;
+}
+function afSavedAtOf(g) { var m = afSavedMap(), at = 0; [g.value, g.bookEventId, g.sourceEventId].forEach(function (i) { var b = String(i || "").replace(/^sr:match:/i, ""); if (b) AF_ACTIVE_MARKETS.forEach(function (mk) { ["sr:match:" + b, b].forEach(function (k) { var x = m[k + "|" + mk]; if (x && Number(x.at) > at) at = Number(x.at); }); }); }); return at; }
 /* Design: Auto Parlay fills from picks that were already predicted; it never predicts them again. */
 function afTrackedResult(g, ms) {
   if (!ms || !ms.eligible || !ms.books || !g) return null;
@@ -6936,26 +7123,18 @@ function afTrackedResult(g, ms) {
     if (!pid.some(function (x) { return x && ids.indexOf(x) >= 0; })) return;
     var mk = String(p.marketKey || ""); if (!AUTO_MARKET_ID[mk]) return;
     if (Number(p.eventDate) && Number(p.eventDate) <= Date.now()) return;
-    if (!byMk[mk] || Number(p.createdAt) >= Number(byMk[mk].createdAt)) byMk[mk] = p;
+    if (!byMk[mk] || Number(p.createdAt) < Number(byMk[mk].createdAt)) byMk[mk] = p; /* the pick made first counts */
   });
   var mks = Object.keys(byMk); if (!mks.length) return null;
   var legs = [];
   for (var i = 0; i < mks.length; i++) {
     var mk = mks[i], t = byMk[mk], bk = ms.books[mk], side = String(t.side || "").toUpperCase();
     if (!bk) continue;
-    var cur = ms.marketLines ? ms.marketLines[mk] : null;
-    var book;
-    if (Number(cur) !== Number(t.line) && Number(cur) === Number(t.midLine) && ms.ladders && Array.isArray(ms.ladders[mk])) {
-      var lr = ms.ladders[mk].filter(function (y) { return Number(y.line) === Number(t.line); })[0];
-      if (!lr) return null;
-      book = side === "OVER" ? lr.overBook : lr.underBook;
-    } else {
-      if (!(Number(cur) === Number(t.line))) return null;
-      book = bk[side];
-    }
+    var book = afBookAt(ms, mk, Number(t.line), side);
     legs.push({ mk: mk, marketKey: mk, pick: String(t.pick || ""), side: side, line: Number(t.line), proj: t.proj, edge: t.edge,
       pSide: Number(t.prob), pAdj: isFiniteVal(t.probAdj) ? Number(t.probAdj) : Number(t.prob), pPush: Number(t.pPush) || 0,
-      grade: t.grade, noHistory: t.noHistory === true, book: book || null, fromTracked: true });
+      grade: t.grade, noHistory: t.noHistory === true, book: book || null, fromTracked: true,
+      eventId: t.eventId, bookEventId: t.bookEventId, sourceEventId: t.sourceEventId, homeTeam: t.homeTeam, awayTeam: t.awayTeam, createdAt: t.createdAt, lk: t.lk, resultStatus: "pending" });
   }
   var full = legs.filter(isFullPlay); if (!full.length) return null;
   return { status: "play", legs: legs, alts: full, sig: null, lineLookupError: "",
@@ -6964,7 +7143,7 @@ function afTrackedResult(g, ms) {
 /* Design: the table fills from saved predictions first, NO PLAY results included; only a match with no valid saved
    prediction is predicted */
 function afLinesOfState(ms) { var o = {}; AF_ACTIVE_MARKETS.forEach(function (mk) { if (ms && ms.marketLines && isFiniteVal(ms.marketLines[mk])) o[mk] = { line: ms.marketLines[mk] }; }); return o; }
-function afSavedResult(g, ms, f) {
+function afSavedResult(g, ms, f, show) {
   var lg = AF_LEAGUES[g.league]; if (!lg || !ms || !ms.eligible || !ms.ladders) return null;
   var lines = {}; AF_ACTIVE_MARKETS.forEach(function (mk) { var b = ms.books[mk]; if (b) lines[mk] = { line: Number(ms.marketLines[mk]), overBook: b.OVER, underBook: b.UNDER, ladder: ms.ladders[mk] || [] }; });
   var rows = afSavedRowsFor(f, lines, lg); if (!rows) return null;
@@ -6973,11 +7152,12 @@ function afSavedResult(g, ms, f) {
     return p.pick === "NO PLAY" ? Object.assign({}, p, { no: p.reason || "NO PLAY" }) : p;
   });
   var alts = legs.filter(isFullPlay);
-  if (alts.length) trackIt({}, f, lg, alts);
+  if (alts.length && !show) trackIt({}, f, lg, alts);
   return { status: alts.length ? "play" : "noplay", legs: legs, alts: alts, sig: null, lineLookupError: "", availableMarkets: ms.availableMarkets, marketLines: ms.marketLines,
     reason: alts.length ? "" : legs.map(function (x) { return ((AF_MARKETS[x.mk] || {}).label || x.mk) + ": " + (x.no || "NO PLAY"); }).join(" | ").slice(0, 400) };
 }
-async function predictOne(g) {
+/* ready: only what is ready (saved prediction, open pick); true when the game was filled, nothing is predicted */
+async function predictOne(g, ready) {
   var off = keyToOffset(g.dayKey);
   if (!isFinite(off) || off < 0) { g.status = "gone"; g.err = "Match day already passed"; g.at = Date.now(); return; }
   if (hasStarted(g)) { g.status = "gone"; g.err = "Already started"; g.at = Date.now(); return; }
@@ -6990,13 +7170,16 @@ async function predictOne(g) {
     espnId: g.espnId || "", homeEspn: g.homeEspn || "", awayEspn: g.awayEspn || "", ns: !!g.ns, lk: g.league
   };
 
+  /* a line list that is newer than the lines read earlier counts */
+  { var _k = autoMarketCacheKey(f); [AP_PREFETCH_MAP, AP_MARKET_CACHE].forEach(function (m) { if (m[_k] && g.verifiedEvent && Number(m[_k].at) < Number(g.marketCheckedAt)) delete m[_k]; }); }
   var marketState;
   try {
     var preflightPromise = takeAutoMarketPreflight(g) || startAutoMarketPreflight(g);
-    prefetchAutoMarketsAhead(g.dayKey, g);
+    if (!ready) prefetchAutoMarketsAhead(g.dayKey, g);
     marketState = await preflightPromise;
   } catch (e) { marketState = { eligible: false, error: String(e && e.message || e), transient: /timeout|network|HTTP (408|429|5\d\d)/i.test(String(e && e.message || e)), stage: "sportybet-preflight" }; }
-  if (!ctx.want) return;
+  if (ready ? ctx.running : !ctx.want) return;
+  if (ready && !(marketState && marketState.eligible)) return;
   if (!marketState || !marketState.eligible) {
     var message = String(marketState && marketState.error || "SportyBet no longer has an open, parseable line in any of the five markets.");
     var retryable = !!(marketState && marketState.transient);
@@ -7010,10 +7193,12 @@ async function predictOne(g) {
     g.at = Date.now(); g.prediction = null; delete g.projections; g.best = null; g.alts = []; return;
   }
 
-  var r = null; try { r = afSavedResult(g, marketState, f) || afTrackedResult(g, marketState); } catch (_eTr) { r = null; }
-  g.src = r ? "tracked" : "";
+  var r = null; try { r = afSavedResult(g, marketState, f, ready) || afTrackedResult(g, marketState); } catch (_eTr) { r = null; }
+  if (ready && !r) return;
+  g.src = r ? "tracked" : ""; var _ran = !r;
   if (!r) r = await afPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: window.afPredMode() !== "normal" });
-  if (!ctx.want) return;
+  if (!ready && !ctx.want) return;
+  try { r = afPublishLegs(r, g, marketState, _ran); } catch (_pub) {}
   g.at = Date.now(); g.err = ""; g.errorDetail = ""; g.diagnostic = r.diagnostic || null; g.eventId = String(g.value);
   if (r.status === "started") { g.status = "gone"; g.err = String(r.reason || "Already started").slice(0, 160); return; }
   if (r.status === "noline" || r.status === "error") {
@@ -7048,7 +7233,30 @@ async function predictOne(g) {
     g.err = String(r.reason || "No pick in the five markets cleared the engine's eligibility rules").slice(0, 160);
     g.errorDetail = String(r.reason || g.err).slice(0, 1200);
   }
+  return true;
 }
+/* Design: a chosen league fills the table by itself with what is ready: the background run's predictions and the open picks. Nothing is predicted here, and a game without
+   anything ready waits for Predict without being shown as unfinished. */
+async function fillReady() {
+  if (!S || ctx.running || ctx.filling || !S.cfg.leagues.length || !$("apModal").classList.contains("open")) return 0;
+  ctx.filling = true; var dk = dayKeyOf(S.cfg.day), n = 0, had = {}, stop = function () { return ctx.running || dk !== dayKeyOf(S.cfg.day); };
+  try {
+    try { await Promise.race([pullSavedPredictions(false), sleep(4000)]); } catch (_p) {}
+    Object.keys(S.games).forEach(function (k) { had[k] = 1; });
+    for (var i = 0; i < S.cfg.leagues.length && !stop(); i++) { try { await discover(S.cfg.leagues[i], dk); } catch (_d) {} }
+    var list = stop() ? [] : scopeGames(dk);
+    for (var j = 0; j < list.length && !stop(); j++) {
+      var g = list[j], ids = [g.value, g.bookEventId, g.sourceEventId].filter(Boolean), pub = afOnePick.stamp(ids), at = afSavedAtOf(g), done = false;
+      var again = g.status !== "play" && g.status !== "noplay" || g.src === "tracked" && (Date.now() - Number(g.at) > 6e5 || at !== Number(g.svAt || 0) || pub !== g.pub || g.sig && AF_ACTIVE_MARKETS.some(function (mk) { var v = g.marketLines && g.marketLines[mk]; return isFiniteVal(v) && (!g.sig[mk] || g.sig[mk][0] !== Number(v)); }));
+      if (!again) continue;
+      if (pub || at) { try { done = await predictOne(g, true) === true; } catch (_g) {} }
+      if (done) n++; else if (g.status === "pending" && !had[g.key]) delete S.games[g.key];
+    }
+    if (n) { save(); render(); renderParlay(); }
+  } finally { ctx.filling = false; if (S) render(); }
+  return n;
+}
+function fillSoon() { fillReady().catch(function (e) { ctx.lastErr = String(e && e.message || e); }); }
 function normGrade(g) { var k = String(g == null ? "" : g).trim().toUpperCase(); return k === "NAN" ? "" : k; }
 function candidateKey(p) { return String(p && p.mk || p && p.marketKey || "") + "|" + String(p && p.pick || "") + "|" + (isFiniteVal(p && p.line) ? String(Number(p.line)) : ""); }
 function edgePct(p) { var l = Number(p && p.line), e = Number(p && p.edge); return isFinite(l) && l > 0 && isFinite(e) ? Math.abs(e) / l * 100 : 0; }
@@ -7360,7 +7568,7 @@ function trackIt(r, f, lg, plays) {
     const sig = f.eventId + "|" + p.mk, ex = g_tracker.picks.find((x) => x.signature === sig);
     const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, modelVersion: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0) };
     if (isFiniteVal(p.midLine)) Object.assign(fields, { midLine: Number(p.midLine), midPick: p.midPick || null, bufferSteps: p.bufferSteps || null });
-    if (ex) { if (ex.resultStatus === "pending" && !ex.lean && Date.now() < f.start) { if (Object.keys(fields).some((k) => JSON.stringify(ex[k]) !== JSON.stringify(fields[k]))) { Object.assign(ex, fields); ex.synced = false; } } return; }
+    if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.mk)) return; /* the pick made first stays */
     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: AF_MARKETS[p.mk].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
   });
   trackerSave(); renderTracker(); syncPicksToWorker(); r.tracked = true;
@@ -7730,7 +7938,7 @@ function dirPick(b) {
 function renderAllGames(dk, c) {
     var wrap = $("apAllWrap"); if (!wrap) return;
     var all = scopeGames(dk).slice();
-    if (!all.length) { ctx.tableSel = []; wrap.innerHTML = '<div class="apEmpty">No upcoming games currently have a verified line in the five markets (Total, 1st Half, team totals, handicap).</div>'; return; }
+    if (!all.length) { ctx.tableSel = []; wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>'; return; }
 
     function candidates(g) {
       
@@ -7841,7 +8049,7 @@ function renderAllGames(dk, c) {
         + first
         + '<td>' + esc(marketLabel(b, g)) + '</td>'
         + '<td>' + esc(lineOf(b, g)) + '</td>'
-        + '<td>' + esc(pickLabel(b, g)) + '</td>'
+        + '<td>' + esc(pickLabel(b, g)) + (b.lineNote ? '<div class="line-note" style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + '</div>' : '') + '</td>'
         + '<td>' + esc(b.grade || '—') + '</td>'
         + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + '%' : '—') + '</td></tr>';
     }
@@ -7857,7 +8065,7 @@ function renderAllGames(dk, c) {
     if (marketRows.length) rows.push.apply(rows, marketRows);
     if (!groups.length && !marketRows.length) {
       ctx.tableSel = [];
-      wrap.innerHTML = '<div class="apEmpty">No upcoming games currently have a verified line in the five markets (Total, 1st Half, team totals, handicap).</div>';
+      wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>';
       return;
     }
 
@@ -8322,7 +8530,7 @@ function closeLeagues() {
     var m = $("apLeagueModal");
     m.classList.remove("open"); m.setAttribute("aria-hidden", "true");
     S.cfg.leagues = S.cfg.leagues.filter(function (v, i, a) { return a.indexOf(v) === i; });
-    save(); render();
+    save(); render(); fillSoon();
   }
 function drawLeagues(q) {
     q = String(q || "").toLowerCase().trim();
@@ -8396,7 +8604,7 @@ function apAskNotifyOnce() {
 function apNotifyDone() {
   try {
     if (!root.Notification || Notification.permission !== "granted") return;
-    var c = counts(dayKeyOf(S.cfg.day)), body = c.play + " play" + (c.play === 1 ? "" : "s") + " found from " + c.total + " fixtures";
+    var c = counts(dayKeyOf(S.cfg.day)), body = c.total ? c.play + " play" + (c.play === 1 ? "" : "s") + " found from " + c.total + " fixtures" : "No games found " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues";
     if (typeof window.afApDone === "function") { window.afApDone(body); return; }
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("American Football Auto Parlay finished", { body: body, tag: "af-ap-done" }); })
@@ -8573,7 +8781,7 @@ async function runAudit(codeArg) {
   }
 }
 
-function openPanel() { var m = $("apModal"); m.classList.add("open"); m.setAttribute("aria-hidden", "false"); render(); renderParlay(); try { allEnsureList(true); } catch (e) {} }
+function openPanel() { var m = $("apModal"); m.classList.add("open"); m.setAttribute("aria-hidden", "false"); render(); renderParlay(); try { allEnsureList(true); } catch (e) {} fillSoon(); }
 function closePanel() { closeReversePage(); var m = $("apModal"); m.classList.remove("open"); m.setAttribute("aria-hidden", "true"); render(); try { if (typeof renderTracker === "function") renderTracker(); } catch (e) {} }
 function clearAll() {  
     ctx.want = false; apIntentClear(); S.cfg = freshCfg(); S.run.active = false; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; ctx.lastErr = "";
@@ -8582,7 +8790,7 @@ function clearAll() {
   }
 function forgetAll() {
 
-    if (!root.confirm("Delete ALL saved predictions? Your selected leagues and settings stay. The next Predict will re-analyse every game. (Your tracker is not touched.)")) return;
+    if (!root.confirm("Delete ALL saved predictions? Your selected leagues and settings stay. What the background run has ready comes back at once; Predict checks the rest. (Your tracker is not touched.)")) return;
     ctx.want = false; apIntentClear();
     var keepCfg = JSON.parse(JSON.stringify(S.cfg));
     S.games = {}; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; S.run.active = false;
@@ -8590,7 +8798,7 @@ function forgetAll() {
     ctx.tableSel = []; ctx.chkNote = ""; ctx.bookKey = ""; ctx.loadedKey = ""; ctx.check = null;
     var bo = $("apBookOut"); if (bo) bo.innerHTML = "";
     rndReset(); var so1 = $("apSplitOut"); if (so1) so1.innerHTML = "";
-    _probeToken++; save(); render(); renderParlay();
+    _probeToken++; save(); render(); renderParlay(); fillSoon();
   }
 function bind() {
     var hb = $("trackerAutoParlayBtn"); if (hb) hb.addEventListener("click", openPanel);
@@ -8618,6 +8826,7 @@ function bind() {
       if (modal && modal.classList.contains("open")) {
         drawLeagues(($("apLeagueSearch") && $("apLeagueSearch").value) || "");
       }
+      fillSoon();
     }
      
      
@@ -8769,7 +8978,7 @@ function init() {
     setTimeout(apAutoResumeSoon, 2500);
     setInterval(function () { try { var m = $("apModal"); if (m && m.classList.contains("open") && !ctx.running) { render(); } } catch (e) {} }, 60000);  
   }
-root.TTAutoParlay = { _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, renderParlay: function () { return renderParlay(); }, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume, hardMode: apHardModeEnabled } };
+root.TTAutoParlay = { fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, renderParlay: function () { return renderParlay(); }, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume, hardMode: apHardModeEnabled } };
   root.TTAP = root.TTAutoParlay;
 if (typeof document !== "undefined" && document.addEventListener) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init(); }
 })(typeof window !== "undefined" ? window : globalThis);
