@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), lines (the bookmakers' lines of past games), replay (play the past seasons again), rate (the numbers of the coming games), own (the saved predictions at the real lines), bench, fit (compare settings, only read) or daily (all of it)"
+        description: "fill (read the past seasons), lines (the bookmakers' lines of past games), replay (play the past seasons again), rate (the numbers of the coming games), own (the saved predictions at the real lines), bench, fit (compare settings, only read), room (requests and storage used, only reads) or daily (all of it)"
         required: false
         default: "daily"
       mode:
@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   # runs that only read may stand beside each other, runs that store wait for each other
-  group: backtest-${{ contains(fromJSON('["bench","facts","fit","own"]'), github.event.inputs.what) && github.run_id || 'store' }}
+  group: backtest-${{ contains(fromJSON('["bench","facts","fit","own","room"]'), github.event.inputs.what) && github.run_id || 'store' }}
   cancel-in-progress: false
 
 jobs:
@@ -58,3 +58,6 @@ jobs:
       - name: The numbers of the coming games, for the app (storage only)
         if: contains(fromJSON('["rate","daily"]'), env.WHAT)
         run: node tools/ratings-job.mjs $W
+      - name: How much of Cloudflare's free room is used (only reads)
+        if: ${{ !cancelled() && contains(fromJSON('["room","daily"]'), env.WHAT) }}
+        run: node tools/room.mjs
