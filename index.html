@@ -2155,12 +2155,6 @@ body.dark-mode.engine-alert .section {
   margin: 0;
   padding-bottom: 0;
 }
-/* LOCKED NOTE #34: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-/* the raid message hangs below the header, so the header lies over the line of counts under it */
-.tracker-head,
-.tracker-head.v4-stick {
-  z-index: 21 !important;
-}
 .tracker-head {
   position: relative;
   display: flex;
@@ -3992,10 +3986,6 @@ body.dark-mode .tracker-analytics-section-head {
         style="
           position: absolute;
           left: 50%;
-          top: 100%;
-          z-index: 2;
-          padding: 2px 8px;
-          background: var(--tracker-head-bg);
           transform: translateX(-50%);
           font-size: 12px;
           font-weight: 900;
@@ -5602,7 +5592,7 @@ function syncPicksToWorker() {
   const picks = g_tracker.picks.filter((p) => !p.synced && p.eventId && AF_MARKETS[p.marketKey] && /^\d+$/.test(String(p.espnId || "")) && /^\d+$/.test(String(p.hid || ""))).slice(0, 100); if (!picks.length) return;
   const sent = picks.map((p) => ({ ref: p, sig: p.signature, fp: afPickFingerprint(p), snap: JSON.parse(JSON.stringify(p)) }));
   const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
-  fetch(AF_WORKER_URL + "/af/picks", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, key ? { "X-AF-Key": key } : {}), body: JSON.stringify({ picks: sent.map((s) => s.snap) }) })
+  return fetch(AF_WORKER_URL + "/af/picks", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, key ? { "X-AF-Key": key } : {}), body: JSON.stringify({ picks: sent.map((s) => s.snap) }) })
     .then((r) => r.json()).then((j) => { if (j && j.ok) afAckSyncedPicks(sent); }).catch((e) => reportSoftFailure("pick-sync", e));
 }
 function afActualOf(mk, r, hid) {
@@ -5654,29 +5644,64 @@ async function autoSettle(force) {
   const left = pend.filter((x) => x.resultStatus === "pending" && /^\d+$/.test(String(x.espnId || "")) && /^\d+$/.test(String(x.hid || "")) && /^(nfl|ncaaf)$/.test(String(x.lk || x.leagueKey || "")) && Date.now() < x.eventDate + 9 * 86400000);
   const groups = new Map();
   left.forEach((p) => { const lk = String(p.lk || p.leagueKey), d = new Date(Number(p.eventDate) - 5 * 3600000).toISOString().slice(0, 10), k = lk + "|" + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
-  for (const [k, ps] of groups) {
+  /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  await Promise.all([...groups].map(async ([k, ps]) => {
     try {
       const [lk, d] = k.split("|"), from = new Date(Date.parse(d + "T00:00:00Z") - 86400000).toISOString().slice(0, 10), to = new Date(Date.parse(d + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
       const j = await fetchJson(AF_WORKER_URL + "/af/finals?league=" + lk + "&from=" + from + "&to=" + to, "ESPN finals (AF worker)", 10 * 60000, 15000);
       const byId = new Map(((j && j.rows) || []).map((r) => [String(r.id), r]));
       ps.forEach((p) => { const r = byId.get(String(p.espnId)); if (r && settlePick(p, r)) changed = true; else engineDebug("auto-settle: no ESPN final yet for " + p.eventId + " — left pending, will retry"); });
     } catch (e) { engineDebug("auto-settle miss " + k, { e: e.message }); }
-  }
+  }));
   if (changed) { trackerSave(); renderTracker(); }
 }
 const g_liveGameStatus = new Map();
 let _liveClockPollTimer = null;
-function scheduleLiveClockPoll(delayMs) { clearTimeout(_liveClockPollTimer); _liveClockPollTimer = setTimeout(() => { _liveClockPollTimer = null; pollLiveGameClocks(); }, Number.isFinite(delayMs) ? Math.max(0, delayMs) : 10 * 60000); }
+const afTrackerOpen = () => !document.hidden && !!document.getElementById("trackerModal")?.classList.contains("open");
+const AF_LIVE_SLUG = { nfl: "nfl", ncaaf: "college-football" };
+/* the picks whose game is on now */
+function afOnNow(now) { return g_tracker.picks.filter((p) => p && p.resultStatus === "pending" && p.nowOff !== true && AF_LIVE_SLUG[String(p.lk || p.leagueKey || "")] && /^\d+$/.test(String(p.espnId || "")) && now > Number(p.eventDate) - 5 * 60000 && now < Number(p.eventDate) + 6 * 3600000); }
+function scheduleLiveClockPoll(delayMs) { clearTimeout(_liveClockPollTimer); _liveClockPollTimer = setTimeout(() => { _liveClockPollTimer = null; pollLiveGameClocks(); }, Number.isFinite(delayMs) ? Math.max(0, delayMs) : afTrackerOpen() && afOnNow(Date.now()).length ? 60000 : 10 * 60000); }
 async function pollLiveGameClocks() {
-  try { if (g_tracker.picks.some((p) => p.resultStatus === "pending" && Date.now() > Number(p.eventDate) + 3 * 3600000)) await autoSettle(false); }
+  try { await Promise.all([g_tracker.picks.some((p) => p.resultStatus === "pending" && Date.now() > Number(p.eventDate) + 3 * 3600000) ? autoSettle(false) : null, afTrackerOpen() ? afLivePull() : null]); }
   catch (err) { engineDebug("settle check failed", { error: err && err.message || String(err) }); }
   finally { scheduleLiveClockPoll(); }
 }
-function afLiveBlockHtml(p) { return ""; }
+/* LOCKED NOTE #35: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: live scores come from ESPN's free scoreboard straight to the phone, one read for a league's day, only for games that are on and only while Tracked Picks is open (or by a
+   raid). A game that has ended there settles its picks at once, with the same check of the quarters as on the server. */
+async function afLivePull() {
+  const on = afOnNow(Date.now()), days = new Map(), seen = new Set(); let moved = false, settled = false;
+  on.forEach((p) => { const k = String(p.lk || p.leagueKey) + "|" + new Date(Number(p.eventDate) - 5 * 3600000).toISOString().slice(0, 10).replace(/-/g, ""); if (!days.has(k)) days.set(k, []); days.get(k).push(p); });
+  await Promise.all([...days].map(async ([k, ps]) => {
+    const [lk, d] = k.split("|"); let j = null;
+    try { j = await fetchJson("https://site.api.espn.com/apis/site/v2/sports/football/" + AF_LIVE_SLUG[lk] + "/scoreboard?dates=" + d + (lk === "ncaaf" ? "&groups=80&limit=300" : ""), "Live scores (ESPN)", 1, 8000); }
+    catch (e) { ps.forEach((p) => seen.add(String(p.eventId))); return; }
+    const byId = new Map((j.events || []).map((e) => [String(e.id), afLiveRow(e)]));
+    ps.forEach((p) => {
+      const r = byId.get(String(p.espnId)), id = String(p.eventId); if (!r) return;
+      if (r.done) { if (settlePick(p, r)) settled = true; return; }
+      if (r.st !== "in") return;
+      const same = String(r.a.id) !== String(p.hid), turn = (x) => (same ? x : [x[1], x[0]]), info = { period: r.period, clock: r.clock, half: r.half, score: turn([r.hs, r.as]), q: r.live.map(turn) };
+      seen.add(id); if (JSON.stringify(g_liveGameStatus.get(id)) !== JSON.stringify(info)) { g_liveGameStatus.set(id, info); moved = true; }
+    });
+  }));
+  [...g_liveGameStatus.keys()].forEach((id) => { if (!seen.has(id)) { g_liveGameStatus.delete(id); moved = true; } });
+  if (settled) trackerSave(); if (settled || moved) renderTracker();
+}
+/* one game of the scoreboard; `done` only when all four quarters and the final score agree */
+function afLiveRow(e) {
+  const c = (e.competitions || [])[0] || {}, s = c.status || e.status || {}, t = s.type || {}, of = (w) => (c.competitors || []).find((x) => x.homeAway === w) || {}, H = of("home"), A = of("away"), n = (v) => { const x = Number(v); return v == null || v === "" || !Number.isFinite(x) ? null : x; };
+  const line = (x) => (Array.isArray(x.linescores) ? x.linescores : []).map((l) => n(l && (l.value != null ? l.value : l.displayValue))), qh = line(H), qa = line(A), hs = n(H.score), as = n(A.score), sum = (x) => x.reduce((a, b) => a + b, 0), name = String(t.name || "");
+  const live = qh.map((v, i) => [v, qa[i]]).filter((x) => x[0] != null && x[1] != null), whole = live.length >= 4 && live.length === qh.length && live.length === qa.length && sum(qh) === hs && sum(qa) === as;
+  return { id: String(e.id || ""), st: String(t.state || ""), done: t.completed === true && /FINAL/.test(name) && whole, void: /POSTPONED|CANCEL|SUSPENDED|FORFEIT/.test(name), h: { id: (H.team || {}).id }, a: { id: (A.team || {}).id }, hs, as, q: live.slice(0, 4), live, period: Number(s.period) || 0, clock: String(s.displayClock || ""), half: /HALFTIME/.test(name) };
+}
+function afLiveBlockHtml(p) {
+  const i = g_liveGameStatus.get(String(p.eventId)); if (!i) return "";
+  const per = (k) => (k > 4 ? "OT" : "Q" + k), row = (x, k) => `<div style="font-size:7px;font-weight:900;line-height:1.25;color:var(--text);white-space:nowrap;">${per(k + 1)}<span style="display:inline-block;min-width:13px;text-align:right;">${x[0]}</span>:<span style="display:inline-block;min-width:13px;">${x[1]}</span></div>`;
+  return `<div style="color:var(--muted);font-size:8px;font-weight:900;line-height:1.0;letter-spacing:0.3px;margin-bottom:1px;">LIVE</div><div style="font-size:12px;font-weight:900;line-height:1.2;margin-bottom:2px;color:var(--tracker-strong);">${i.score.every((x) => x != null) ? i.score[0] + " : " + i.score[1] : ""}</div><div style="font-size:6px;font-weight:800;line-height:1.1;margin-bottom:1px;color:var(--muted);white-space:nowrap;">⏰ ${i.half ? "HALF" : escapeHtml(per(i.period || 1) + " " + i.clock)}</div>${i.q.map(row).join("")}`;
+}
 
-let g_militaryRaidInFlight = false;
-const MILITARY_RAID_STAGE_TIMEOUT_MS = 15000;
-function withRaidTimeout(promise, ms, label) { return new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(`"${label}" timed out after ${ms}ms`)), ms); Promise.resolve(promise).then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); }); }
 function raidLog(event, data) {
   const payload = Object.assign({ event, ts: Date.now() }, data || {});
   const level = /fatal|error|timeout|missing|failed/i.test(event) ? "ERROR" : /complete|verdict|passed/i.test(event) ? "VERDICT" : "INFO";
@@ -5701,50 +5726,25 @@ function afPurgeZombieKeys() {
   return purged;
 }
 /* LOCKED NOTE #34: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-/* Design: the raid says what came out: how many picks were settled, and how many games that are over still wait for a score. */
-function raidResult(settled, picks, startOf) {
-  const now = Date.now(), waiting = picks.filter((p) => { const t = p ? Number(startOf(p)) : 0; return t > 0 && now - t > 4 * 36e5 && String(p.resultStatus || "pending").toLowerCase() === "pending"; }).length;
-  if (waiting && typeof navigator !== "undefined" && navigator.onLine === false) return "NO INTERNET ⚠️ try again";
-  return "RAID COMPLETE ⚡️ " + (settled ? settled + " settled" + (waiting ? ", " : "") : waiting ? "" : "all settled") + (waiting ? waiting + " waiting for a score" : "");
-}
+/* Design: one tap repairs all that can be repaired (shared/raid.js runs the steps, most of them at the same time) */
 async function triggerTrackerMilitaryRaid() {
-  if (g_militaryRaidInFlight) { raidLog("duplicate_tap_ignored", {}); return null; }
-  g_militaryRaidInFlight = true;
-  const statusEl = document.getElementById("trackerStatusLabel");
-  const setStatus = (text, color) => { if (!statusEl) return; statusEl.textContent = text; statusEl.style.color = color || ""; };
-  const clearStatusLater = () => { const said = statusEl && statusEl.textContent; setTimeout(() => { if (statusEl && statusEl.textContent === said) setStatus("", ""); }, 6000); };
-  try {
-    setStatus("RAID IN PROGRESS ⚡️", "#ffcf73"); raidLog("raid_start", {});
-    const countPending = () => g_tracker.picks.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").length;
-    archiveOldTrackedPicks(Date.now());
-    const before = { active: g_tracker.picks.filter((p) => !p.archived).length, archived: g_tracker.picks.filter((p) => !!p.archived).length, pending: countPending() };
-    const report = { missingDependencies: [], zombieKeysPurged: 0, bucketsReconciled: false, settledThisPass: 0, archivedThisPass: 0, liveGamesSynced: 0, desyncsRepaired: [], errors: [] };
-    const runStage = async (label, fn, ms) => { try { await withRaidTimeout(fn(), ms || MILITARY_RAID_STAGE_TIMEOUT_MS, label); } catch (err) { const m = err && err.message || String(err); report.errors.push({ stage: label, error: m }); raidLog("stage_failed", { stage: label, error: m }); } };
-    await runStage("reconcile buckets", () => { afReconcileBuckets(); report.bucketsReconciled = true; });
-    await Promise.all([
-      runStage("purge zombie storage", async () => { report.zombieKeysPurged = afPurgeZombieKeys(); }),
-      runStage("force-settle + live sync", async () => { const pb = countPending(); await pullWorkerPicks(); await Promise.all([autoSettle(true), pollLiveGameClocks()]); report.settledThisPass = Math.max(0, pb - countPending()); report.liveGamesSynced = g_liveGameStatus.size; }, 60000),
-    ]);
-    await runStage("archive sweep", () => {
-      const beforeArchived = g_tracker.picks.filter((p) => !!p.archived).length;
-      const changed = archiveOldTrackedPicks(Date.now());
-      const afterArchived = g_tracker.picks.filter((p) => !!p.archived).length;
-      report.archivedThisPass = Math.max(0, afterArchived - beforeArchived);
-      if (changed) trackerSave();
-    });
-    await runStage("force save (local + server)", async () => { trackerSave(); syncPicksToWorker(); }, 120000);
-    await runStage("re-hydrate from server", async () => { if (!AF_TEST_MODE) { const keep = g_tracker; trackerLoad(); if (!g_tracker.picks.length && keep.picks.length) g_tracker = keep; } });
-    await runStage("count consistency check", () => { const active = g_tracker.picks.filter((p) => !p.archived), r = _rec(active); const sumEl = document.getElementById("trackerSummaryCounts"); const shown = sumEl ? (sumEl.textContent.match(/(\d+) wins/) || [])[1] : null; if (shown != null && Number(shown) !== r.wins) report.desyncsRepaired.push({ before: { wins: Number(shown) }, after: { wins: r.wins } }); });
-    await runStage("re-render", () => { renderTracker(); });
-    await runStage("diagnostic sweep", async () => {});
-    const after = { active: g_tracker.picks.filter((p) => !p.archived).length, archived: g_tracker.picks.filter((p) => !!p.archived).length, pending: countPending() };
-    const summaryMsg = `Military Raid complete — ${report.zombieKeysPurged} zombie key(s) purged, ${report.settledThisPass} pick(s) force-settled, ${report.archivedThisPass} newly archived (${after.archived} total archived, ${after.active} active), ${report.liveGamesSynced} live game(s) synced` + (report.desyncsRepaired.length ? `, ${report.desyncsRepaired.length} count desync(s) repaired` : "") + (report.errors.length ? `, ${report.errors.length} stage(s) hit errors (see data)` : "") + ".";
-    raidLog("raid_complete", Object.assign({ summary: summaryMsg, before, after }, report));
-    setStatus(raidResult(report.settledThisPass, g_tracker.picks, (p) => { const v = Number(p.eventDate); return v > 0 ? v : Date.parse(p.eventDate); }), report.errors.length ? "#ffcf73" : "#4ade80");
-    clearStatusLater();
-    return report;
-  } catch (fatalErr) { raidLog("raid_fatal", { error: fatalErr && fatalErr.message || String(fatalErr) }); setStatus("RAID FAILED ⚠️", "#ff6b6b"); clearStatusLater(); return null; }
-  finally { g_militaryRaidInFlight = false; }
+  return window.engineRaid.run({
+    log: raidLog,
+    open: () => g_tracker.picks.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").map((p) => String(p.signature)),
+    first: [["double picks", () => afReconcileBuckets()], ["old storage keys", () => afPurgeZombieKeys()]],
+    jobs: [
+      ["results", () => autoSettle(true)],
+      ["live games", () => afLivePull()],
+      ["picks saved on the server", async () => { const n = await pullWorkerPicks(); if (n) await Promise.all([autoSettle(true), afLivePull()]); return n; }],
+      ["newest predictions", () => pullSavedPredictions(true)],
+      ["learned settings", () => Promise.all([loadWorkerThresholds(), loadLeagueTrust(true)])],
+    ],
+    last: [
+      ["archive", () => archiveOldTrackedPicks(Date.now())],
+      ["redraw", () => renderTracker()],
+      ["save", async () => { trackerSave(); if (window.__afSaveFailures > 0) throw new Error("the phone could not store the picks"); await syncPicksToWorker(); }],
+    ],
+  });
 }
 
 async function pullWorkerPicks() {
@@ -10377,7 +10377,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       var lv = null; try { lv = st === "pending" && p.eventId && typeof g_liveGameStatus !== "undefined" ? g_liveGameStatus.get(String(p.eventId)) : null; } catch (_e) { lv = null; }
       var t = Number(p.eventDate) || Number(p.createdAt) || 0;
       var act = actualText(p, A, B);
-      if (!act && lv) act = "Live :" + (Array.isArray(lv.sets) ? " sets " + lv.sets.join(" - ") : "") + (Array.isArray(lv.cur) ? " (" + lv.cur.join("-") + ")" : "");
+      if (!act && lv) act = "Live :" + (Array.isArray(lv.score) ? " " + lv.score.join(" - ") : "") + (Array.isArray(lv.sets) ? " sets " + lv.sets.join(" - ") : "") + (Array.isArray(lv.cur) ? " (" + lv.cur.join("-") + ")" : "");
       return {
         matchKey: String(p.eventId || (A + "|" + B + "|" + new Date(t).toISOString().slice(0, 10))),
         t: t, league: String(p.leagueKey || p.league || ""), leagueLabel: String(p.league || p.leagueKey || "Other"),
@@ -10389,6 +10389,72 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   }
   window.installResultsView({ storageKey: "af_results_leagues_v1", rows: rows });
 })();
+</script>
+<script id="engine-raid-v1">/* === RAID BEGIN === */
+/* Design: the Military Raid (the siren in Tracked Picks), the same in all four engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
+   settles what is over, shows what is live, repairs the counts and saves. All that waits for the network runs at the same time, and nobody waits longer than LIMIT for it: a slow source goes
+   on by itself and the table is drawn and saved once more when it is done.
+   The owner's order of 23 Dec 2026: the message stands inside the header and says only RAID IN PROGRESS, then RAID COMPLETE, as it always did. What was done stands in the log (two taps).
+   window.engineRaid.run({ log(event, data), open() -> the keys of all open picks,
+     first: [[name, fn], ...]   quick repairs on the phone, one after the other
+     jobs:  [[name, fn], ...]   all at the same time
+     last:  [[name, fn], ...]   one after the other, when the jobs are done; again when a late job ends
+     after: [[name, fn], ...] } not waited for */
+(function () {
+  "use strict";
+  var LIMIT = 6000, SAVE_LIMIT = 4000, SHOW = 2400, busy = false, real = null, net = null, clear = 0;
+  /* whether the network answered at all, so that a raid without internet never says COMPLETE */
+  function watch() {
+    if (real || typeof window.fetch !== "function") return; real = window.fetch;
+    window.fetch = function () {
+      var n = net, p = real.apply(this, arguments);
+      if (n && p && typeof p.then === "function") p.then(function (r) { if (r && r.status < 500) n.ok++; else n.bad++; }, function () { n.bad++; });
+      return p;
+    };
+  }
+  function say(text, color) {
+    var el = document.getElementById("trackerStatusLabel"), title = document.getElementById("trackerHeadTitle"); if (!el) return; clearTimeout(clear);
+    el.textContent = text; el.style.color = color || ""; el.style.left = "50%"; if (title) title.style.visibility = "";
+    if (!text || !el.getBoundingClientRect || !el.parentNode) return;
+    /* the message never lies over the title or a button: with little room it takes the title's place while it is shown */
+    var head = el.parentNode.getBoundingClientRect(), acts = el.parentNode.querySelector(".tracker-head-actions"), me = el.getBoundingClientRect(); if (!me.width || !acts) return;
+    var from = title ? title.getBoundingClientRect().right + 4 : head.left + 4, to = acts.getBoundingClientRect().left - 4;
+    if (me.left >= from && me.right <= to) return;
+    if (to - from < me.width) { from = head.left + 8; if (title) title.style.visibility = "hidden"; }
+    el.style.left = Math.max(from + me.width / 2, Math.min((from + to) / 2, to - me.width / 2)) - head.left + "px";
+  }
+  function wait(ms) { return new Promise(function (f) { setTimeout(f, ms); }); }
+  async function run(cfg) {
+    if (busy) { cfg.log("duplicate_tap_ignored", {}); return null; }
+    busy = true; watch(); var n = net = { ok: 0, bad: 0 }, t0 = Date.now(), rep = { settled: 0, late: [], errors: [], ms: {}, did: {} };
+    var step = async function (one) {
+      var at = Date.now();
+      try { var got = await one[1](); if (got !== undefined && got !== null && typeof got !== "object") rep.did[one[0]] = got; }
+      catch (e) { var why = String(e && e.message || e); rep.errors.push({ stage: one[0], error: why }); cfg.log("stage_failed", { stage: one[0], error: why }); }
+      rep.ms[one[0]] = Date.now() - at;
+    };
+    var finish = async function () { for (var i = 0; i < cfg.last.length; i++) { var open = true, one = cfg.last[i]; await Promise.race([step(one).then(function () { open = false; }), wait(SAVE_LIMIT)]); if (open && rep.late.indexOf(one[0]) < 0) rep.late.push(one[0]); } };
+    try {
+      say("RAID IN PROGRESS ⚡️", "#ffcf73"); cfg.log("raid_start", {}); await wait(20);
+      var before = cfg.open(), open = cfg.jobs.map(function (j) { return j[0]; });
+      for (var i = 0; i < cfg.first.length; i++) await step(cfg.first[i]);
+      var all = Promise.all(cfg.jobs.map(function (j) { return step(j).then(function () { open = open.filter(function (x) { return x !== j[0]; }); }); }));
+      await Promise.race([all, wait(LIMIT)]); rep.late = open.slice(); var late = rep.late.length > 0; if (late) cfg.log("stage_timeout", { stages: rep.late.slice() });
+      var done = finish(); if (late) { all.then(function () { return done; }).then(finish).then(function () { cfg.log("late_stages_done", { stages: rep.late, ms: Date.now() - t0 }); }, function () {}); }
+      await done; var now = new Set(cfg.open()); rep.settled = before.filter(function (k) { return !now.has(k); }).length; rep.open = now.size; rep.net = { ok: n.ok, bad: n.bad }; rep.took = Date.now() - t0;
+      var dead = navigator.onLine === false || !n.ok && (n.bad > 0 || rep.late.length > 0);
+      cfg.log(dead ? "raid_failed" : "raid_complete", Object.assign({ summary: (dead ? "Military Raid failed: the network did not answer" : "Military Raid complete") + ". " + rep.settled + " pick(s) settled, " + rep.open + " still open, " + rep.took + " ms" + (rep.late.length ? ", still running: " + rep.late.join(", ") : "") + "." }, rep));
+      if (dead) say("RAID FAILED ⚠️", "#ff6b6b"); else if (rep.errors.length || rep.late.length) say("RAID DONE (warnings) ⚡️", "#ffcf73"); else say("RAID COMPLETE ⚡️", "#4ade80");
+      (cfg.after || []).forEach(function (a) { step(a); });
+      return rep;
+    } catch (fatal) { cfg.log("raid_fatal", { error: String(fatal && fatal.message || fatal) }); say("RAID FAILED ⚠️", "#ff6b6b"); return null; }
+    finally { busy = false; net = null; clear = setTimeout(function () { say("", ""); }, SHOW); }
+  }
+  /* fn for every item, at most `max` at the same time */
+  async function each(list, max, fn) { var i = 0, rows = Array.from(list), out = []; await Promise.all(Array.from({ length: Math.min(max, rows.length) }, async function () { while (i < rows.length) { var k = i++; out[k] = await fn(rows[k], k); } })); return out; }
+  window.engineRaid = { run: run, each: each, say: say, limit: LIMIT };
+})();
+/* === RAID END === */
 </script>
 <script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return AF_WORKER_URL; }, path: "/af/ratings" };
 /* === BRAIN-WATCH BEGIN === */
