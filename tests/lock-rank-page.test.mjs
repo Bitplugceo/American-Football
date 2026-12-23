@@ -22,7 +22,7 @@ const R = await page.evaluate(() => {
   const odds = Object.assign({ verified: true, fetchedAt: now }, L5);
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
   localStorage.setItem(AF_PRED_MODE_KEY, "hard");
-  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, fixture: null, manual: false, learn: false, src: "test" });
+  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, rating: { t: 44.5, d: 17, n: 9, lk: "nfl", trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: { ft: 1, h1: 1, tth: 1, tta: 1, hcp: 1 } } }, fixture: null, manual: false, learn: false, src: "test" });
   const play = res.rows.find((p) => p.pick !== "NO PLAY");
   if (!play) return { err: "no play produced" };
   const mk = (key, pS) => Object.assign({}, play, { marketKey: key, pSide: pS, grade: "C", odds: 1.9, oddsUsed: 1.9 });
@@ -37,12 +37,12 @@ const R = await page.evaluate(() => {
   const hist = [];
   for (let g = 0; g < 400; g++) {
     const t = now - (500 - g) * day;
-    hist.push({ signature: "e" + g + "|ft", eventId: "e" + g, leagueKey: "nfl", marketKey: "ft", prob: 0.6, odds: 1.9, grade: "C", eventDate: t, resultStatus: g % 10 < 4 ? "win" : "loss" });
-    hist.push({ signature: "e" + g + "|h1", eventId: "e" + g, leagueKey: "nfl", marketKey: "h1", prob: 0.56, odds: 1.9, grade: "C", eventDate: t, resultStatus: g % 10 < 7 ? "win" : "loss" });
+    hist.push({ signature: "e" + g + "|ft", eventId: "e" + g, leagueKey: "nfl", mv: AF_MODEL_VERSION, marketKey: "ft", prob: 0.6, odds: 1.9, grade: "C", eventDate: t, resultStatus: g % 10 < 4 ? "win" : "loss" });
+    hist.push({ signature: "e" + g + "|h1", eventId: "e" + g, leagueKey: "nfl", mv: AF_MODEL_VERSION, marketKey: "h1", prob: 0.56, odds: 1.9, grade: "C", eventDate: t, resultStatus: g % 10 < 7 ? "win" : "loss" });
   }
-  const b = run(hist);
+  const b = run(hist), old = run(hist.map((x) => Object.assign({}, x, { mv: "af-model-2026-12-21-v1" })));
   g_tracker.picks = [];
-  return { a, b };
+  return { a, b, old };
 });
 await browser.close();
 if (R.err) { console.log("  FAIL " + R.err); process.exit(1); }
@@ -50,6 +50,7 @@ ok("no history: the current rule's lock (highest win chance)", JSON.stringify(R.
 ok("no history: one lock", R.a.locks.filter((x) => x[1]).length === 1);
 ok("no history: the why list names the current rule", /Chosen by the current rule/.test(R.a.text));
 ok("losing market history: the evidence rule takes the lock", R.b.locks[1][1] === true && R.b.locks[1][4] === "evidence", JSON.stringify(R.b.locks));
+ok("the picks of an older formula do not count for the lock", JSON.stringify(R.old.locks) === JSON.stringify(R.a.locks), JSON.stringify(R.old.locks));
 ok("the current rule's choice is still recorded", R.b.locks[0][2] === true && R.b.locks[0][1] === false);
 ok("the why list names the evidence rule", /Chosen by the evidence rule/.test(R.b.text));
 ok("no page errors", errors.length === 0, errors.join(" | "));

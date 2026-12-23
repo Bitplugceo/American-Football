@@ -1,7 +1,7 @@
 import { createEngineLock } from "./engine-lock.js";
 /* Design: Every engine is locked by its worker. */
 const TT_LOCK = createEngineLock({ pinVars: ["TT_ENGINE_PIN"], salt: "tt" });
-import { hasStore } from "./store.js";
+import { hasStore, PREFIX } from "./store.js";
 import { cbKeyed } from "./cb-fallback.js";
 import { usageRoute, backgroundAllowed } from "./usage.js";
 import { picksGet, picksPost, settlePicks, SETTLE_EVERY_MIN } from "./picks.js";
@@ -28,6 +28,7 @@ export default {
       if (p === "/usage/v1") return usageRoute(env, json);
       if (p === "/health") return json({ ok: true, build: BUILD, sport: "American Football", store: hasStore(env), cloudbetKey: cbKeyed(env), see: "/af/health" });
       { const _pu = new URL(request.url); const pr = await pushRoute(request, _pu, env, TT_PUSH_CFG); if (pr) return pr; }
+      if (p === "/af/ratings") return ratingsRoute(request, env);
       if (p === "/af/learn" || p === "/af/thresholds" || p === "/af/league-trust" || p === "/af/predictions") {
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         if (p === "/af/thresholds") return json(await thresholdsGet(env));
@@ -60,6 +61,13 @@ export default {
   },
 };
 
+/* Design: The numbers of the coming games, with both teams' last games and meetings (tools/ratings-job.mjs writes the file every day). It goes out as it is stored, so it costs no computing time. */
+async function ratingsRoute(request, env) {
+  if (request.method !== "GET") return json({ ok: false, error: "method_not_allowed" }, 405);
+  const o = hasStore(env) ? await env.TT_BUCKET.get(PREFIX + "seasons/next.json.gz") : null; if (!o) return json({ ok: false, error: "no_ratings_yet" }, 404);
+  const plain = new URL(request.url).searchParams.get("plain") === "1";
+  return new Response(plain ? o.body.pipeThrough(new DecompressionStream("gzip")) : o.body, { headers: Object.assign({}, CORS, { "Content-Type": plain ? "application/json" : "application/gzip", "Cache-Control": "private, max-age=3600" }) });
+}
 /* Design: The page is also served by this worker, so the Home Screen app updates without a VPN. */
 const APP_MIRROR_ORIGIN = "https://bitplugceo.github.io";
 const APP_MIRROR_TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json", webmanifest: "application/manifest+json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", svg: "image/svg+xml", css: "text/css; charset=utf-8" };

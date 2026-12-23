@@ -29,7 +29,7 @@ const R = await page.evaluate((markets) => {
   const mid = pickMainLine(bare, "ft", "sr:match:1", ev);
   const noIds = pickMainLine([{ id: "225", specifier: "total=40.5", status: 2, outcomes: [{ desc: "Over 40.5" }, { desc: "Under 40.5" }] }], "ft", "sr:match:1", ev);
   localStorage.setItem(AF_PRED_MODE_KEY, "normal");
-  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH: games(27, 19), gA: games(18, 24), ns: false, odds: Object.assign({ verified: true, fetchedAt: now }, L5), h2h: [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 17, h1Home: 17, h1Away: 7, ft: 47 + i * 3, h1: 24, tth: 30, tta: 17, hcp: 13 })), fixture: null, manual: false, learn: false, src: "test" });
+  const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH: games(27, 19), gA: games(18, 24), ns: false, odds: Object.assign({ verified: true, fetchedAt: now }, L5), h2h: [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 17, h1Home: 17, h1Away: 7, ft: 47 + i * 3, h1: 24, tth: 30, tta: 17, hcp: 13 })), rating: { t: 47, d: 11, n: 9, lk: "nfl", trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: { ft: 1, h1: 1, tth: 1, tta: 1, hcp: 1 } } }, fixture: null, manual: false, learn: false, src: "test" });
   const rows = res.rows.map((p) => ({ mk: p.marketKey, pick: p.pick, line: p.line, mid: p.midLine, priced: Object.keys(p).some((k) => /odds|price|^ev$/i.test(k)), book: p.book && [p.book.marketId, p.book.specifier, p.book.outcomeId].join("|") }));
   return { lines, mx: mx && { line: mx.line }, mid: mid && mid.line, noIds, bookable: afLineBookable(L5.ft), rows };
 }, markets);
@@ -44,7 +44,7 @@ ok("no favourite: the middle listed line", R.mid === 38.5, String(R.mid));
 ok("outcomes without ids: no line (no line = NO PLAY)", R.noIds === null);
 ok("the prediction runs on all five unpriced lines", R.rows.length === 5 && R.rows.every((r) => Number.isFinite(r.line)), JSON.stringify(R.rows));
 const played = R.rows.filter((r) => r.pick !== "NO PLAY");
-ok("a line without a price is played (no price gate): total OVER from the main line 37 on a 44.6 projection", played.some((r) => r.mk === "ft" && r.mid === 37 && r.line < 37 && r.book === "225|total=" + r.line + "|12"), JSON.stringify(R.rows));
+ok("a line without a price is played (no price gate): total OVER from the main line 37 when our total is 47", played.some((r) => r.mk === "ft" && r.mid === 37 && r.line < 37 && r.book === "225|total=" + r.line + "|12"), JSON.stringify(R.rows));
 ok("played picks carry the line's booking ids and no price", played.length > 0 && played.every((r) => r.book) && R.rows.every((r) => !r.priced), JSON.stringify(R.rows));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();

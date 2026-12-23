@@ -45,4 +45,10 @@ for (let i = 0; i < 24; i++) rows["sr:match:" + i + "|ft"] = { id: "sr:match:" +
 store.set("af/v1/learn/" + day + ".json", JSON.stringify({ rows }));
 const pr = await leagueTrustPass(env, now), got = await leagueTrustGet(env);
 ok(pr.rows === 24 && got.leagues["USA - NCAA"].state === "paused", "worker pass: 6/24 settled rows -> league paused (" + JSON.stringify(pr) + ")");
+/* a new formula starts with a clean record; its markets that are not open yet are not judged */
+rows["sr:match:90|ft"] = { id: "sr:match:90", mk: "ft", t: now - 36e5, at: now, mv: "af-new", lg: "USA - NCAA", edge: 3, need: 2, status: "win" };
+for (let i = 0; i < 24; i++) rows["sr:match:" + (100 + i) + "|hcp"] = { id: "sr:match:" + (100 + i), mk: "hcp", t: now - 36e5, at: now - 1, mv: "af-new", shut: true, lg: "USA - NCAA", edge: 3, need: 2, status: "loss" };
+store.set("af/v1/learn/" + day + ".json", JSON.stringify({ rows }));
+const p2 = await leagueTrustPass(env, now), g2 = await leagueTrustGet(env), p3 = await leagueTrustPass(env, now + 1);
+ok(p2.rows === 1 && g2.leagues["USA - NCAA"].state === "new" && g2.leagues["USA - NCAA"].plays === 1 && g2.mv === "af-new" && /new formula/.test(g2.log[0].why) && p3.changes === 0, "a new formula: pause gone, only its own open markets count (" + JSON.stringify([p2, g2.leagues]) + ")");
 console.log("league trust tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

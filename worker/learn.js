@@ -28,7 +28,7 @@ export function cleanLearnRow(x, now) {
   if (t < now - 2 * DAY || t > now + 8 * DAY) return null;
   const proj = num(x.proj);
   return { id, mk, t, line, edge: Math.round(edge * 100) / 100, need: Math.round(need * 1000) / 1000, thr: Math.round(thr * 1000) / 1000, base: Math.round(base * 1000) / 1000,
-    proj: Number.isFinite(proj) ? Math.round(proj * 10) / 10 : null, side: edge > 0 ? "OVER" : "UNDER", play: x.play === true, use: x.use !== false,
+    proj: Number.isFinite(proj) ? Math.round(proj * 10) / 10 : null, side: edge > 0 ? "OVER" : "UNDER", play: x.play === true, use: x.use !== false, shut: x.shut === true,
     lg: String(x.lg || "").slice(0, 80), lk, espnId, hid,
     mode: ["normal", "hard", "strong"].includes(x.mode) ? x.mode : "", mv: String(x.mv || "").slice(0, 80), src: x.src === "shadow" ? "shadow" : String(x.src || "").slice(0, 12), at, fin: cleanFinal(x.fin) };
 }
@@ -167,14 +167,15 @@ export async function thresholdsGet(env) {
 
 export async function leagueTrustPass(env, now) {
   now = now || Date.now();
-  const rows = [];
-  for (let i = 0; i <= LEAGUE_TRUST_RULES.WINDOW_DAYS; i++) {
-    const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value;
-    Object.values(doc && doc.rows || {}).forEach((r) => { if (r.use === false || (r.status !== "win" && r.status !== "loss")) return;
-      rows.push({ lg: r.lg, t: r.t, win: r.status === "win", play: Math.abs(Number(r.edge)) >= Number(r.need) - 1e-9 }); });
-  }
-  const prev = (await getJson(env, "learn/league-trust.json", null)).value;
-  const next = evaluateLeagues(rows, prev, now);
+  const rows = [], all = [];
+  for (let i = 0; i <= LEAGUE_TRUST_RULES.WINDOW_DAYS; i++) { const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value; Object.values(doc && doc.rows || {}).forEach((r) => all.push(r)); }
+  /* Design: only the formula that plays now is judged, and only its markets that may play. A new version starts with a clean record; a pause belongs to the version that earned it. */
+  const mv = all.reduce((a, r) => (r.mv && (!a || Number(r.at) > Number(a.at)) ? r : a), null)?.mv || "";
+  all.forEach((r) => { if ((r.mv || "") !== mv || r.shut === true || r.use === false || (r.status !== "win" && r.status !== "loss")) return;
+    rows.push({ lg: r.lg, t: r.t, win: r.status === "win", play: Math.abs(Number(r.edge)) >= Number(r.need) - 1e-9 }); });
+  let prev = (await getJson(env, "learn/league-trust.json", null)).value;
+  if (prev && mv && prev.mv !== mv) prev = { leagues: {}, log: Object.keys(prev.leagues || {}).filter((lg) => ["paused", "probation"].includes(prev.leagues[lg].state)).map((lg) => ({ at: now, lg, from: prev.leagues[lg].state, to: "new", why: "new formula: the record starts again" })).concat(prev.log || []) };
+  const next = Object.assign(evaluateLeagues(rows, prev, now), { mv });
   await putJson(env, "learn/league-trust.json", next);
   return { rows: rows.length, counts: next.counts, changes: next.log.length - ((prev && prev.log) || []).length };
 }

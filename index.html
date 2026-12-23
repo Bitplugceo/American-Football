@@ -143,6 +143,175 @@
 })();
 /* === PHONE-ROOM END === */
 </script>
+<script id="af-formula-v1">
+/* === AF-FORMULA BEGIN === */
+/* Design: The one formula of the American football engine. The app, its learner and the backtest on past seasons all work with this file, so a setting that
+   was proven is the setting that plays. The app carries a copy in index.html (node tools/sync-formula.mjs). Points count with overtime, as the bookmaker's
+   markets do. A game is two numbers: the points of both teams together (t) and the home side less the away side (d). They start from the bookmaker's own
+   line, and our number moves them only as far as past games have shown that our difference to a line is real. From the two numbers come the chances of
+   every score, and from those the chance of every line of every market. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module && module.exports) module.exports = api; else root.AFFormula = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+  var MARKETS = ["ft", "h1", "tth", "tta", "hcp"], MAX = 80;
+  function fin(x) { return typeof x === "number" && isFinite(x); }
+  function mean(a) { var s = 0, i; for (i = 0; i < a.length; i++) s += a[i]; return a.length ? s / a.length : NaN; }
+  function sd(a) { if (a.length < 2) return NaN; var m = mean(a); return Math.sqrt(a.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (a.length - 1)); }
+
+  /* Design: Football is not a smooth curve. A side scores 3 or 7 at a time, so 20, 24 and 27 points happen far more often than 22 or 25, and a game is
+     decided by 3 points twice as often as by 2 or 4. st, sm: the spread of the total and of the margin around the expected ones, and how it grows with ten
+     more expected points (gt, gm); u: how much more or less often than the smooth curve a side ends on 0, 1, 2 ... points; w: the same for the winner's
+     margin; half: the points before half time: share of the total, points per point of margin, spread, and how often each total happens. Fitted on 9,693
+     games before July 2024 around the bookmakers' last lines, and held on the 3,118 since. */
+  var SHAPE = {
+    nfl: { st: 13.86, sm: 13.01, gt: 0.055, gm: -0.03, u: [2.97, 0.02, 0.05, 2.57, 0.01, 0.05, 1.4, 1.8, 0.1, 0.94, 2.35, 0.16, 0.51, 1.45, 1.13, 0.35, 1.25, 1.8, 0.25, 0.65, 1.64, 0.9, 0.53, 1.07, 1.54, 0.36, 0.74, 1.47, 0.88, 0.46, 1.07, 1.52, 0.31, 0.75, 1.31, 0.94, 0.43, 0.93, 1.56, 0.32, 0.66, 1.26, 1.39, 0.56, 0.7, 1.87, 0.29, 0.59, 1.45, 1.55, 0.35, 0.95, 1.75, 0.39, 0.73, 1.23, 2.11, 0.36, 0.74, 1.95, 0.37, 0.44, 1.4, 2.38, 0.53, 0.69, 2.03, 0.54, 0.79, 1.28, 1.64, 0.76, 0.78, 0.99, 0.76, 0.78, 0.81, 1.92, 1.06, 0.89, 0.92], w: [0.08, 0.83, 0.99, 2.17, 0.73, 0.97, 1.28, 1.32, 0.96, 0.45, 0.94, 0.54, 0.54, 0.54, 1.2, 0.6, 0.96, 0.97, 0.83, 0.66, 0.9, 0.98, 0.62, 0.91, 1.15, 0.77, 0.92, 0.88, 1.28, 0.93, 0.93, 1.38, 0.8, 0.99, 1.33, 1.48, 0.65, 1.2, 1.53, 1.12, 0.95, 0.96, 1.36, 0.56, 0.82, 1.39, 0.96, 0.79, 1.11, 1.99, 1.25, 0.82, 1.98, 0.94, 0.73, 1.89, 1.7, 0.99, 0.9, 1.65, 1.03, 1.35, 1.15, 1.09, 0.88, 0.9, 1.06, 0.92, 0.94, 0.94, 0.94], half: { t: 0.495, d: 0.1, s: 8.8, w: [] } },
+    ncaaf: { st: 15.68, sm: 15.21, gt: 0.06, gm: 0.02, u: [3.05, 0.02, 0.07, 2.46, 0.01, 0.02, 1.22, 2.43, 0.07, 0.58, 2.32, 0.1, 0.39, 1.57, 2.02, 0.3, 0.91, 1.87, 0.18, 0.52, 1.45, 1.34, 0.46, 0.98, 1.88, 0.21, 0.56, 1.37, 1.2, 0.4, 0.95, 1.75, 0.2, 0.51, 1.26, 1.27, 0.31, 0.76, 1.6, 0.29, 0.58, 1.32, 1.45, 0.37, 0.7, 2.02, 0.24, 0.51, 1.36, 1.63, 0.38, 0.75, 1.8, 0.36, 0.67, 1.24, 2.12, 0.33, 0.75, 1.97, 0.35, 0.43, 1.42, 2.42, 0.51, 0.68, 2.09, 0.52, 0.78, 1.29, 1.65, 0.75, 0.77, 0.99, 0.74, 0.77, 0.79, 2, 1.07, 0.89, 0.91], w: [0.02, 0.91, 1, 2.21, 0.7, 0.99, 1.11, 1.62, 0.82, 0.43, 1.1, 0.62, 0.46, 0.62, 1.13, 0.63, 0.83, 1.09, 0.92, 0.81, 0.75, 1.18, 0.64, 0.82, 1.29, 0.78, 0.75, 0.89, 1.23, 0.96, 0.88, 1.29, 0.77, 0.99, 1.35, 1.3, 0.71, 1.04, 1.48, 1.18, 0.8, 0.92, 1.38, 0.5, 0.8, 1.41, 0.98, 0.79, 1.13, 2, 1.24, 0.81, 2, 0.94, 0.72, 1.95, 1.73, 0.99, 0.89, 1.7, 1.03, 1.38, 1.16, 1.09, 0.87, 0.89, 1.06, 0.91, 0.94, 0.94, 0.94], half: { t: 0.495, d: 0.1, s: 10.9, w: [] } }
+  };
+  /* how often each pair of scores happens against the smooth curves, worked out once per league */
+  var pairs = {};
+  function weights(lk) {
+    var K = SHAPE[lk], n = MAX, W = pairs[lk], h, a, i = 0; if (W) return W; W = pairs[lk] = new Float64Array((n + 1) * (n + 1));
+    for (h = 0; h <= n; h++) for (a = 0; a <= n; a++) W[i++] = (K.u[h] || 0.9) * (K.u[a] || 0.9) * (K.w[h > a ? h - a : a - h] || 0.94);
+    return W;
+  }
+  function spread(K, t) { var x = (Math.max(30, Math.min(80, t)) - 48) / 10; return [K.st * Math.exp(K.gt * x), K.sm * Math.exp(K.gm * x)]; }
+  /* the chances of every score around an expected total t and margin d: { home, away: points of each side; total: of both; margin: home less away, from
+     -80 (first) to 80; half: total before half time; t, d } */
+  function scores(lk, t, d) {
+    lk = SHAPE[lk] ? lk : "nfl"; var K = SHAPE[lk], W = weights(lk), s = spread(K, t), n = MAX, i, k = 0, h, a, pt = [], pd = [], home = [], away = [], total = [], margin = [], all = 0;
+    for (i = 0; i <= 2 * n; i++) { var x = (i - t) / s[0], y = (i - n - d) / s[1]; pt[i] = Math.exp(-0.5 * x * x); pd[i] = Math.exp(-0.5 * y * y); total[i] = 0; margin[i] = 0; if (i <= n) { home[i] = 0; away[i] = 0; } }
+    for (h = 0; h <= n; h++) { for (a = 0; a <= n; a++) { var p = pt[h + a] * pd[n + h - a] * W[k++]; all += p; home[h] += p; away[a] += p; total[h + a] += p; margin[n + h - a] += p; } }
+    function part(v) { for (var j = 0; j < v.length; j++) v[j] /= all; return v; }
+    return { lk: lk, t: t, d: d, home: part(home), away: part(away), total: part(total), margin: part(margin), half: halfOf(K, t, d) };
+  }
+  function halfOf(K, t, d) { var H = K.half, mu = H.t * t + H.d * Math.abs(d), out = [], all = 0, k; for (k = 0; k <= MAX; k++) { var x = (k - mu) / H.s; out[k] = Math.exp(-0.5 * x * x) * (H.w[k] || 1); all += out[k]; } for (k = 0; k <= MAX; k++) out[k] /= all; return out; }
+  /* the list of a market and where its first entry stands */
+  function listOf(m, mk) { return mk === "ft" ? [m.total, 0] : mk === "h1" ? [m.half, 0] : mk === "tth" ? [m.home, 0] : mk === "tta" ? [m.away, 0] : [m.margin, -MAX]; }
+  /* the chances over and under a line, and exactly on it. The handicap's line is the margin the home side has to beat */
+  function chance(m, mk, line) { var l = listOf(m, mk), o = 0, u = 0, e = 0, L = Number(line) - l[1]; for (var k = 0; k < l[0].length; k++) { if (k > L + 1e-9) o += l[0][k]; else if (k < L - 1e-9) u += l[0][k]; else e += l[0][k]; } return { over: o, under: u, push: e }; }
+  function expected(m, mk) { var l = listOf(m, mk), s = 0; for (var k = 0; k < l[0].length; k++) s += (k + l[1]) * l[0][k]; return s; }
+  /* chance that a side wins when a push gives the money back */
+  function over(m, mk, line) { var c = chance(m, mk, line); return c.over / Math.max(1e-9, c.over + c.under); }
+
+  /* the bookmaker's own numbers: the total and margin around which his main lines are an even bet. A line that is missing leaves our number in its place */
+  function bookNumbers(lk, lines, x) {
+    var t = fin(lines.ft) ? lines.ft : x ? x.t : NaN, d = fin(lines.hcp) ? lines.hcp : x ? x.d : NaN; if (!fin(t) || !fin(d)) return null;
+    for (var round = 0; round < 8; round++) {
+      var t0 = t, d0 = d;
+      if (fin(lines.ft)) t = even(function (v) { return over(scores(lk, v, d), "ft", lines.ft); }, t);
+      if (fin(lines.hcp)) d = even(function (v) { return over(scores(lk, t, v), "hcp", lines.hcp); }, d);
+      if (round && Math.abs(t - t0) + Math.abs(d - d0) < 1e-3) break;
+    }
+    return { t: t, d: d, own: { t: !fin(lines.ft), d: !fin(lines.hcp) } };
+  }
+  /* the value at which f is one half; f grows by about 0.03 for every point. Each step goes where the last two point to */
+  function even(f, at) {
+    var a = at, fa = f(a) - 0.5, b = a - 34 * fa, i; if (Math.abs(fa) < 1e-7) return a;
+    for (i = 0; i < 6; i++) { var fb = f(b) - 0.5, c = b - fb * (b - a) / (fb - fa); if (Math.abs(fb) < 1e-7 || !fin(c)) break; a = b; fa = fb; b = c; } return b;
+  }
+
+  /* Design: How much of our difference to a line is real. Measured on past games beside the bookmakers' first line (days before) and their last one (at the
+     start), and measured again every day by tools/ratings-job.mjs, whose newest numbers go before these. t: total, d: margin, each [first line, last line];
+     part: how much of the gap between a line for one side, or for the first half, and what the game's own two lines say about it is real. That share starts
+     at nothing until recorded lines have shown one */
+  var TRUST = { nfl: { t: [0, 0], d: [0.137, 0] }, ncaaf: { t: [0.295, 0.199], d: [0.117, 0.012] }, part: 0 }, SIDES = ["h1", "tth", "tta"];
+  function trustOf(T, lk, what, hours) { var k = ((T && T[lk]) || TRUST[lk] || TRUST.nfl)[what], early = Math.max(0, Math.min(1, (fin(hours) ? hours : 0) / 96)); return k[1] + (k[0] - k[1]) * early; }
+  /* a game: x: our numbers { t, d } or null; lines: the bookmaker's main lines by market; hours: until the start; T: the newest trust. The first half stays
+     with the bookmaker's numbers: on past games ours made it no better */
+  function honest(lk, x, lines, hours, T) {
+    var b = bookNumbers(lk, lines, x); if (!b) return null; var kt = x && !b.own.t ? trustOf(T, lk, "t", hours) : 0, kd = x && !b.own.d ? trustOf(T, lk, "d", hours) : 0, book = scores(lk, b.t, b.d);
+    var m = scores(lk, b.t + (x ? kt * (x.t - b.t) : 0), b.d + (x ? kd * (x.d - b.d) : 0)), part = T && fin(T.part) ? T.part : TRUST.part; m.half = book.half; m.book = b; m.ours = x || null; m.trust = { t: kt, d: kd, part: part }; m.move = {};
+    SIDES.forEach(function (mk) { if (fin(lines[mk])) m.move[mk] = (1 - part) * (lines[mk] - lineAt(book, mk, 0.5, lines[mk])); }); return m;
+  }
+  /* the honest chance over a line. For the total and the margin it is read from the scores. For one side's points and the first half the bookmaker has a
+     line of his own: the scores are moved to it, all but the part of the gap that is real */
+  function honestOver(m, mk, line) { var by = m.move && m.move[mk] || 0; return by ? overAt(m, mk, line - by) : over(m, mk, line); }
+  /* the chance over a line that may stand between two half points */
+  function overAt(m, mk, line) { var a = Math.floor(line), w = line - a, lo = over(m, mk, a - 0.5 + (w >= 0.5 ? 1 : 0)), hi = over(m, mk, a + 0.5 + (w >= 0.5 ? 1 : 0)), f = w >= 0.5 ? w - 0.5 : w + 0.5; return lo + (hi - lo) * f; }
+  /* the line over which the chance is p */
+  function lineAt(m, mk, p, near) { var by = m.move && m.move[mk] || 0, a = near - 40, b = near + 40; for (var i = 0; i < 16; i++) { var c = (a + b) / 2; if (overAt(m, mk, c - by) > p) a = c; else b = c; } return (a + b) / 2; }
+
+  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%), in Strong mode from 54% on. Where our number
+     stands more than `cap` points from the bookmaker's, he knows something that we do not (an absence, another game), and nothing plays. */
+  var PLAY = { from: 0.525, strong: 0.54, cap: 14 };
+  /* Design: Which market plays is not a matter of taste. Its picks have to have won on past games, at the bookmakers' own lines, more than the usual price
+     needs. This was the list on 22 December 2026; the past seasons are played again every day (tools/ratings-job.mjs), and the newest list goes before
+     this one. The other markets are predicted, shown and learnt from, but not played, until they pass. */
+  var OPEN = { nfl: {}, ncaaf: { ft: 1 } };
+  function opened(O, lk, mk) { var x = ((O && O[lk]) || OPEN[lk] || {})[mk]; return (x && x.length ? x[0] : x) === 1; }
+  /* a line of a market as the app shows it: fair: the line that would be an even bet; edge: how far the line on offer stands from it; side: 1 over or home,
+     -1 under or away; p: the chance of that side, push: that the money comes back; need: the edge at which the chance reaches `from`; far: how far our own
+     number stands from the bookmaker's */
+  function view(m, mk, line, from) {
+    var fair = lineAt(m, mk, 0.5, line), o = honestOver(m, mk, line), side = o >= 0.5 ? 1 : -1, x = m.ours, b = m.book, t = x && b ? Math.abs(x.t - b.t) : 0, d = x && b ? Math.abs(x.d - b.d) : 0;
+    return { fair: fair, edge: fair - line, side: side, p: side > 0 ? o : 1 - o, push: Number.isInteger(Number(line)) ? chance(m, mk, line).push : 0, need: Math.abs(fair - lineAt(m, mk, side > 0 ? from : 1 - from, line)), far: mk === "ft" ? t : mk === "hcp" ? d : mk === "h1" ? 0 : Math.max(t, d) };
+  }
+
+  /* Design: every pick carries the version of the formula that made it: a number, and a code made from the formula's own text, so no change goes unseen */
+  function codeId(parts) {
+    var s = parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|"), h = 2166136261 >>> 0;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(36);
+  }
+  var NO = 2, ID = NO + "." + codeId([SHAPE, PLAY, weights, spread, scores, halfOf, listOf, chance, over, bookNumbers, even, trustOf, honest, honestOver, overAt, lineAt, view]);
+  return { NO: NO, ID: ID, MARKETS: MARKETS, MAX: MAX, SHAPE: SHAPE, TRUST: TRUST, fin: fin, mean: mean, sd: sd, scores: scores, chance: chance, expected: expected, over: over, bookNumbers: bookNumbers, honest: honest, honestOver: honestOver, trustOf: trustOf, lineAt: lineAt, view: view, PLAY: PLAY, OPEN: OPEN, opened: opened, codeId: codeId };
+});
+/* === AF-FORMULA END === */
+</script>
+<script id="af-ratings-v1">
+(function afRatingsInstall() {
+  "use strict";
+  /* Design: The numbers of the coming games, made by the server every day from every past game (tools/ratings-job.mjs). The app reads that file when it starts and every three hours. It
+     also holds both teams' last ten games over the end of a season and their last meetings, so a game needs no other request and the first weeks of a season play too. A game is found
+     by its ESPN number, else by its two teams and its day. Without a rating of both teams nothing plays: the last ten games alone lost on past seasons. */
+  var RATING_ID = "132s4l9", MIN_GAMES = 5, EVERY_MS = 3 * 36e5, OLD_MS = 4 * 864e5, AGAIN_MS = 60e3, st = { file: null, byId: null, at: 0, triedAt: 0, error: null }, busy = null, timer = 0;
+  function pull(force) {
+    if (busy) return busy;
+    if (!force && (st.file && Date.now() - st.at < EVERY_MS || st.error && Date.now() - st.triedAt < (/HTTP 40[13]/.test(st.error) ? 5e3 : AGAIN_MS))) return Promise.resolve(st.file);
+    st.triedAt = Date.now();
+    busy = (async function () {
+      var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+      try {
+        var gz = typeof DecompressionStream === "function", r = await fetch(AF_WORKER_URL + "/af/ratings" + (gz ? "" : "?plain=1"), { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status);
+        take(gz ? await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json() : await r.json());
+      } catch (e) { st.error = String(e && e.message || e); if (!st.file && !timer) timer = setTimeout(function () { timer = 0; pull(false); }, AGAIN_MS + 1000); } finally { clearTimeout(stop); busy = null; }
+      return st.file;
+    })();
+    return busy;
+  }
+  /* the server refuses while the app is locked; then it is asked again five seconds later, so it is there right after the PIN */
+  function take(f) {
+    if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a ratings file"); if (String(f.id).split("/")[1] !== RATING_ID) throw new Error("ratings of another version");
+    var first = !st.file; st.byId = new Map(f.games.map(function (g) { return [String(g[0]), g]; })); st.file = f; st.at = Date.now(); st.error = null;
+    if (first && window.afRatingsCame) window.afRatingsCame();
+  }
+  function fresh() { return st.file && Date.now() - st.file.at < OLD_MS ? st.file : null; }
+  /* f: a match of the list -> its row and 1, or -1 when the row holds the two teams the other way round */
+  function row(f) {
+    if (!fresh() || !f) return null; var h = String(f.homeEspn || ""), a = String(f.awayEspn || ""), start = Number(f.start), g = st.byId.get(String(f.espnId || "")) || null;
+    var same = function (x) { return String(x[2]) === h && String(x[3]) === a ? 1 : String(x[2]) === a && String(x[3]) === h ? -1 : 0; };
+    if (!h || !a) return null; if (g && !same(g)) g = null;
+    if (!g && start > 0) g = st.file.games.filter(function (x) { return same(x) && Math.abs(x[1] * 1000 - start) < 36 * 36e5; }).sort(function (x, y) { return Math.abs(x[1] * 1000 - start) - Math.abs(y[1] * 1000 - start); })[0] || null;
+    return g ? { g: g, side: same(g) } : null;
+  }
+  /* what the formula needs: our total and margin, seen from the match's home side; null = no rating of both teams */
+  function find(f) { var x = row(f); if (!x || !(x.g[8] >= MIN_GAMES) || typeof x.g[5] !== "number" || typeof x.g[6] !== "number") return null; return { t: x.g[5], d: x.side * x.g[6], n: x.g[8], lk: x.g[4], trust: trust(), open: st.file.open || null }; }
+  /* the shares measured with this very formula; those of another version do not count */
+  function trust() { return String(st.file.id).split("/")[0] === AFFormula.ID ? st.file.trust || null : null; }
+  /* the last ten games of both teams and their meetings as the app works with them; null when one team has fewer than ten stored */
+  function games(f) {
+    var x = row(f); if (!x) return null; var H = x.side > 0 ? x.g[9] : x.g[10], A = x.side > 0 ? x.g[10] : x.g[9]; if (!Array.isArray(H) || !Array.isArray(A) || H.length < 10 || A.length < 10) return null;
+    var num = function (v) { return typeof v === "number" && isFinite(v) ? v : NaN; }, one = function (g) { return { id: String(g[0]), t: g[1] * 1000, opp: String(g[2]), oppName: "", home: !!(g[3] & 1), ns: !!(g[3] & 2), ot: 0, pf: g[4], pa: g[5], pf1: num(g[6]), pa1: num(g[7]) }; };
+    var met = (x.g[11] || []).map(function (m) { var h = x.side > 0 ? [m[2], m[3], num(m[4]), num(m[5])] : [m[3], m[2], num(m[5]), num(m[4])]; return { eventId: String(m[0]), t: m[1] * 1000, day: Math.floor((m[1] * 1000 + 3600000) / 86400000), home: h[0], away: h[1], h1Home: h[2], h1Away: h[3], ft: h[0] + h[1], h1: h[2] + h[3], tth: h[0], tta: h[1], hcp: h[0] - h[1] }; });
+    return { gH: H.map(one), gA: A.map(one), h2h: met, numbers: (st.file.numbers || {})[x.g[4]] || null, at: st.file.at };
+  }
+  window.afRatings = { state: st, RATING_ID: RATING_ID, pull: pull, take: take, fresh: fresh, find: find, games: games };
+  setTimeout(function () { pull(false); }, 4000);
+  setInterval(function () { if (!document.hidden) pull(false); }, 30 * 60 * 1000);
+})();
+</script>
 <script id="line-watch-v1">
 /* === LINE-WATCH BEGIN === */
 /* Design: the bookmaker moves its line during the day. A game and market has ONE pick, the one that was published first; it is never rewritten and it is what the record counts.
@@ -3943,10 +4112,9 @@ const WORKER_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/";
 const WORKER_BASE_URL = WORKER_URL.replace(/\/+$/, "");
 const AF_CONFIG = Object.freeze({
   lastN: 10, minGames: 10, h2hMax: 5,
-  shrinkGames: 4, minOppGames: 3, minLeagueGames: 60,
-  sanityCap: { ft: 14, h1: 10, tth: 10, tta: 10, hcp: 14 },
+  minOppGames: 3, minLeagueGames: 60,
   lineRange: { ft: [20, 95], h1: [8, 50], tth: [3, 60], tta: [3, 60], hcp: [-45, 45] },
-  minProbSide: 0.55, maxProbSide: 0.85, modelShrink: 0.75,
+  maxProbSide: 0.85,
   volatilityMult: 1.6, maxPairPicksPerDay: 5, maxPlayerPicksPerDay: 5, loadBudgetMs: 30000
 });
 const AF_MARKETS = {
@@ -3958,9 +4126,11 @@ const AF_MARKETS = {
 };
 const AF_ACTIVE_MARKETS = Object.freeze(["ft", "h1", "tth", "tta", "hcp"]);
 const AF_MARKET_OF_ID = Object.freeze({ 225: "ft", 68: "h1", 227: "tth", 228: "tta", 223: "hcp" });
+/* Design: how far a line usually has to stand from the fair one for a win chance of 52.5%. The edge that a game needs is worked out for that game by the formula; the learner makes it
+   larger or smaller in proportion to these. */
 const AF_BASE_EDGE = Object.freeze({
-  nfl: { ft: 3.5, h1: 2.5, tth: 2.5, tta: 2.5, hcp: 3.0 },
-  ncaaf: { ft: 4.5, h1: 3.0, tth: 3.0, tta: 3.0, hcp: 3.5 }
+  nfl: { ft: 0.9, h1: 0.6, tth: 0.6, tta: 0.6, hcp: 0.8 },
+  ncaaf: { ft: 1.0, h1: 0.7, tth: 0.65, tta: 0.65, hcp: 1.0 }
 });
 const TRACKER_KEY = "AF_TRACKER_V1";
 const AF_IMPORT_WORKER_PICKS = false;
@@ -4385,6 +4555,10 @@ async function afFetchH2H(lg, homeEspn, awayEspn, asOf) {
 }
 /* END LOCKED INPUT */
 async function afLoadMatchData(lg, f, asOf) {
+  /* the ratings file holds the last ten games and the meetings too; only a team with fewer than ten stored games is asked for on its own */
+  await afRatings.pull(false).catch(() => null);
+  const own = afRatings.games(f);
+  if (own) { if (own.numbers) g_afNumbers[lg.key] = Object.assign({}, own.numbers, { league: lg.name, key: lg.key, at: Date.now(), store: null }); return { gH: own.gH, gA: own.gA, h2h: own.h2h.slice(0, AF_CONFIG.h2hMax), h2hErr: "", numbers: leagueStats(lg), store: null, asOf: Number(asOf) || Date.now() }; }
   let h2hErr = "";
   const [hist, h2h] = await Promise.all([afFetchHistory(lg, f.homeEspn, f.awayEspn, asOf), afFetchH2H(lg, f.homeEspn, f.awayEspn, asOf).catch((e) => { h2hErr = String(e && e.message || e); return []; })]);
   const gH = afTeamGames(hist.home, hist.opponents), gA = afTeamGames(hist.away, hist.opponents);
@@ -4553,7 +4727,7 @@ function afHomeEligible(rows, lg, A, B) {
   const held = trackerCorrelationBlock(lg, A, B);
   return rows.map((p) => {
     if (p.pick === "NO PLAY") return p;
-    const why = held[p.marketKey] || (p.grade === "A" || p.grade === "B" ? "" : "Only Grade A/B selections are eligible.");
+    const why = held[p.marketKey];
     return why ? Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", blockedPick: p.pick, reason: why }) : p;
   });
 }
@@ -4744,7 +4918,7 @@ async function fetchLines(forceRefresh) {
   marketStatus("SportyBet lines: " + have.map((mk) => AF_MARKETS[mk].label + " " + afLineBoxValue(mk, lines[mk].line)).join("; ") + (have.length < 5 ? ". Not listed: " + AF_ACTIVE_MARKETS.filter((mk) => !lines[mk]).map((mk) => AF_MARKETS[mk].label).join(", ") + "." : "."), false);
 }
 /* END LOCKED INPUT */
-const AF_MODEL_VERSION = "af-model-2026-12-21-v1";
+const AF_MODEL_VERSION = "af-" + AFFormula.ID + "-" + afRatings.RATING_ID;
 const AF_DATA_VERSION = "any";
 const AF_FORWARD_TEST = true;
 function thresholdEvidencePass(league, market) { return AF_FORWARD_TEST || false; }
@@ -4757,33 +4931,17 @@ function readTeam(s) {
   for (let i = 0; i < n; i++) games.push({ id: "typed" + i, t: NaNv, home: null, ns: false, pf: pf[i], pa: pa[i], pf1: okH1 ? pf1[i] : NaNv, pa1: okH1 ? pa1[i] : NaNv, oppPF: NaNv, oppPA: NaNv, oppPF1: NaNv, oppPA1: NaNv });
   return { ok: okFT, n, games, h1: okH1 };
 }
-function afRate(games, N, half) {
-  const avg = Number(half ? N.avgTeamH1 : N.avgTeam), he = Number(half ? N.homeEdgeH1 : N.homeEdge) || 0, off = [], def = [];
-  (games || []).forEach((g) => {
-    const pf = half ? g.pf1 : g.pf, pa = half ? g.pa1 : g.pa; if (!isFiniteVal(pf) || !isFiniteVal(pa)) return;
-    const oPA = half ? g.oppPA1 : g.oppPA, oPF = half ? g.oppPF1 : g.oppPF;
-    const v = g.home === true && !g.ns ? 1 : g.home === false && !g.ns ? -1 : 0;
-    off.push(pf - (isFiniteVal(oPA) ? oPA - avg : 0) - v * he / 2);
-    def.push(pa - (isFiniteVal(oPF) ? oPF - avg : 0) + v * he / 2);
-  });
-  const n = off.length, w = n / (n + AF_CONFIG.shrinkGames);
-  return { n, off: n ? avg + w * (mean(off) - avg) : avg, def: n ? avg + w * (mean(def) - avg) : avg };
+/* Design: The formula (shared/af-formula.js) starts from the bookmaker's own lines and moves them only as far as past games have shown our ratings to be right. R: the game's rating
+   from afRatings.find, lines: every main line on offer, start: the kickoff. */
+function computeModel(lk, R, lines, start) {
+  if (!R) return null; const only = {}; AF_ACTIVE_MARKETS.forEach((mk) => { const q = lines && lines[mk]; if (q && isFiniteVal(q.line)) only[mk] = Number(q.line); });
+  const m = AFFormula.honest(lk, { t: R.t, d: R.d }, only, Math.max(0, (Number(start) || Date.now()) - Date.now()) / 36e5, R.trust); if (!m) return null;
+  return { honest: m, lk, open: R.open, from: afPredMode() === "strong" ? AFFormula.PLAY.strong : AFFormula.PLAY.from, ours: { t: R.t, d: R.d, n: R.n }, book: { t: m.book.t, d: m.book.d }, t: m.t, d: m.d };
 }
-function computeModel(N, gH, gA, ns) {
-  const hv = ns ? 0 : 1, avg = Number(N.avgTeam), avg1 = Number(N.avgTeamH1);
-  const H = afRate(gH, N, false), A = afRate(gA, N, false), H1 = afRate(gH, N, true), A1 = afRate(gA, N, true);
-  const eH = Math.max(3, avg + (H.off - avg) + (A.def - avg) + hv * (Number(N.homeEdge) || 0) / 2);
-  const eA = Math.max(3, avg + (A.off - avg) + (H.def - avg) - hv * (Number(N.homeEdge) || 0) / 2);
-  const h1ok = H1.n >= AF_CONFIG.minGames && A1.n >= AF_CONFIG.minGames && isFiniteVal(avg1);
-  const eH1 = h1ok ? Math.max(0, avg1 + (H1.off - avg1) + (A1.def - avg1) + hv * (Number(N.homeEdgeH1) || 0) / 2) : NaNv;
-  const eA1 = h1ok ? Math.max(0, avg1 + (A1.off - avg1) + (H1.def - avg1) - hv * (Number(N.homeEdgeH1) || 0) / 2) : NaNv;
-  return { mu: { ft: eH + eA, h1: eH1 + eA1, tth: eH, tta: eA, hcp: eH - eA }, sd: { ft: Number(N.sdTotal), h1: Number(N.sdH1), tth: Number(N.sdTeam), tta: Number(N.sdTeam), hcp: Number(N.sdMargin) },
-    home: eH, away: eA, home1: eH1, away1: eA1, nH: H.n, nA: A.n, ns: !!ns, ratings: { H, A, H1, A1 } };
-}
-function afProb(mu, sdv, line) {
-  const L = Number(line);
-  if (Number.isInteger(L)) { const pOv = 1 - normCdf((L + 0.5 - mu) / sdv), pUn = normCdf((L - 0.5 - mu) / sdv); return { pOver: pOv, pUnder: pUn, pPush: Math.max(0, 1 - pOv - pUn) }; }
-  const pOv = 1 - normCdf((L - mu) / sdv); return { pOver: pOv, pUnder: 1 - pOv, pPush: 0 };
+/* why a market is not played yet, from the daily replay of the past seasons */
+function afShutWhy(open, lk, mk) {
+  const x = open && open[lk] && open[lk][mk], pc = (v) => (100 * v).toFixed(1) + "%";
+  return AF_MARKETS[mk].label + " is not played in this league yet: on past games " + (Array.isArray(x) && x[1] > 0 ? pc(x[2]) + " of " + x[1] + " such picks won" + (x[3] > 0 ? " (" + pc(x[4]) + " of the newest " + x[3] + ")" : "") + ", 52.4% is needed." : "its picks did not win enough.") + " It opens by itself once it does.";
 }
 const AF_THRESH_CACHE = "AF_THRESH_CACHE_V1";
 const AF_THRESH_MAX_AGE_MS = 7 * 86400000;
@@ -4818,9 +4976,9 @@ function afLearnRecord(f, L, bo, mk, p, info) {
     const thr = Number(effectiveEdge(L, mk)), base = Number(afEdgeBase(L, mk)), need = Number(p.needEdge) > 0 ? Number(p.needEdge) : thr;
     if (!(thr > 0) || !(base > 0) || !(need > 0)) return false;
     const play = p.pick !== "NO PLAY" && info && info.play === true;
-    const capped = /exceeds the sanity cap/i.test(String(p.reason || ""));
+    const capped = p.far === true;
     const sbId = [f.bookEventId, f.eventId, f.sourceEventId].map((x) => String(x || "")).find((x) => /^sr:match:/.test(x)) || String(f.eventId);
-    const row = { id: sbId, mk, t: Number(f.start), line: Number(p.line), edge: Number(p.edge), need, thr, base, proj: Number(p.proj), play,
+    const row = { id: sbId, mk, t: Number(f.start), line: Number(p.line), edge: Number(p.edge), need, thr, base, proj: Number(p.proj), play, shut: p.shut === true,
       use: !capped && !(info && info.blocked), lg: L.league, lk: String(f.lk), espnId: String(f.espnId), hid: String(f.homeEspn),
       mode: typeof window.afPredMode === "function" ? window.afPredMode() : "", mv: AF_MODEL_VERSION, src: window.AF_SHADOW || window.__afShadowRun ? "shadow" : (info && info.src) || "app", at: Date.now(), fin: info && info.fin || null };
     afSavedPut([row]);
@@ -4863,7 +5021,7 @@ function afSavedRowsFor(f, lines, lg) {
     const leg = Number(z.line) === Number(q.line) ? q : (q.ladder || []).find((y) => Number(y.line) === Number(z.line));
     /* a saved pick beside a .5 main line was made before the order "no buffer": it is predicted again */
     if (!leg || leg !== q && !(Number.isInteger(Number(q.line)) && Math.abs(Number(leg.line) - Number(q.line)) === 0.5)) return null;
-    out.push(Object.assign(p, { pick: afPickText(mk, z.side, Number(z.line)), grade: z.grade, book: z.side === "OVER" ? leg.overBook : leg.underBook, pAdj: 0.5 + AF_CONFIG.modelShrink * (Number(z.p) - 0.5) },
+    out.push(Object.assign(p, { pick: afPickText(mk, z.side, Number(z.line)), grade: z.grade, book: z.side === "OVER" ? leg.overBook : leg.underBook, pAdj: Number(z.p) },
       leg === q ? {} : { midLine: Number(q.line), midPick: afPickText(mk, z.side, Number(q.line)), midEdge: Number(x.edge), bufferSteps: 0, bufferVersion: "AF-BUFFER-LINE-V1" }));
   }
   return out.length ? out : null;
@@ -4924,11 +5082,6 @@ async function afLearnFlush(force) {
 }
 window.afLearnFlush = afLearnFlush;
 setInterval(() => { if (Object.keys(afLearnLoad()).length) afLearnFlush(false); }, 60000);
-function afLeagueDataFresh(now, L) {
-  if (!L || !(Number(L.n) >= AF_CONFIG.minLeagueGames)) return false;
-  const last = Number(L.last) || 0; now = Number.isFinite(Number(now)) ? Number(now) : Date.now();
-  return last > 0 && now - last <= 60 * 86400000;
-}
 function effectiveEdge(L, market) {
   const base = afEdgeBase(L, market), mid = String((AF_MARKETS[market] || {}).id || "");
   const T = g_afThresh && Date.now() - Number(g_afThresh.at) <= AF_THRESH_MAX_AGE_MS && g_afThresh.thresholds && g_afThresh.thresholds.leagues;
@@ -4963,6 +5116,8 @@ function afRecentFormSamples(gH, gA) {
     hcp: { A: v(gH, (g) => g.pf - g.pa), B: v(gA, (g) => g.pa - g.pf) }
   };
 }
+/* one decimal, two where the edge and the needed one would look the same */
+function afEdgeText(v, other) { const x = Number(v), y = Number(other), two = isFiniteVal(other) && Math.abs(x).toFixed(1) === Math.abs(y).toFixed(1) && Math.abs(x).toFixed(2) !== Math.abs(y).toFixed(2); return x.toFixed(two ? 2 : 1).replace(/^-(0\.0+)$/, "$1"); }
 function afProjText(mk, v) { if (!isFiniteVal(v)) return "NaN"; return afIsHcp(mk) ? (v >= 0 ? "home by " : "away by ") + fmt1(Math.abs(v)) : fmt1(v); }
 /* Design: a grade is the model's win chance at the played line, the same cuts in every engine */
 const AF_GRADE_CUTS = Object.freeze({ A: 0.65, B: 0.58 });
@@ -4970,36 +5125,31 @@ function afGradeOf(p) { return p >= AF_GRADE_CUTS.A ? "A" : p >= AF_GRADE_CUTS.B
 function evaluate(market, L, model, line, ctx) {
   ctx = ctx || {};
   if (!AF_MARKETS[market]) return noPlay("ft", NaNv, NaNv, "Unknown market " + market + ".");
-  const cap = AF_CONFIG.sanityCap[market], minEdge = effectiveEdge(L, market), label = AF_MARKETS[market].label;
+  const label = AF_MARKETS[market].label;
   if (!isFiniteVal(line)) return noPlay(market, NaNv, NaNv, "No " + label + " line listed. NO PLAY.");
   if (afIsQuarterLine(line)) return noPlay(market, line, NaNv, "Quarter line: split settlement is not predicted by this engine; NO PLAY.");
   const rg = AF_CONFIG.lineRange[market];
   if (line < rg[0] || line > rg[1]) return noPlay(market, line, NaNv, "Line " + line + " is outside the sane range for this market (" + rg.join(" to ") + ").");
-  let lateGate = !L || !(Number(L.n) >= AF_CONFIG.minLeagueGames) ? "ESPN results for this league are still loading (" + (L ? Number(L.n) || 0 : 0) + "/" + AF_CONFIG.minLeagueGames + " games); NO PLAY."
-    : !afLeagueDataFresh(undefined, L) ? "The league's stored results are more than 60 days old; NO PLAY." : "";
-  const proj = model && model.mu ? Number(model.mu[market]) : NaNv, sdv = model && model.sd ? Number(model.sd[market]) : NaNv;
-  if (!isFiniteVal(proj) || !(sdv > 0)) return noPlay(market, line, NaNv, market === "h1" ? "1st-half scores are missing in the last 10; NO PLAY." : "Projection unavailable; NO PLAY.");
-  const P = afProb(proj, sdv, line), edge = proj - line;
-  const base = { marketKey: market, name: label, line, proj, edge, prob: P.pOver };
-  if (Math.abs(edge) > cap) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: "Edge " + fmt1(edge) + " exceeds the sanity cap ±" + cap + " (wrong line, wrong game or broken data)." });
-  if (lateGate) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: lateGate + " Projection " + afProjText(market, proj) + " vs line " + line + " is shown for reference only." });
-  const side = edge > 0 ? "OVER" : "UNDER";
-  const pPush = P.pPush, pSide = (side === "OVER" ? P.pOver : P.pUnder) / Math.max(1e-9, 1 - pPush);
-  const needEdge = minEdge;
-  base.needEdge = needEdge; base.side = side;
-  if (Math.abs(edge) < needEdge) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: `Below ${L.league} threshold: edge ${fmt1(edge)} (need ±${needEdge}).` });
+  if (!model || !model.honest) return noPlay(market, line, NaNv, "No rating of both teams; NO PLAY.");
+  /* fair: the line that would be an even bet; the edge is how far the line on offer stands from it */
+  const V = AFFormula.view(model.honest, market, line, model.from), cap = AFFormula.PLAY.cap, side = V.side > 0 ? "OVER" : "UNDER", pSide = V.p, pPush = V.push;
+  const needEdge = Math.round(1000 * V.need * effectiveEdge(L, market) / afEdgeBase(L, market)) / 1000, proj = V.fair, edge = V.edge;
+  const base = { marketKey: market, name: label, line, proj, edge, prob: side === "OVER" ? pSide : 1 - pSide, needEdge, side, pSide, pPush };
+  if (!AFFormula.opened(model.open, model.lk, market)) base.shut = true;
+  if (V.far > cap) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", far: true, reason: "Our number stands " + fmt1(V.far) + " points from the bookmaker's: he may know something that we do not. More than " + cap + " is never played." });
+  if (Math.abs(edge) < needEdge - 1e-3) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: `Below ${L.league} threshold: edge ${afEdgeText(edge, needEdge)} (need ±${afEdgeText(needEdge, edge)}), win chance ${fmtPct(pSide)}.` });
+  if (base.shut) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: afShutWhy(model.open, model.lk, market) });
   if (ctx.blockReason) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: ctx.blockReason });
   const _rf = afRecentFormEvidence(ctx.recentFormSamples && ctx.recentFormSamples[market], line, side, AF_RECENT_FORM_POLICY.window);
   base.recentFormEvidence = _rf;
   if (_rf.status !== "PASS") {
     const tx = "home " + _rf.players.A.support + "/" + _rf.players.A.n + ", away " + _rf.players.B.support + "/" + _rf.players.B.n;
-    return Object.assign(base, { pick: "NO PLAY", grade: "NaN", pSide, pPush, reason: _rf.status === "FAIL" ? "recent form " + tx + " for " + afPickText(market, side, line) + "; each team needs " + _rf.minHits + "/" + _rf.minValid : "recent form evidence insufficient (" + tx + ")" });
+    return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: _rf.status === "FAIL" ? "recent form " + tx + " for " + afPickText(market, side, line) + "; each team needs " + _rf.minHits + "/" + _rf.minValid : "recent form evidence insufficient (" + tx + ")" });
   }
-  if (pSide < AF_CONFIG.minProbSide) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", pSide, reason: `Model probability ${fmtPct(pSide)} is below the ${fmtPct(AF_CONFIG.minProbSide)} minimum (edge ${fmt1(edge)} pts).` });
-  if (pSide > AF_CONFIG.maxProbSide) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", pSide, reason: `Model probability ${fmtPct(pSide)} is above ${fmtPct(AF_CONFIG.maxProbSide)}: no line is that wrong — wrong line, wrong game or broken data.` });
+  if (pSide > AF_CONFIG.maxProbSide) return Object.assign(base, { pick: "NO PLAY", grade: "NaN", reason: `Win chance ${fmtPct(pSide)} is above ${fmtPct(AF_CONFIG.maxProbSide)}: no line is that wrong — wrong line, wrong game or broken data.` });
   const grade = afGradeOf(pSide);
-  return Object.assign(base, { pick: afPickText(market, side, line), side, pSide, pPush, grade,
-    reason: `${afPickText(market, side, line)}: projection ${afProjText(market, proj)} vs line ${line} (edge ${fmt1(edge)}, need ±${needEdge}); model P ${fmtPct(pSide)}${pPush > 0.001 ? " (push " + fmtPct(pPush) + ")" : ""}.` });
+  return Object.assign(base, { pick: afPickText(market, side, line), grade,
+    reason: `${afPickText(market, side, line)}: fair line ${afProjText(market, proj)} vs line ${line} (edge ${afEdgeText(edge, needEdge)}, need ±${afEdgeText(needEdge, edge)}); win chance ${fmtPct(pSide)}${pPush > 0.001 ? " (push " + fmtPct(pPush) + ")" : ""}.` });
 }
 function afExpectedOpenTotalMarketIssues(markets, parsed) {
   const out = [];
@@ -5043,12 +5193,12 @@ function afManualOdds() {
 function afPredictLegs(o) {
   const bridge = window.__afEngineBridge, rows = [];
   const N = leagueStats(o.lg), L = N ? Object.assign({}, N, { league: o.lg.name, key: o.lg.key }) : { league: o.lg.name, key: o.lg.key, n: 0 };
-  const gH = Array.isArray(o.gH) ? o.gH : [], gA = Array.isArray(o.gA) ? o.gA : [];
+  const gH = Array.isArray(o.gH) ? o.gH : [], gA = Array.isArray(o.gA) ? o.gA : [], R = o.rating || (o.fixture ? afRatings.find(o.fixture) : null);
   let why = "";
   if (!bridge) why = "the shared market validator did not initialise; reload the engine";
-  else if (!N || !(Number(N.n) >= AF_CONFIG.minLeagueGames)) why = "ESPN results for " + o.lg.name + " are still loading (" + (N ? N.n : 0) + "/" + AF_CONFIG.minLeagueGames + " games)";
+  else if (!R) why = !afRatings.fresh() ? "the team ratings of today have not been loaded yet; they are asked for again every minute" : "there is no rating of both teams for this game: one of them has fewer than five earlier games, or the game is new in ESPN's list";
   else if (gH.length < AF_CONFIG.minGames || gA.length < AF_CONFIG.minGames) why = "last 10 incomplete: home " + gH.length + "/" + AF_CONFIG.minGames + ", away " + gA.length + "/" + AF_CONFIG.minGames;
-  const model = why ? null : computeModel(L, gH, gA, !!o.ns);
+  const model = why ? null : computeModel(o.lg.key, R, o.odds, o.fixture && o.fixture.start);
   const samples = afRecentFormSamples(gH, gA);
   let vol = "";
   if (!why) {
@@ -5072,9 +5222,9 @@ function afPredictLegs(o) {
     if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = dec.paused || bridge.h2hGateReason(dec.hh); }
     if (p.pick !== "NO PLAY") {
       p.book = (p.side === "OVER" ? oo.overBook : oo.underBook) || null;
-      p.pAdj = 0.5 + AF_CONFIG.modelShrink * (Number(p.pSide) - 0.5);
+      p.pAdj = Number(p.pSide);
     }
-    if (o.learn && !o.manual && !q.manual) afLearnRecord(o.fixture, L, null, mk, main.gated ? Object.assign({}, main.p, { pick: "NO PLAY" }) : main.p, { play: !main.gated && main.p.pick !== "NO PLAY" && (main.p.grade === "A" || main.p.grade === "B"), blocked: !!block, src: o.src || "app", fin: afFinalOf(p) });
+    if (o.learn && !o.manual && !q.manual) afLearnRecord(o.fixture, L, null, mk, main.gated ? Object.assign({}, main.p, { pick: "NO PLAY" }) : main.p, { play: !main.gated && main.p.pick !== "NO PLAY", blocked: !!block, src: o.src || "app", fin: afFinalOf(p) });
     rows.push(p);
   });
   return { rows, model, L, why: why || vol };
@@ -5121,9 +5271,8 @@ function runEngine() {
     if (p.pick !== "NO PLAY" && corr[p.marketKey]) { p.blockedPick = p.pick; p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = corr[p.marketKey]; }
     if (p.pick !== "NO PLAY") {
       if (odds.manual) {
-        if (p.grade !== "A" && p.grade !== "B") { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = "Only Grade A/B selections are eligible. " + (p.reason || ""); }
-        else { p.manualLine = true; p.reason = (p.reason || "") + " Manual line; not added to Tracked Picks."; }
-      } else if ((p.grade !== "A" && p.grade !== "B") || !bridge.bookComplete(p.book)) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = "Only Grade A/B selections on a listed line are eligible. " + (p.reason || ""); }
+        p.manualLine = true; p.reason = (p.reason || "") + " Manual line; not added to Tracked Picks.";
+      } else if (!bridge.bookComplete(p.book)) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = "Only a listed line is played. " + (p.reason || ""); }
     }
     rows.push(p);
   });
@@ -5132,6 +5281,8 @@ function runEngine() {
   afRefreshLinesBeside(odds);
   setTimeout(() => { try { table.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_e) {} }, 300);
 }
+/* the ratings came after the match was opened: it is predicted once more by itself */
+window.afRatingsCame = () => { const m = window.__afLastModel; if (m && /team ratings of today/.test(String(m.why || "")) && AppState.fixture && !window.AF_SHADOW) withErrorBoundary(fetchStats, "fetchStats_ratings")().then(() => runEngine()); };
 function afH2HFromInputs() {
   const a = parseSeries("aFTH2H"), b = parseSeries("bFTH2H"), a1 = parseSeries("a1HH2H"), b1 = parseSeries("b1HH2H");
   const n = Math.min(a.length, b.length, AF_CONFIG.h2hMax), out = [];
@@ -5149,20 +5300,20 @@ function explainDetails(p, L, nameA, nameB) {
   const isNo = p.pick === "NO PLAY" || p.predictionOnly === true, facts = [];
   const why1 = String(p.reason || "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, "");
   if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy);
-  facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—"))));
+  facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—")) + (isFiniteVal(p.pSide) ? " · win chance " + fmtPct(p.pSide) : "")));
   const hh = p.h2hEvidence;
-  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no qualifying meetings" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed")));
-  if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + (Math.round(p.edge * 10) / 10).toFixed(1) + " pts" : ""));
+  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "fewer than two meetings, not applied" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed")));
+  if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) + " pts" : ""));
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
-  facts.push("Required: edge " + (need > 0 ? "±" + (Math.round(need * 10) / 10).toFixed(1) + " pts" : "—"));
+  facts.push("Required: edge " + (need > 0 ? "±" + afEdgeText(need, p.edge) + " pts" : "—"));
   if (!window.AF_SHADOW && AppState.fixture && AppState.fixture.eventId && !p.manualLine) { let ln = ""; try { const F = AppState.fixture; ln = afOnePick.boxLine(Object.assign({}, p, { needEdge: need }), [F.eventId, F.bookEventId, F.sourceEventId]); } catch (_ln) {} if (ln) facts.push(ln); }
   const ul = document.createElement("ul"); ul.className = "why-pick-list"; facts.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); }); b.appendChild(ul); d.appendChild(b); return d;
 }
 function afLockHistory() {
   let h = 0;
   const rows = ((typeof g_tracker !== "undefined" && g_tracker && g_tracker.picks) || []).map((r) => {
-    if (!r || !r.marketKey || r.lean || r.resultStatus === "void") return null;
+    if (!r || !r.marketKey || r.lean || r.resultStatus === "void" || r.mv !== AF_MODEL_VERSION) return null; /* picks of another formula say nothing about this one */
     const match = String(r.leagueKey || r.league || "") + "|" + String(r.eventId || r.signature || "");
     const res = String(r.resultStatus || "pending").toLowerCase(), old = typeof r.lockOld === "boolean" && r.lockRule ? r.lockOld : null;
     const k = match + "|" + r.marketKey + "|" + res + "|" + old;
@@ -5195,7 +5346,7 @@ function renderRows(table, rows, lg, nameA, nameB, L) {
     const row = table.insertRow();
     const td1 = document.createElement("td"); td1.textContent = p.name + (isFiniteVal(p.line) ? " " + (afIsHcp(p.marketKey) ? "(home " + afHcpText(p.line) + ")" : p.line) : ""); row.appendChild(td1);
     const td2 = document.createElement("td"); td2.textContent = afIsHcp(p.marketKey) && isFiniteVal(p.proj) ? (p.proj > 0 ? "+" : "") + fmt1(p.proj) : fmt1(p.proj); row.appendChild(td2);
-    const td3 = document.createElement("td"); td3.textContent = isFiniteVal(p.edge) && isFiniteVal(p.line) ? (p.edge > 0 ? "+" : "") + (Math.round(p.edge * 10) / 10).toFixed(1) : "—"; row.appendChild(td3);
+    const td3 = document.createElement("td"); td3.textContent = isFiniteVal(p.edge) && isFiniteVal(p.line) ? (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) : "—"; row.appendChild(td3);
     const td4 = document.createElement("td"); td4.className = isNo ? "conf-none" : "conf-" + String(p.grade || "").toLowerCase(); td4.textContent = isNo ? "—" : p.grade; row.appendChild(td4);
     const td5 = document.createElement("td"); td5.className = isNo ? "pred-noplay" : p.side === "UNDER" ? "pred-under" : "pred-over"; td5.style.whiteSpace = "nowrap"; td5.style.fontSize = "11px"; if (isNo) td5.style.opacity = "0.85";
     const wrap = document.createElement("div"); wrap.style.display = "inline-block"; const sp = document.createElement("span");
@@ -5293,7 +5444,7 @@ function trackPicks(list, lg, A, B) {
   if (!(Number(f.start) > Date.now())) { addIssue("Pick not tracked: the match has already started."); return; }
   list.forEach((p) => {
     const sig = f.eventId + "|" + p.marketKey; const ex = g_tracker.picks.find((x) => x.signature === sig);
-    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, isLock: !!p.isLock, lockOld: !!p.lockOld, lockNew: !!p.lockNew, lockRule: p.lockRule || undefined };
+    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 100) / 100 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, isLock: !!p.isLock, lockOld: !!p.lockOld, lockNew: !!p.lockNew, lockRule: p.lockRule || undefined };
     /* the bookmaker moved its line, or a later run sees it otherwise: the pick made first stays the one that counts */
     if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.marketKey)) return;
     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: AF_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
@@ -5495,8 +5646,10 @@ function configHtml() {
   const E = escapeHtml, f1 = (v) => (isFiniteVal(v) ? Number(v).toFixed(1) : "–");
   const rows = AF_LEAGUE_LIST.map((l) => { const N = leagueStats(l), L = Object.assign({ league: l.name, key: l.key }, N || {});
     return `<tr><td>${E(l.name)}</td><td>${N ? N.n : "–"}</td><td>${N ? f1(N.avgTotal) + " ± " + f1(N.sdTotal) : "–"}</td><td>${N ? f1(N.avgH1) + " ± " + f1(N.sdH1) : "–"}</td><td>${N ? f1(N.avgTeam) + " ± " + f1(N.sdTeam) : "–"}</td><td>${N ? f1(N.homeEdge) + " (sd " + f1(N.sdMargin) + ")" : "–"}</td>${AF_ACTIVE_MARKETS.map((mk) => `<td>±${E(String(effectiveEdge(L, mk)))}</td>`).join("")}</tr>`; }).join("");
-  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. Minimum edges are the page's own values until the learner has 120+ settled rows for that league and market.</div></div>
-  <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div></div>`;
+  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%, Strong 54%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
+  <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
+  <div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
+  <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
 }
 function _escapeEngineErrorHtml(s) { return escapeHtml(String(s == null ? "" : s)); }
 function renderEngineErrorPage() {
@@ -5697,7 +5850,7 @@ function configPageHtml() {
     ${tile("ESPN finals stored", st ? finalsN : "–", "NFL + NCAA, last 120 days")}
   </div><div class="bbg-n">Everything here runs automatically in the worker: results, settlement, the learner and league trust. Nothing needs your permission.</div></div>`;
   const hero = `<section class="hero"><div class="eyebrow">American football intelligence · team ratings</div><h2>Self-learning team model</h2>
-    <p class="muted">Every final ESPN reports updates both teams' last 10. Each team's points are adjusted for its opponents and home field, then shrunk toward the league average; the learner moves each league and market's minimum edge only when it also wins out of sample.</p>
+    <p class="muted">Every final ESPN reports goes into the ratings of both teams, made anew every day from all past seasons. A prediction starts from the bookmaker's own line and moves it only as far as past games have shown our ratings to be right; only markets that won on past games are played. The learner moves each league and market's minimum edge only when it also wins out of sample.</p>
     <div class="muted"><b>Build</b> — ${st ? E(st.build || "") : "–"} · model ${E(AF_MODEL_VERSION)}</div>
     <button type="button" class="alt" data-af-learn-refresh>Refresh now</button>
     <button type="button" class="alt" data-af-learn-copy>Copy entire Learning page</button></section>`;
@@ -6565,7 +6718,7 @@ function ago(ts) {
     if (s < 90) return "just now"; if (s < 5400) return Math.round(s / 60) + "m ago";
     return Math.round(s / 3600) + "h ago";
   }
-function freshCfg() { return { legs: 8, day: 0, allMode: true, leagues: [], minGrade: "B", ttlH: 0, diversify: false, rankBy: "WIN" }; }
+function freshCfg() { return { legs: 8, day: 0, allMode: true, leagues: [], minGrade: "C", ttlH: 0, diversify: false, rankBy: "WIN" }; }
 function load(srcObj) {
     var s = null;
     if (srcObj && typeof srcObj === "object") s = srcObj;
@@ -6576,7 +6729,9 @@ function load(srcObj) {
     s.cfg.day = s.cfg.day === 1 ? 1 : 0;
     if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
     s.cfg.allMode = true;  
-    s.cfg.minGrade = ["A", "B", "C"].indexOf(String(s.cfg.minGrade || "B").toUpperCase()) >= 0 ? String(s.cfg.minGrade || "B").toUpperCase() : "B";  
+    s.cfg.minGrade = ["A", "B", "C"].indexOf(String(s.cfg.minGrade || "C").toUpperCase()) >= 0 ? String(s.cfg.minGrade || "C").toUpperCase() : "C";
+    /* Design: a win chance is an honest one now, 52.5% to 58% as a rule, which is grade C. So the lowest grade starts at C; a stored B was the old start and is changed once. */
+    if (s.formula === undefined && s.cfg.minGrade === "B") s.cfg.minGrade = "C";
      
     s.cfg.ttlH = 0;
     s.cfg.diversify = false;
@@ -6599,10 +6754,10 @@ function load(srcObj) {
       }
       if (Array.isArray(g.alts)) g.alts = g.alts.filter(function (x) { return x && AF_ACTIVE_MARKETS.indexOf(String(x.marketKey || x.mk || "").toLowerCase()) >= 0; });
       if (g.status === "play" && !g.best) g.status = "pending";
-      /* once: games stored before the order "main line only" are predicted again */
-      if (s.lineRule !== "main" && (g.status === "play" || g.status === "noplay" || g.status === "projection")) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; }
+      /* once: games stored before the order "main line only", and those of another formula, are predicted again */
+      if ((s.lineRule !== "main" || s.formula !== AF_MODEL_VERSION) && (g.status === "play" || g.status === "noplay" || g.status === "projection")) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; }
     });
-    s.lineRule = "main";
+    s.lineRule = "main"; s.formula = AF_MODEL_VERSION;
     return s;
   }
 var IDB_NAME = "AF_AUTOPARLAY_DB", IDB_STORE = "kv", _idbP = null, _idbLatest = null, _idbT = null, _lsFailed = false;
@@ -6731,7 +6886,7 @@ function buildTrackRecord(picks) {
       let prob = isFiniteVal(p.prob) ? Number(p.prob) : isFiniteVal(p.pSide) ? Number(p.pSide) : NaNv;
       if (prob > 1 && prob < 100) prob /= 100;
       if (!isFiniteVal(prob) || !(prob > 0 && prob < 1)) return;
-      mp = 0.5 + AF_CONFIG.modelShrink * (prob - 0.5);
+      mp = prob;
     }
     if (!(mp > 0 && mp < 1)) return;
     const mk = String(p.marketKey || "").toLowerCase(), lg = String(p.leagueKey || leagueKeyOf(p.league) || "").toLowerCase(), dir = String(p.side || "").toLowerCase();
@@ -7562,11 +7717,11 @@ function guard(lg, f) {
 }
 function trackIt(r, f, lg, plays) {
   const r1 = (v) => isFiniteVal(v) ? Math.round(Number(v) * 1000) / 1000 : NaNv;
-  /* Design: grade A and B are tracked; C only when C is chosen as the lowest grade */
-  plays = plays.filter((p) => gradeRank(p.grade) >= Math.min(gradeRank("B"), gradeRank(S.cfg.minGrade || "B"))); if (!plays.length) return;
+  /* Design: what is tracked reaches down to the chosen lowest grade; A and B always are */
+  plays = plays.filter((p) => gradeRank(p.grade) >= Math.min(gradeRank("B"), gradeRank(S.cfg.minGrade || "C"))); if (!plays.length) return;
   plays.forEach((p) => {
     const sig = f.eventId + "|" + p.mk, ex = g_tracker.picks.find((x) => x.signature === sig);
-    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, modelVersion: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 10) / 10 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0) };
+    const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, modelVersion: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 100) / 100 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0) };
     if (isFiniteVal(p.midLine)) Object.assign(fields, { midLine: Number(p.midLine), midPick: p.midPick || null, bufferSteps: p.bufferSteps || null });
     if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.mk)) return; /* the pick made first stays */
     g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: AF_MARKETS[p.mk].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
@@ -7586,12 +7741,10 @@ function afH2HLatest(h2) {
   return rows.slice(0,5);
 }
 function afH2HEvidence(h2, mk, side, line) {
-  const latest = afH2HLatest(h2), n = latest.length;
-  if (n < 2) return { status: "UNAVAILABLE", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, support: null, against: null, push: null, required: null, vetoApplied: true, reason: "AT_LEAST_2_VALID_H2H_MEETINGS_REQUIRED", meetings: latest };
-  const values = latest.map((x) => { const v = Number(x && x[mk]); return Number.isFinite(v) && (mk === "hcp" || v >= 0) ? v : null; });
-  if (!AF_MARKETS[mk] || values.some((v) => v == null)) {
-    return { status: "UNAVAILABLE", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, support: null, against: null, push: null, required: afH2HRequiredHits(n), vetoApplied: true, reason: "INVALID_OR_MISSING_VALUE_IN_LATEST_H2H_MEETINGS", meetings: latest };
-  }
+  /* Design: only meetings that hold a value for this market count. Fewer than two say nothing, so the check is not applied then: two teams that never met are no reason against a pick. */
+  const valueOf = (x) => { const v = Number(x && x[mk]); return Number.isFinite(v) && (mk === "hcp" || v >= 0) ? v : null; }, latest = afH2HLatest((Array.isArray(h2) ? h2 : []).filter((x) => x && AF_MARKETS[mk] && x[mk] != null && valueOf(x) != null)), n = latest.length;
+  if (n < 2) return { status: "UNAVAILABLE", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, support: null, against: null, push: null, required: null, vetoApplied: false, reason: "AT_LEAST_2_VALID_H2H_MEETINGS_REQUIRED", meetings: latest };
+  const values = latest.map(valueOf);
   let support = 0, against = 0, push = 0;
   values.forEach((v) => {
     if (v === Number(line)) push++;
@@ -7618,9 +7771,8 @@ function afDecideLeg(k, L, model, line, ctx, h2, strictH2H) {
   const p = evaluate(k, L, model, line, ctx), mode = afPredMode();
   const hh = p.side ? afH2HEvidence(h2, k, p.side, p.line) : null;
   const strict = strictH2H === undefined ? mode !== "normal" : strictH2H !== false;
-  if (strict && p.pick !== "NO PLAY" && hh && hh.status !== "PASS") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: afH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
-  if (mode === "strong" && p.pick !== "NO PLAY" && p.grade !== "A") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: "STRONG MODE: only Grade A picks are played; this one is Grade " + (p.grade || "NaN") + ". " + (p.reason || ""), blockedPick: p.pick, strongModeBlocked: true }), hh, gated: false };
-  if (!strict && p.pick !== "NO PLAY" && hh && hh.status !== "PASS") p.reason = (p.reason || "") + " Normal mode: H2H " + (hh.status === "UNAVAILABLE" ? "unavailable" : hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + ")") + ", not applied.";
+  if (strict && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: afH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
+  if (!strict && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") p.reason = (p.reason || "") + " Normal mode: H2H " + hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + "), not applied.";
   if (hh && !p.h2hEvidence) p.h2hEvidence = hh;
   return { p, hh, gated: false };
 }
@@ -7668,7 +7820,8 @@ async function afPredictCore(f, opts) {
   const odds = { verified: true, fetchedAt: Date.now() }; have.forEach((mk) => { odds[mk] = ln[mk]; });
   const guardInfo = guard(lg, f);
   const res = afPredictLegs({ lg, gH: D.gH, gA: D.gA, ns: !!f.ns, odds, h2h: D.h2h, fixture: f, manual: false, learn: true, src: window.AF_SHADOW ? "shadow" : "ap", strictH2H: opts.strictH2H !== false });
-  if (res.why && !res.model && /last 10 incomplete/i.test(res.why)) r.nodata = true;
+  if (res.why && !res.model && /last 10 incomplete|no rating of both teams/i.test(res.why)) r.nodata = true;
+  if (!afRatings.fresh()) return noplayAll("The team ratings of today have not been loaded yet; this game is tried again.", "RATINGS_NOT_LOADED", true);
   const legs = res.rows.map((p) => {
     const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, recentFormEvidence: p.recentFormEvidence || null, h2hEvidence: p.h2hEvidence || null };
     if (p.pick === "NO PLAY") return Object.assign(base, { pick: "NO PLAY", no: p.reason || "NO PLAY" });
@@ -7971,7 +8124,7 @@ function renderAllGames(dk, c) {
       addCandidate(g.backupPick);
       var seen = {};
       src = src.filter(function (x) {
-        if (gradeRank(x.grade) < gradeRank(S.cfg.minGrade || "B")) return false;
+        if (gradeRank(x.grade) < gradeRank(S.cfg.minGrade || "C")) return false;
         var k = String(x.marketKey || "") + "|" + String(x.pick || "") + "|" + String(x.line == null ? "" : x.line);
         if (seen[k]) return false; seen[k] = 1; return true;
       });
@@ -8000,7 +8153,7 @@ function renderAllGames(dk, c) {
      
     ctx.tableSel = groups.filter(function (gr) { return gr.picks.some(function (x) { return !!x.lock; }); }).map(function (gr) {
       var lockPick = gr.picks.filter(function (x) { return !!x.lock; })[0];
-    var lockP = fin(lockPick.pAdj) ? Number(lockPick.pAdj) : (fin(lockPick.win) ? 0.5 + AF_CONFIG.modelShrink * (Number(lockPick.win) - 0.5) : 0);
+    var lockP = fin(lockPick.pAdj) ? Number(lockPick.pAdj) : (fin(lockPick.win) ? Number(lockPick.win) : 0);
     var cal = { p: lockP, raw: fin(lockPick.win) ? Number(lockPick.win) : 0,
         adj: 0, pen: 0, n: 0, nDir: 0, tier: leagueTier(gr.g.league), lg: String(gr.g.league || ""),
         dir: dirOfCand(lockPick), ck: candKey(lockPick), backup: null };
@@ -8551,8 +8704,8 @@ function apSetQualificationMode(control, mode, persist) {
     control.dataset.mode = mode;
     control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
     control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
-    control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification." : mode === "strong" ? "Strong prediction mode: Hard rules plus only Grade A picks. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.");
-    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus only Grade A picks are played. Tap to switch to Normal." : "Hard: a pick needs same-market H2H support (2-5 latest meetings, 60%). Tap to switch to Strong.";
+    control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification." : mode === "strong" ? "Strong prediction mode: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.");
+    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard: a pick needs same-market H2H support (2-5 latest meetings, 60%; with fewer than two it is not applied). Tap to switch to Strong.";
   }
   if (persist) { try { localStorage.setItem(window.AF_PRED_MODE_KEY, mode); } catch (_e) {} }
 }

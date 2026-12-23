@@ -3,7 +3,7 @@
    request or a new prediction, it is dropped as soon as something it was made from changes, and an automatic pick from the
    worker reaches Auto Parlay with its win chance. Synthetic data only, nothing leaves the page. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
-import path from "path"; import { fileURLToPath } from "url";
+import zlib from "node:zlib"; import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
 const DAY = 864e5, DAY_END = Math.ceil((Date.now() + 36e5) / DAY) * DAY - 36e5, KO = Math.min(Date.now() + 2 * 36e5, DAY_END - 5000); /* always today in the page's day (UTC+1), so the league is listed late in the evening too */
@@ -12,6 +12,8 @@ const hcp = (x, fav) => ({ id: "223", specifier: "hcp=" + x, status: 0, favourit
 const markets = [tot(225, 43.5, 0), tot(225, 44.5, 1), tot(225, 45.5, 0), tot(68, 21.5, 1), tot(227, 23.5, 1), tot(228, 20.5, 1), hcp(-3.5, 1)];
 const event = { eventId: "sr:match:900", homeTeamName: "Kansas City Chiefs", awayTeamName: "New England Patriots", homeTeamId: "sr:competitor:1", awayTeamId: "sr:competitor:2", estimateStartTime: KO, status: 0, matchStatus: "Not start", markets, lk: "nfl", src: "cloudbet", cbId: "1", checkedAt: Date.now(), espn: { id: "401", home: "12", away: "17" } };
 const games = (pf, pa) => Array.from({ length: 10 }, (_, i) => ({ id: "g" + pf + i, t: Date.now() - (i + 1) * 7 * DAY, home: i % 2 === 0, opp: "9", oppName: "X", pf: pf + (i % 3) - 1, pa: pa + (i % 2), pf1: Math.round(pf / 2), pa1: Math.round(pa / 2) }));
+const F = require("../shared/af-formula.js"), last = (pf, pa) => Array.from({ length: 10 }, (_, i) => [500 + pf * 20 + i, Math.floor(Date.now() / 1000) - (i + 1) * 7 * 86400, 9, i % 2 === 0 ? 1 : 0, pf + (i % 3) - 1, pa + (i % 2), Math.round(pf / 2), Math.round(pa / 2)]), all = { ft: 1, h1: 1, tth: 1, tta: 1, hcp: 1 };
+const ratings = zlib.gzipSync(JSON.stringify({ v: 1, id: F.ID + "/132s4l9", at: Date.now(), trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: all }, numbers: { nfl: { n: 200, first: Date.now() - 100 * DAY, last: Date.now() - DAY, avgTotal: 44, sdTotal: 13.5, avgH1: 21.5, sdH1: 9.5, avgTeam: 22, sdTeam: 9.5, sdMargin: 13.5, homeEdge: 2 } }, games: [[401, Math.floor(KO / 1000), 12, 17, "nfl", 44.5, 17, 0, 9, last(27, 19), last(18, 24), []]], past: null }));
 let calls = [], slow = 0;
 const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
@@ -22,6 +24,7 @@ await page.route("**/*", async (r) => {
   const p = new URL(u).pathname; calls.push(p);
   if (p.includes("/lock/v1/")) return json(r, { ok: true, locked: false });
   if (/\/list$/.test(p)) return json(r, { bizCode: 10000, data: [{ id: "", key: "nfl", name: "NFL", categoryName: "USA", at: Date.now(), events: [event] }] });
+  if (p === "/af/ratings") { if (slow) await new Promise((s) => setTimeout(s, slow)); return r.fulfill({ status: 200, contentType: "application/gzip", headers: { "access-control-allow-origin": "*" }, body: ratings }); }
   if (p === "/af/history") { if (slow) await new Promise((s) => setTimeout(s, slow)); return json(r, { ok: true, home: games(27, 19), away: games(18, 24), opponents: {}, numbers: { n: 200, first: Date.now() - 100 * DAY, last: Date.now() - DAY, avgTotal: 44, sdTotal: 13.5, avgH1: 21.5, sdH1: 9.5, avgTeam: 22, sdTeam: 9.5, avgTeamH1: 10.75, sdTeamH1: 6.5, sdMargin: 13.5, sdMarginH1: 9, homeEdge: 2, homeEdgeH1: 1 } }); }
   if (p === "/af/h2h") { if (slow) await new Promise((s) => setTimeout(s, slow)); return json(r, { ok: true, meetings: [] }); }
   return r.abort();

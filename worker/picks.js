@@ -37,7 +37,7 @@ export async function picksPost(request, env) {
   if (!raw) return { status: 400, body: { ok: false, error: "picks_array_required" } };
   const user = await userOf(request), byDay = new Map(); let bad = 0;
   raw.forEach((p) => { const c = cleanPick(p); if (!c) { bad++; return; } const d = dayOf(c.p.eventDate); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(c); });
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, kept = 0;
   for (const [d, rows] of byDay) {
     await update(env, key(user, d), { rows: {} }, (doc) => {
       doc.rows = doc.rows || {};
@@ -45,13 +45,15 @@ export async function picksPost(request, env) {
         const ex = doc.rows[c.sig];
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
         else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } }
-        else if (!sameBet(ex.p, c.p)) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, note: "re-run changed the bet" }; updated++; }
+        /* Design: the pick made first is the one that counts. Another line or side later, from another phone or run with the same formula, does not take its place */
+        else if (ex.status !== "pending" || c.p.mv && ex.p.mv === c.p.mv) { kept++; }
+        else { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, note: "re-run changed the bet" }; updated++; }
       });
       return doc;
     });
   }
   if (byDay.size) await update(env, "picks/users.json", { users: {} }, (u) => { u.users = u.users || {}; u.users[user] = Date.now(); return u; });
-  return { status: 200, body: { ok: true, added, updated, refused: bad } };
+  return { status: 200, body: { ok: true, added, updated, kept, refused: bad } };
 }
 export async function picksGet(request, url, env) {
   const user = await userOf(request), now = Date.now();
