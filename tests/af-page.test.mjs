@@ -22,7 +22,6 @@ const R = await page.evaluate(() => {
   const L5 = afLinesFromMarkets(markets, "sr:match:900", ev);
   const odds = Object.assign({ verified: true, fetchedAt: now }, L5);
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
-  localStorage.setItem(AF_PRED_MODE_KEY, "hard");
   const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, rating: { t: 44.5, d: 17, n: 9, lk: "nfl", trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: { ft: 1, h1: 1, tth: 1, tta: 1, hcp: 1 } } }, fixture: null, manual: false, learn: false, src: "test" });
   const short = res.rows.map((p) => ({ mk: p.marketKey, pick: p.pick, side: p.side, line: p.line, proj: p.proj, edge: p.edge, grade: p.grade, priced: Object.keys(p).filter((k) => /odds|price|^ev$/i.test(k)), mid: p.midLine, book: p.book && [p.book.marketId, p.book.specifier, p.book.outcomeId].join("|"), reason: p.pick === "NO PLAY" ? p.reason : "" }));
   const lines = Object.fromEntries(Object.entries(L5).map(([k, v]) => [k, v && v.line]));

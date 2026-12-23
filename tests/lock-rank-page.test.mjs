@@ -21,7 +21,6 @@ const R = await page.evaluate(() => {
   const L5 = afLinesFromMarkets(markets, "sr:match:900", ev);
   const odds = Object.assign({ verified: true, fetchedAt: now }, L5);
   const h2h = [0, 1, 2].map((i) => ({ eventId: "m" + i, t: now - (i + 1) * 200 * day, home: 30, away: 14, h1Home: 17, h1Away: 7, ft: 44 + i * 4, h1: 24, tth: 30, tta: 14, hcp: 16 }));
-  localStorage.setItem(AF_PRED_MODE_KEY, "hard");
   const res = afPredictLegs({ lg: AF_LEAGUES.nfl, gH, gA, ns: false, odds, h2h, rating: { t: 44.5, d: 17, n: 9, lk: "nfl", trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: { ft: 1, h1: 1, tth: 1, tta: 1, hcp: 1 } } }, fixture: null, manual: false, learn: false, src: "test" });
   const play = res.rows.find((p) => p.pick !== "NO PLAY");
   if (!play) return { err: "no play produced" };

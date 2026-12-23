@@ -35,7 +35,7 @@ await page.waitForFunction(() => window.TTAutoParlay && typeof afRequestRun === 
 /* 1. lines at once, stats still loading, Run queued */
 slow = 2500; calls = [];
 const A = await page.evaluate(async () => {
-  localStorage.setItem(AF_PRED_MODE_KEY, "normal"); const b = document.getElementById("bbDisableStrictQualification"); if (b) b.dataset.mode = "normal";
+  engineRule.setMode("normal");
   window.__runs = 0; const real = runEngine; runEngine = function () { window.__runs++; window.__hist = !!(AppState.hist && AppState.hist.gH.length); return real.apply(this, arguments); };
   const ls = document.getElementById("leagueSelect"); ls.value = "nfl"; clearInputs();
   AppState.fixtures = afSportyListRows(await sportyTT("list?league=nfl", 1, 9000), curLeague()).filter((f) => f.start > Date.now());
@@ -79,7 +79,7 @@ ok("a match that is all NO PLAY is not predicted again either", np.src === "trac
 const used = (prep) => page.evaluate(({ restore, prep }) => { (0, eval)(restore); (0, eval)(prep || "0"); const f = AppState.fixtures[0], r = afSavedRowsFor(f, afLinesFromMarkets(f.markets, f.eventId, f.verifiedEvent.ev), AF_LEAGUES.nfl); return !!r; }, { restore, prep });
 ok("unchanged: used", await used() === true);
 ok("main line moved: not used", await used("g_afSaved['sr:match:900|ft'].line = 45.5") === false);
-ok("other mode: not used", await used("Object.values(g_afSaved).forEach((x) => { x.mode = 'strong'; })") === false);
+ok("other mode: not used", await used("Object.values(g_afSaved).forEach((x) => { x.mode = 'meetings-form-1'; })") === false);
 ok("other model version: not used", await used("g_afSaved['sr:match:900|h1'].mv = 'old'") === false);
 ok("minimum edge changed: not used", await used("g_afSaved['sr:match:900|ft'].thr += 0.5") === false);
 ok("league pause changed: not used", await used("g_afSaved['sr:match:900|ft'].fin.why = 'LEAGUE PAUSED: x'") === false);

@@ -1,0 +1,23 @@
+/* Browser regression: the meetings (up to ten) and the last ten games are really read in every single market, from the raw games to the answer, by the owner's order of 23 Dec 2026.
+   Six of ten behind the pick is enough, five is not; without meetings the form decides alone; a market of one team asks that team only. Synthetic data only, nothing leaves the page. */
+import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
+const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
+let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
+const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+await page.addInitScript(() => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
+await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort()));
+await page.goto(file); await page.waitForFunction(() => typeof afMeetingRow === "function" && !!window.engineRule, null, { timeout: 60000 });
+/* every market: [name, line, sides asked]; run(meetings behind the pick or null for none, of team A, of team B) says whether the pick stays */
+const R = await page.evaluate(() => {
+  const E = window.__afEngineBridge, day = 864e5, now = Date.now();
+  /* behind the pick: home 35 to 24, first half 21 to 14; against it: 10 to 17, 3 to 7. The meetings start as the server sends them */
+  const met = (k) => (k === null ? [] : Array.from({ length: 10 }, (_, i) => { const g = i < k ? [35, 24, 21, 14] : [10, 17, 3, 7], turn = i % 2; const q = [[g[2], g[3]], [0, 0], [g[0] - g[2], g[1] - g[3]], [0, 0]]; return afMeetingRow({ id: "m" + i, t: now - (i + 1) * 150 * day, h: { id: turn ? "2" : "1" }, a: { id: turn ? "1" : "2" }, hs: turn ? g[1] : g[0], as: turn ? g[0] : g[1], q: turn ? q.map((x) => [x[1], x[0]]) : q }, "1"); }).filter(Boolean));
+  const own = (k, t) => Array.from({ length: 10 }, (_, i) => { const g = i < k ? [35, 24, 21, 14] : [10, 17, 3, 7]; return t === "A" ? { pf: g[0], pa: g[1], pf1: g[2], pa1: g[3] } : { pf: g[1], pa: g[0], pf1: g[3], pa1: g[2] }; });
+  const M = [["ft", 44.5, "AB"], ["h1", 21.5, "AB"], ["tth", 21.5, "A"], ["tta", 20.5, "B"], ["hcp", 3.5, "AB"]];
+  const run = (k, line, m, a, b) => { const h = E.h2hEvidence(met(m), k, "OVER", line); return engineRule.agree({ status: h.status, decided: (h.support || 0) + (h.against || 0) }, E.formEvidence({ A: own(a, "A"), B: own(b, "B") }, k, "OVER", line)) === ""; };
+  const count = (k) => E.h2hEvidence(met(6), k, "OVER", 0.5).used;
+  return M.map(([k, line, sides]) => { const all = run(k, line, 6, 6, 6), a = run(k, line, 6, 5, 6), b = run(k, line, 6, 6, 5); return [k, all === true, count(k), run(k, line, 5, 6, 6) === false, a === !/A/.test(sides), b === !/B/.test(sides), run(k, line, null, 6, 6) === true, run(k, line, null, 0, 0) === false]; });
+});
+for (const [k, all, n, met, a, b, never, no] of R) { ok(k + ": six of ten everywhere, the pick stays", all, all); ok(k + ": ten meetings are read", n === 10, n); ok(k + ": the meetings stop it at five of ten", met); ok(k + ": the form of the right teams stops it at five of ten", a && b, [a, b]); ok(k + ": without meetings the form decides alone", never && no, [never, no]); }
+ok("every market of the engine was looked at", R.length === 5, R.length); ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
+console.log((fail ? "FAIL" : "PASS") + " meetings in every market: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

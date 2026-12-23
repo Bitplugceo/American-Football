@@ -34,8 +34,6 @@ function serve() {
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
   let cacheHits = 0;
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
-  { const ms = await page.evaluate(() => (window.appSettings ? window.appSettings.loadForShadow() : { ok: false, mode: "hard", error: "no appSettings" })).catch((e) => ({ ok: false, mode: "hard", error: String(e && e.message || e) }));
-    console.log("Prediction mode saved by the app: " + ms.mode + (ms.ok ? "" : " (default; " + ms.error + ")")); }
 
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);

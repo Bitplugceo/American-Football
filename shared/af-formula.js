@@ -87,9 +87,9 @@
   /* the line over which the chance is p */
   function lineAt(m, mk, p, near) { var by = m.move && m.move[mk] || 0, a = near - 40, b = near + 40; for (var i = 0; i < 16; i++) { var c = (a + b) / 2; if (overAt(m, mk, c - by) > p) a = c; else b = c; } return (a + b) / 2; }
 
-  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%), in Strong mode from 54% on. Where our number
+  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%). Where our number
      stands more than `cap` points from the bookmaker's, he knows something that we do not (an absence, another game), and nothing plays. */
-  var PLAY = { from: 0.525, strong: 0.54, cap: 14 };
+  var PLAY = { from: 0.525, cap: 14 };
   /* Design: Which market plays is not a matter of taste. Its picks have to have won on past games, at the bookmakers' own lines, more than the usual price
      needs. This was the list on 22 December 2026; the past seasons are played again every day (tools/ratings-job.mjs), and the newest list goes before
      this one. The other markets are predicted, shown and learnt from, but not played, until they pass. */

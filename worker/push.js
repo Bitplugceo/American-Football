@@ -161,27 +161,7 @@ async function pushWatchTick(env, cfg) {
   if (items.length && st.subs && st.subs.length) { const msg = pushSettledMessage(cfg, items); await pushSendAll(env, st, cfg, msg, true); }
   return { watch: left, read: evs.length, pushed: items.length };
 }
-/* Design: The app saves its prediction mode here and the whole-slate run uses the same one. */
-const APP_SETTINGS_KEY = "app-settings-v1.json";
-async function appSettingsRoute(request, url, env) {
-  const H = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
-  const out = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: H });
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
-  const b = pushBucket(env); if (!b) return out({ ok: false, error: "no_store" }, 503);
-  let cur = { mode: "hard", at: 0 };
-  try { const o = await b.get(APP_SETTINGS_KEY); if (o) cur = Object.assign(cur, JSON.parse(await o.text()) || {}); } catch (_e) {}
-  if (request.method === "GET") return out({ ok: true, mode: cur.mode, at: cur.at });
-  if (request.method !== "POST") return out({ ok: false, error: "method_not_allowed" }, 405);
-  let body = null; try { body = JSON.parse(await request.text()); } catch (_e) { return out({ ok: false, error: "bad_json" }, 400); }
-  const m = String(body && body.mode || "").toLowerCase();
-  if (m !== "normal" && m !== "hard" && m !== "strong") return out({ ok: false, error: "bad_mode" }, 400);
-  if (m === cur.mode) return out({ ok: true, mode: m, at: cur.at, unchanged: true });
-  cur = { mode: m, at: Date.now() };
-  await b.put(APP_SETTINGS_KEY, JSON.stringify(cur), { httpMetadata: { contentType: "application/json" } });
-  return out({ ok: true, mode: m, at: cur.at });
-}
 async function pushRoute(request, url, env, cfg) {
-  if (url.pathname === "/app-settings-v1") return appSettingsRoute(request, url, env);
   if (!url.pathname.startsWith("/push-v1/")) return null;
   const H = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
   const out = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: H });

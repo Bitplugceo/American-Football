@@ -239,9 +239,9 @@
   /* the line over which the chance is p */
   function lineAt(m, mk, p, near) { var by = m.move && m.move[mk] || 0, a = near - 40, b = near + 40; for (var i = 0; i < 16; i++) { var c = (a + b) / 2; if (overAt(m, mk, c - by) > p) a = c; else b = c; } return (a + b) / 2; }
 
-  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%), in Strong mode from 54% on. Where our number
+  /* Design: What plays. A pick needs a chance that pays: from 52.5% on (the usual price of 1.91 needs 52.4%). Where our number
      stands more than `cap` points from the bookmaker's, he knows something that we do not (an absence, another game), and nothing plays. */
-  var PLAY = { from: 0.525, strong: 0.54, cap: 14 };
+  var PLAY = { from: 0.525, cap: 14 };
   /* Design: Which market plays is not a matter of taste. Its picks have to have won on past games, at the bookmakers' own lines, more than the usual price
      needs. This was the list on 22 December 2026; the past seasons are played again every day (tools/ratings-job.mjs), and the newest list goes before
      this one. The other markets are predicted, shown and learnt from, but not played, until they pass. */
@@ -758,6 +758,53 @@
                        
   <meta name="generator" content="af-engine-v1.0-20261221" />
   <meta charset="UTF-8" />
+<script id="engine-one-rule-v1">/* === ONE-RULE BEGIN === */
+/* Design: the rule of the engine, the same in all four (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
+   Hard: a pick stays only when the meetings (up to 10) AND the recent form (the last 10 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
+   it: no play. Fewer than two meetings that decide: the form decides alone. A market of both teams (total, a half, a period, handicap, winner) asks the last ten of both; a market of one team only
+   that team's own. A game that ended exactly on the line says nothing and is left out. A team with fewer than MIN games that decide is not known well enough, and there is no pick.
+   Normal: both checks are shown, neither stops a pick. The page always starts in Hard, the choice is never saved, and the background run is always Hard.
+   tag(): saved with a prediction, so one made in the other mode or under an older rule is not shown as if it were this one. */
+(function (root) {
+  "use strict";
+  var MEETINGS = 10, FORM = 10, MIN = 5, ID = "meetings-form-1", mode = "hard";
+  function num(v) { if (v && typeof v === "object") v = v.value; return v === null || v === undefined || v === "" || typeof v === "boolean" ? NaN : Number(v); }
+  /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9, 6 of 10 */
+  function need(n) { n = Math.floor(Number(n)); return !(n >= 2) ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3); }
+  /* values: newest first. side OVER or UNDER the line; for a handicap or a winner the margins seen from the picked team, OVER minus its handicap */
+  function count(values, line, side, max) {
+    var l = (Array.isArray(values) ? values : []).map(num).filter(isFinite).slice(0, max), hits = 0, pushes = 0;
+    l.forEach(function (v) { if (Math.abs(v - line) < 1e-9) pushes++; else if ((v > line) === (side === "OVER")) hits++; });
+    var decided = l.length - pushes; return { used: l.length, hits: hits, pushes: pushes, decided: decided, required: decided >= 2 ? need(decided) : null };
+  }
+  /* the last ten games. teams: { A: values, B: values }, or only the one team of a team market. PASS when every one of them stands behind the pick, FAIL when one does not, UNAVAILABLE when one
+     has too few games */
+  function form(teams, line, side) {
+    line = num(line); side = String(side || "").toUpperCase(); var keys = Object.keys(teams || {}), out = { status: "UNAVAILABLE", A: null, B: null, text: "no line or side to check" };
+    if (!isFinite(line) || side !== "OVER" && side !== "UNDER" || !keys.length) return out;
+    var few = false, bad = false; keys.forEach(function (k) { var t = out[k] = count(teams[k], line, side, FORM); if (t.decided < MIN) few = true; else if (t.hits < t.required) bad = true; });
+    out.status = few ? "UNAVAILABLE" : bad ? "FAIL" : "PASS";
+    out.text = keys.map(function (k) { var t = out[k]; return "Team " + k + " " + t.hits + "/" + t.decided + (t.decided < MIN ? " (" + MIN + " games needed)" : " (needs " + t.required + ")"); }).join(", ");
+    return out;
+  }
+  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; anything but FAIL, or fewer than two that decide, says nothing */
+  function agree(met, frm) { met = met || {}; return String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
+  function hard() { return mode === "hard"; }
+  function paint() {
+    var b = typeof document !== "undefined" && document.getElementById("engineMode"); if (!b) return;
+    b.dataset.mode = mode; b.textContent = hard() ? "Hard" : "Normal"; b.setAttribute("aria-pressed", hard() ? "false" : "true");
+    b.title = hard() ? "Hard: the meetings and the recent form must both back a pick, 60% each. Without meetings the form decides. Tap for Normal." : "Normal: both checks are only shown. Tap for Hard. The page always starts in Hard.";
+    b.setAttribute("aria-label", b.title);
+  }
+  function setMode(m) { m = m === "normal" ? "normal" : "hard"; if (m === mode) return mode; mode = m; paint(); try { document.dispatchEvent(new CustomEvent("engine-mode", { detail: m })); } catch (_e) {} return mode; }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", function (e) { if (e.target && e.target.id === "engineMode") setMode(hard() ? "normal" : "hard"); });
+    document.addEventListener("DOMContentLoaded", paint);
+  }
+  root.engineRule = Object.freeze({ id: ID, MEETINGS: MEETINGS, FORM: FORM, MIN: MIN, need: need, count: count, form: form, agree: agree, hard: hard, mode: function () { return mode; }, setMode: setMode, paint: paint, tag: function () { return hard() ? ID : ID + "-n"; } });
+})(typeof window !== "undefined" ? window : globalThis);
+/* === ONE-RULE END === */
+</script>
   <meta
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -4281,7 +4328,7 @@ const AF_BUILD = "af-engine-v1.0-20261221";
 const WORKER_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev/";
 const WORKER_BASE_URL = WORKER_URL.replace(/\/+$/, "");
 const AF_CONFIG = Object.freeze({
-  lastN: 10, minGames: 10, h2hMax: 5,
+  lastN: 10, minGames: 10, h2hMax: 10,
   minOppGames: 3, minLeagueGames: 60,
   lineRange: { ft: [20, 95], h1: [8, 50], tth: [3, 60], tta: [3, 60], hcp: [-45, 45] },
   maxProbSide: 0.85,
@@ -5087,7 +5134,7 @@ function readTeam(s) {
 function computeModel(lk, R, lines, start) {
   if (!R) return null; const only = {}; AF_ACTIVE_MARKETS.forEach((mk) => { const q = lines && lines[mk]; if (q && isFiniteVal(q.line)) only[mk] = Number(q.line); });
   const m = AFFormula.honest(lk, { t: R.t, d: R.d }, only, Math.max(0, (Number(start) || Date.now()) - Date.now()) / 36e5, R.trust); if (!m) return null;
-  return { honest: m, lk, open: R.open, from: afPredMode() === "strong" ? AFFormula.PLAY.strong : AFFormula.PLAY.from, ours: { t: R.t, d: R.d, n: R.n }, book: { t: m.book.t, d: m.book.d }, t: m.t, d: m.d };
+  return { honest: m, lk, open: R.open, from: AFFormula.PLAY.from, ours: { t: R.t, d: R.d, n: R.n }, book: { t: m.book.t, d: m.book.d }, t: m.t, d: m.d };
 }
 /* why a market is not played yet, from the daily replay of the past seasons */
 function afShutWhy(open, lk, mk) {
@@ -5131,7 +5178,7 @@ function afLearnRecord(f, L, bo, mk, p, info) {
     const sbId = [f.bookEventId, f.eventId, f.sourceEventId].map((x) => String(x || "")).find((x) => /^sr:match:/.test(x)) || String(f.eventId);
     const row = { id: sbId, mk, t: Number(f.start), line: Number(p.line), edge: Number(p.edge), need, thr, base, proj: Number(p.proj), play, shut: p.shut === true,
       use: !capped && !(info && info.blocked), lg: L.league, lk: String(f.lk), espnId: String(f.espnId), hid: String(f.homeEspn),
-      mode: typeof window.afPredMode === "function" ? window.afPredMode() : "", mv: AF_MODEL_VERSION, src: window.AF_SHADOW || window.__afShadowRun ? "shadow" : (info && info.src) || "app", at: Date.now(), fin: info && info.fin || null };
+      mode: engineRule.tag(), mv: AF_MODEL_VERSION, src: window.AF_SHADOW || window.__afShadowRun ? "shadow" : (info && info.src) || "app", at: Date.now(), fin: info && info.fin || null };
     afSavedPut([row]);
     const q = afLearnLoad(); q[row.id + "|" + mk] = row;
     const ks = Object.keys(q); if (ks.length > AF_LEARN_MAX) ks.sort((a, b) => q[a].at - q[b].at).slice(0, ks.length - AF_LEARN_MAX).forEach((k) => delete q[k]);
@@ -5160,14 +5207,14 @@ async function pullSavedPredictions(force) {
 }
 function afSavedRowsFor(f, lines, lg) {
   if (!f || !lines || !lg || lines.manual || !(Number(f.start) > Date.now())) return null;
-  const m = afSavedMap(), now = Date.now(), L = { league: lg.name, key: lg.key }, mode = window.afPredMode ? window.afPredMode() : "", paused = !!afLeaguePausedWhy(lg.name), out = [];
+  const m = afSavedMap(), now = Date.now(), L = { league: lg.name, key: lg.key }, mode = engineRule.tag(), paused = !!afLeaguePausedWhy(lg.name), out = [];
   const id = [f.bookEventId, f.eventId, f.sourceEventId].map((x) => String(x || "")).find((x) => /^sr:match:/.test(x)) || String(f.eventId || "");
   for (const mk of AF_ACTIVE_MARKETS) {
     const q = lines[mk]; if (!q) continue;
     const x = m[id + "|" + mk], z = x && x.fin;
     if (!z || x.mv !== AF_MODEL_VERSION || x.mode !== mode || Number(x.line) !== Number(q.line) || now - Number(x.at) > AF_SAVED_MAX_AGE_MS) return null;
     if (Math.abs(Number(x.thr) - Number(effectiveEdge(L, mk))) > 1e-3 || paused !== /^LEAGUE PAUSED/.test(String(z.why || ""))) return null;
-    const p = { marketKey: mk, mk, name: AF_MARKETS[mk].label, line: Number(z.line), proj: Number(x.proj), edge: Number(z.edge), needEdge: Number(x.need), side: z.side, pSide: Number(z.p), pPush: Number(z.push) || 0, reason: String(z.why || ""), h2hEvidence: z.h2h || null, saved: true };
+    const p = { marketKey: mk, mk, name: AF_MARKETS[mk].label, line: Number(z.line), proj: Number(x.proj), edge: Number(z.edge), needEdge: Number(x.need), side: z.side, pSide: Number(z.p), pPush: Number(z.push) || 0, reason: String(z.why || ""), h2hEvidence: z.h2h || null, formEvidence: z.form || null, saved: true };
     if (!z.pick) { out.push(Object.assign(p, { pick: "NO PLAY", grade: "NaN" })); continue; }
     const leg = Number(z.line) === Number(q.line) ? q : (q.ladder || []).find((y) => Number(y.line) === Number(z.line));
     /* a saved pick beside a .5 main line was made before the order "no buffer": it is predicted again */
@@ -5180,7 +5227,7 @@ function afSavedRowsFor(f, lines, lg) {
 function afFinalOf(p) {
   const n3 = (v) => (isFiniteVal(v) ? Math.round(Number(v) * 1000) / 1000 : null), hh = p.h2hEvidence;
   return { pick: p.pick !== "NO PLAY", grade: p.pick !== "NO PLAY" ? p.grade : "", side: p.side || "", line: Number(p.line), edge: n3(p.edge), p: n3(p.pSide), push: n3(p.pPush), why: String(p.reason || "").slice(0, 240),
-    h2h: hh ? { status: hh.status, support: hh.support, n: hh.n == null ? null : hh.n, required: hh.required } : null };
+    h2h: hh ? { status: hh.status, support: hh.support, n: hh.n == null ? null : hh.n, required: hh.required } : null, form: p.formEvidence ? { status: p.formEvidence.status, text: String(p.formEvidence.text || "").slice(0, 120) } : null };
 }
 /* Design: A paused league is still predicted and still learnt from, so it can earn its way back. */
 const AF_TRUST_KEY = "AF_LEAGUE_TRUST_V1";
@@ -5327,7 +5374,7 @@ function afPredictLegs(o) {
     const q = o.odds && o.odds[mk]; if (!q || !isFiniteVal(q.line)) return;
     if (why) { rows.push(noPlay(mk, Number(q.line), NaNv, why.charAt(0).toUpperCase() + why.slice(1) + "; NO PLAY.")); return; }
     const block = o.blockReason || vol || null;
-    const decAt = (x) => bridge.decideLeg(mk, L, model, Number(x.line), { odds: x, blockReason: block }, o.h2h, o.strictH2H);
+    const decAt = (x) => bridge.decideLeg(mk, L, model, Number(x.line), { odds: x, blockReason: block }, o.h2h, { A: gH, B: gA });
     let dec = decAt(q), oo = q;
     const main = dec;
     dec = afLeaguePauseGate(L, dec);
@@ -5337,7 +5384,7 @@ function afPredictLegs(o) {
       if (buf) { mid = { midLine: Number(q.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferVersion: "AF-BUFFER-LINE-V1" }; dec = buf.dec; oo = buf.o; }
     }
     const p = Object.assign({}, dec.p, { model, marketKey: mk, mk }, mid || {});
-    if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = dec.paused || bridge.h2hGateReason(dec.hh); }
+    if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = dec.paused || dec.why; }
     if (p.pick !== "NO PLAY") {
       p.book = (p.side === "OVER" ? oo.overBook : oo.underBook) || null;
       p.pAdj = Number(p.pSide);
@@ -5420,7 +5467,7 @@ function explainDetails(p, L, nameA, nameB) {
   if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy);
   facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—")) + (isFiniteVal(p.pSide) ? " · win chance " + fmtPct(p.pSide) : "")));
   const hh = p.h2hEvidence;
-  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "fewer than two meetings, not applied" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed") + (p.marketKey === "hcp" ? ", only shown for a handicap" : "")));
+  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no meetings to check, the form decides alone" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed"))); if (p.formEvidence && p.formEvidence.text) facts.push("Form check: last ten games, " + p.formEvidence.text + " — " + (p.formEvidence.status === "PASS" ? "passed" : "failed"));
   if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) + " pts" : ""));
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
@@ -5576,7 +5623,7 @@ function trackPicks(list, lg, A, B) {
     const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 100) / 100 : NaNv, prob: isFiniteVal(p.pSide) ? Math.round(p.pSide * 1000) / 1000 : NaNv, midLine: isFiniteVal(p.midLine) ? p.midLine : undefined, midPick: p.midPick || undefined, bufferSteps: p.bufferSteps || undefined, isLock: !!p.isLock, lockOld: !!p.lockOld, lockNew: !!p.lockNew, lockRule: p.lockRule || undefined };
     /* the bookmaker moved its line, or a later run sees it otherwise: the one pick follows by itself (afOnePick), no second row */
     if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.marketKey)) return;
-    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: AF_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
+    g_tracker.picks.unshift(Object.assign({ signature: sig, rule: engineRule.tag(), eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: A, awayTeam: B, pairKey: [normName(A), normName(B)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.marketKey, market: AF_MARKETS[p.marketKey].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
   });
   trackerSave(); renderTracker(); syncPicksToWorker();
 }
@@ -5801,7 +5848,7 @@ function configHtml() {
   const E = escapeHtml, f1 = (v) => (isFiniteVal(v) ? Number(v).toFixed(1) : "–");
   const rows = AF_LEAGUE_LIST.map((l) => { const N = leagueStats(l), L = Object.assign({ league: l.name, key: l.key }, N || {});
     return `<tr><td>${E(l.name)}</td><td>${N ? N.n : "–"}</td><td>${N ? f1(N.avgTotal) + " ± " + f1(N.sdTotal) : "–"}</td><td>${N ? f1(N.avgH1) + " ± " + f1(N.sdH1) : "–"}</td><td>${N ? f1(N.avgTeam) + " ± " + f1(N.sdTeam) : "–"}</td><td>${N ? f1(N.homeEdge) + " (sd " + f1(N.sdMargin) + ")" : "–"}</td>${AF_ACTIVE_MARKETS.map((mk) => `<td>±${E(String(effectiveEdge(L, mk)))}</td>`).join("")}</tr>`; }).join("");
-  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%, Strong 54%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
+  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
   ${brainHtml()}${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
@@ -6405,12 +6452,11 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
  
 #apStatusRow{display:flex;align-items:center;gap:7px;position:relative;flex-shrink:0}
 #apStatusRow #apStatus{flex:1 1 auto;min-width:0;padding-right:8px}
-#bbStrictQualificationControl{display:inline-flex;align-items:center;flex:0 0 auto;margin:0;padding:0;white-space:nowrap}
-#bbDisableStrictQualification{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:27px;margin:0;padding:0 9px;
+#engineMode{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:52px;height:27px;margin:0;padding:0 9px;
   border:1px solid #73777d;border-radius:6px;background:#5b6066;color:#fff;font-size:10px;font-weight:900;line-height:1;
   cursor:pointer;white-space:nowrap;box-shadow:none;-webkit-appearance:none;appearance:none}
-#bbDisableStrictQualification:active{background:#484d53}
-#bbDisableStrictQualification:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
+#engineMode:active{background:#484d53}
+#engineMode:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
 #apSortTime{position:static;flex:0 0 34px;transform:none;width:34px;height:28px;padding:0;
   border-radius:8px;border:1px solid #3a3f4b;background:#2b2f3a;color:#fff;font-size:15px;line-height:1;cursor:pointer}
 #apSortTime.on{background:#2563eb;border-color:#2563eb}
@@ -6721,9 +6767,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
   </div>
   <div id="apStatusRow">
     <div id="apStatus">Choose leagues and tap Predict.</div>
-    <div id="bbStrictQualificationControl">
-      <button type="button" id="bbDisableStrictQualification" data-mode="hard" aria-pressed="false" aria-label="Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.">Hard</button>
-    </div>
+    <button type="button" id="engineMode">Hard</button>
     <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
   </div>
    
@@ -6891,10 +6935,10 @@ function load(srcObj) {
       }
       if (Array.isArray(g.alts)) g.alts = g.alts.filter(function (x) { return x && AF_ACTIVE_MARKETS.indexOf(String(x.marketKey || x.mk || "").toLowerCase()) >= 0; });
       if (g.status === "play" && !g.best) g.status = "pending";
-      /* once: games stored before the order "main line only", and those of another formula, are predicted again */
-      if ((s.lineRule !== "main" || s.formula !== AF_MODEL_VERSION) && (g.status === "play" || g.status === "noplay" || g.status === "projection")) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; }
+      /* once: games stored before the order "main line only", those of another formula, and those of the other mode, are predicted again */
+      if ((s.lineRule !== "main" || s.formula !== AF_MODEL_VERSION || s.rule !== engineRule.tag()) && (g.status === "play" || g.status === "noplay" || g.status === "projection")) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; }
     });
-    s.lineRule = "main"; s.formula = AF_MODEL_VERSION;
+    s.lineRule = "main"; s.formula = AF_MODEL_VERSION; s.rule = engineRule.tag();
     return s;
   }
 var IDB_NAME = "AF_AUTOPARLAY_DB", IDB_STORE = "kv", _idbP = null, _idbLatest = null, _idbT = null, _lsFailed = false;
@@ -7363,6 +7407,7 @@ function afTrackedResult(g, ms) {
   var byMk = {};
   (g_tracker && Array.isArray(g_tracker.picks) ? g_tracker.picks : []).forEach(function (p) {
     if (!p || p.lean || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+    if (engineRule.hard() && (p.rule ? p.rule !== engineRule.tag() : p.autoPick === true || p.src === "shadow")) return; /* made in Normal, or by the background run before this rule */
     var pid = [p.eventId, p.bookEventId, p.sourceEventId].map(function (v) { return String(v == null ? "" : v).replace(/^sr:match:/i, "").trim(); });
     if (!pid.some(function (x) { return x && ids.indexOf(x) >= 0; })) return;
     var mk = String(p.marketKey || ""); if (!AUTO_MARKET_ID[mk]) return;
@@ -7440,7 +7485,7 @@ async function predictOne(g, ready) {
   var r = null; try { r = afSavedResult(g, marketState, f, ready) || afTrackedResult(g, marketState); } catch (_eTr) { r = null; }
   if (ready && !r) return;
   g.src = r ? "tracked" : ""; var _ran = !r;
-  if (!r) r = await afPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null, strictH2H: window.afPredMode() !== "normal" });
+  if (!r) r = await afPredictCore(f, { verifiedEvent: marketState.verifiedEvent || null });
   if (!ready && !ctx.want) return;
   try { r = afPublishLegs(r, g, marketState, _ran); } catch (_pub) {}
   g.at = Date.now(); g.err = ""; g.errorDetail = ""; g.diagnostic = r.diagnostic || null; g.eventId = String(g.value);
@@ -7813,11 +7858,11 @@ function trackIt(r, f, lg, plays) {
     const fields = { line: p.line, side: p.side, pick: p.pick, grade: p.grade, noHistory: p.noHistory === true, mv: AF_MODEL_VERSION, modelVersion: AF_MODEL_VERSION, proj: isFiniteVal(p.proj) ? Math.round(p.proj * 10) / 10 : NaNv, edge: isFiniteVal(p.edge) ? Math.round(p.edge * 100) / 100 : NaNv, prob: r1(p.pSide), probAdj: r1(p.pAdj), pPush: r1(p.pPush || 0) };
     if (isFiniteVal(p.midLine)) Object.assign(fields, { midLine: Number(p.midLine), midPick: p.midPick || null, bufferSteps: p.bufferSteps || null });
     if (ex || afOnePick.firstPick([f.eventId, f.bookEventId, f.sourceEventId], p.mk)) return; /* one pick: it follows the line by itself */
-    g_tracker.picks.unshift(Object.assign({ signature: sig, eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: AF_MARKETS[p.mk].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
+    g_tracker.picks.unshift(Object.assign({ signature: sig, rule: engineRule.tag(), eventId: f.eventId, leagueKey: lg.key, league: lg.name, homeTeam: f.home, awayTeam: f.away, pairKey: [normName(f.home), normName(f.away)].sort().join("|"), eventDate: f.start, createdAt: Date.now(), marketKey: p.mk, market: AF_MARKETS[p.mk].label, lk: lg.key, espnId: String(f.espnId || ""), hid: String(f.homeEspn || ""), sourceEventId: String(f.sourceEventId || ""), bookEventId: String(f.bookEventId || ""), sportyBetIds: Array.isArray(f.sportyBetIds) ? f.sportyBetIds.slice(0, 6) : [], resultStatus: "pending", actual: NaNv, build: AF_BUILD }, window.AF_SHADOW ? { src: "shadow", autoPick: true } : {}, fields));
   });
   trackerSave(); renderTracker(); syncPicksToWorker(); r.tracked = true;
 }
-function afH2HRequiredHits(n) { if (n < 2) return NaNv; return Math.ceil(0.6 * n); }
+function afH2HRequiredHits(n) { return engineRule.need(n); }
 function afH2HLatest(h2) {
   const seen = new Set(), rows = [];
   (Array.isArray(h2) ? h2 : []).forEach((x) => {
@@ -7827,7 +7872,7 @@ function afH2HLatest(h2) {
     seen.add(id); rows.push(x);
   });
   rows.sort((a,b) => Number(b.t)-Number(a.t));
-  return rows.slice(0,5);
+  return rows.slice(0, AF_CONFIG.h2hMax);
 }
 function afH2HEvidence(h2, mk, side, line) {
   /* Design: only meetings that hold a value for this market count. Fewer than two say nothing, so the check is not applied then: two teams that never met are no reason against a pick. */
@@ -7847,29 +7892,25 @@ function afH2HEvidence(h2, mk, side, line) {
   const required = afH2HRequiredHits(decided || n);
   return { status: support >= required ? "PASS" : "FAIL", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, n, support, against, push, required, requiredHits: required, vetoApplied: true, meetings: latest };
 }
-/* Design: The rule on the meetings (3 of 5) decides in totals only. On past bookmaker lines it made no handicap better, so there it is only shown. The rule on
-   the last ten games is gone: it won nothing at the first line and lost at the last one. */
-function afH2HDecides(mk) { return mk !== "hcp"; }
-function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavailable (need 2–5 valid meetings)" : "H2H " + hh.support + "/" + hh.n + " (need " + hh.required + ")"; }
-/* Design: Normal shows the H2H check, Hard requires it when there is enough H2H, Strong is the strictest. One choice
-   serves Run, Auto Parlay and the whole-slate run. */
-var AF_PRED_MODE_KEY = "AF_PRED_MODE_V1";
-function afPredMode() {
-  try {
-    if (window.AF_SHADOW) return window.__APP_SHADOW_MODE || "hard";
-    var c = document.getElementById("bbDisableStrictQualification");
-    var m = c && c.dataset.mode ? String(c.dataset.mode).toLowerCase() : String(localStorage.getItem(AF_PRED_MODE_KEY) || "hard").toLowerCase();
-    return m === "normal" || m === "strong" ? m : "hard";
-  } catch (_e) { return "hard"; }
+function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavailable (fewer than two valid meetings)" : "H2H " + hh.support + "/" + hh.n + " (need " + hh.required + ")"; }
+/* the last ten games on the pick's market, line and side: of both teams, or of the one team a team total is about. A handicap: the margin seen from the home side, as its line is */
+function afFormEvidence(games, mk, side, line) {
+  const val = { ft: (g) => g.pf + g.pa, h1: (g) => g.pf1 + g.pa1, tth: (g) => g.pf, tta: (g) => g.pf, hcp: (g, t) => (t === "A" ? 1 : -1) * (g.pf - g.pa) }[mk], teams = {};
+  if (val) (mk === "tth" ? ["A"] : mk === "tta" ? ["B"] : ["A", "B"]).forEach((t) => { teams[t] = ((games && games[t]) || []).map((g) => (g ? val(g, t) : NaNv)); });
+  return engineRule.form(teams, line, side);
 }
-window.afPredMode = afPredMode; window.AF_PRED_MODE_KEY = AF_PRED_MODE_KEY;
-function afDecideLeg(k, L, model, line, ctx, h2, strictH2H) {
-  const p = evaluate(k, L, model, line, ctx), mode = afPredMode();
-  const hh = p.side ? afH2HEvidence(h2, k, p.side, p.line) : null, decides = afH2HDecides(k);
-  const strict = strictH2H === undefined ? mode !== "normal" : strictH2H !== false;
-  if (strict && decides && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: afH2HGateReason(hh), h2hEvidence: hh, blockedPick: p.pick }), hh, gated: true };
-  if (!strict && decides && p.pick !== "NO PLAY" && hh && hh.status === "FAIL") p.reason = (p.reason || "") + " Normal mode: H2H " + hh.support + "/" + hh.n + " (Hard mode needs " + hh.required + "), not applied.";
-  if (hh && !p.h2hEvidence) p.h2hEvidence = hh;
+/* LOCKED NOTE #38: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: Hard: a pick, in every market, stays only when the meetings and the last ten games both back it; without two meetings that decide the form decides alone (shared/one-rule.js).
+   Normal: both are only shown. The page and the background run always start in Hard. */
+function afDecideLeg(k, L, model, line, ctx, h2, games) {
+  const p = evaluate(k, L, model, line, ctx); if (!p.side) return { p, hh: null, gated: false };
+  const hh = afH2HEvidence(h2, k, p.side, p.line), form = afFormEvidence(games, k, p.side, p.line);
+  const no = engineRule.agree({ status: hh.status, decided: (hh.support || 0) + (hh.against || 0) }, form), why = no === "meetings" ? afH2HGateReason(hh) : no ? "Recent form: the last ten games do not back this pick: " + form.text : "";
+  p.h2hEvidence = hh; p.formEvidence = form;
+  if (no && p.pick !== "NO PLAY") {
+    if (engineRule.hard()) return { p: Object.assign({}, p, { pick: "NO PLAY", grade: "NaN", reason: why, blockedPick: p.pick }), hh, gated: true, why };
+    p.reason = (p.reason || "") + " Normal mode: " + why + ", not applied.";
+  }
   return { p, hh, gated: false };
 }
 root.__afEngineBridge = Object.freeze({
@@ -7878,7 +7919,7 @@ root.__afEngineBridge = Object.freeze({
   h2hGateReason: afH2HGateReason,
   decideLeg: afDecideLeg,
   h2hEvidence: afH2HEvidence,
-  h2hDecides: afH2HDecides
+  formEvidence: afFormEvidence
 });
 async function afPredictCore(f, opts) {
   opts = opts || {};
@@ -7916,11 +7957,11 @@ async function afPredictCore(f, opts) {
   await tick();
   const odds = { verified: true, fetchedAt: Date.now() }; have.forEach((mk) => { odds[mk] = ln[mk]; });
   const guardInfo = guard(lg, f);
-  const res = afPredictLegs({ lg, gH: D.gH, gA: D.gA, ns: !!f.ns, odds, h2h: D.h2h, fixture: f, manual: false, learn: true, src: window.AF_SHADOW ? "shadow" : "ap", strictH2H: opts.strictH2H !== false });
+  const res = afPredictLegs({ lg, gH: D.gH, gA: D.gA, ns: !!f.ns, odds, h2h: D.h2h, fixture: f, manual: false, learn: true, src: window.AF_SHADOW ? "shadow" : "ap" });
   if (res.why && !res.model && /last 10 incomplete|no rating of both teams/i.test(res.why)) r.nodata = true;
   if (!afRatings.fresh()) return noplayAll("The team ratings of today have not been loaded yet; this game is tried again.", "RATINGS_NOT_LOADED", true);
   const legs = res.rows.map((p) => {
-    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, h2hEvidence: p.h2hEvidence || null };
+    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, h2hEvidence: p.h2hEvidence || null, formEvidence: p.formEvidence || null };
     if (p.pick === "NO PLAY") return Object.assign(base, { pick: "NO PLAY", no: p.reason || "NO PLAY" });
     if (guardInfo[p.marketKey]) return Object.assign(base, { pick: "NO PLAY", no: guardInfo[p.marketKey] });
     const leg = Object.assign(base, { pick: p.pick, side: p.side, pPush: p.pPush || 0, pAdj: p.pAdj, grade: p.grade, book: p.book || null, reason: p.reason || "" });
@@ -8812,27 +8853,12 @@ var AF_AP_INTENT_MAX_MS = 12 * 60 * 60 * 1000;
 var AF_AP_NOTIFY_ASKED_KEY = "AF_AP_NOTIFY_ASKED_V1";
 var AF_AP_RI_HISTORY_KEY = "AF_AP_REVERSE_AUDITS_V1";
 var afApRi = { running: false, last: null };
-function apHardModeEnabled() { return window.afPredMode() !== "normal"; }
-function apSetQualificationMode(control, mode, persist) {
-  mode = mode === "normal" || mode === "strong" ? mode : "hard";
-  if (control) {
-    control.hidden = false; control.style.display = "";
-    control.dataset.mode = mode;
-    control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
-    control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
-    control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification." : mode === "strong" ? "Strong prediction mode: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification. Tap to switch to Strong.");
-    control.title = mode === "normal" ? "Normal: standard predictions; the same-market H2H verdict is shown but never vetoes. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus a win chance of 54% or more. Tap to switch to Normal." : "Hard: a total needs same-market H2H support (for a handicap it is only shown) (2-5 latest meetings, 60%; with fewer than two it is not applied). Tap to switch to Strong.";
-  }
-  if (persist) { try { localStorage.setItem(window.AF_PRED_MODE_KEY, mode); } catch (_e) {} }
-}
-function apInitQualificationMode() {
-  var control = $("bbDisableStrictQualification"); if (!control) return;
-  var mode = "hard"; try { mode = String(localStorage.getItem(window.AF_PRED_MODE_KEY) || "hard"); } catch (_e) {}
-  apSetQualificationMode(control, mode, false);
-  if (control.dataset.afBound === "1") return;
-  control.addEventListener("click", function () { var cur = window.afPredMode(); apSetQualificationMode(control, cur === "normal" ? "hard" : cur === "hard" ? "strong" : "normal", true); render(); });
-  control.dataset.afBound = "1";
-}
+/* Design: what the table shows always belongs to the mode on the button: games filled in the other mode are filled again. Started games stay. */
+document.addEventListener("engine-mode", function () {
+  if (!S || !S.games) return;
+  Object.keys(S.games).forEach(function (k) { var g = S.games[k]; if (!g || ["play", "noplay", "projection"].indexOf(g.status) < 0 || hasStarted(g)) return; g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.projections; });
+  S.rule = engineRule.tag(); save(); if ($("apModal")) { render(); fillSoon(); }
+});
 function apIntentSet() { try { localStorage.setItem(AF_AP_INTENT_KEY, JSON.stringify({ at: Date.now(), dk: dayKeyOf(S.cfg.day) })); } catch (_e) {} }
 function apIntentClear() { try { localStorage.removeItem(AF_AP_INTENT_KEY); } catch (_e) {} }
 function apIntentGet() {
@@ -9121,7 +9147,6 @@ function bind() {
       s.classList.toggle("open");
       $("apSettingsBtn").classList.toggle("on", s.classList.contains("open"));
     });
-    apInitQualificationMode();
     var reversePageButton = $("apReversePageBtn"); if (reversePageButton) reversePageButton.addEventListener("click", openReversePage);
     var reverseBackButton = $("apReverseBack"); if (reverseBackButton) reverseBackButton.addEventListener("click", closeReversePage);
     var reverseRunButton = $("apReverseRun"); if (reverseRunButton) reverseRunButton.addEventListener("click", function () { runAudit(); });
@@ -9210,7 +9235,7 @@ function init() {
     setTimeout(apAutoResumeSoon, 2500);
     setInterval(function () { try { var m = $("apModal"); if (m && m.classList.contains("open") && !ctx.running) { render(); } } catch (e) {} }, 60000);  
   }
-root.TTAutoParlay = { _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume, hardMode: apHardModeEnabled } };
+root.TTAutoParlay = { _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume } };
   root.TTAP = root.TTAutoParlay;
 if (typeof document !== "undefined" && document.addEventListener) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init(); }
 })(typeof window !== "undefined" ? window : globalThis);
@@ -10149,34 +10174,6 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     };
   }
   window.appNotifyPanel = panel;
-  /* Design: Every engine, the whole-slate run included, predicts in the chosen mode (Normal, Hard or Strong). */
-  function curMode() {
-    try {
-      var m = P === "tn" && typeof tnPredMode === "function" ? tnPredMode() : P === "af" && typeof window.afPredMode === "function" ? window.afPredMode()
-        : P === "ih" && typeof ihPredMode === "function" ? ihPredMode() : P === "bb" && typeof bbStrictModeFromStorage === "function" ? bbStrictModeFromStorage() : "";
-      m = String(m || "").toLowerCase(); return m === "normal" || m === "hard" || m === "strong" ? m : "";
-    } catch (_e) { return ""; }
-  }
-  var MODEKEY = P.toUpperCase() + "_MODE_SAVED_V1";
-  async function pushMode() {
-    try {
-      if (window.TN_SHADOW || window.AF_SHADOW || window.IH_SHADOW || window.BB_SHADOW || window.__BB_SHADOW__ || navigator.webdriver) return;
-      var m = curMode(); if (!m || localStorage.getItem(MODEKEY) === m) return;
-      var r = await fetch(W + "/app-settings-v1", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ mode: m }), cache: "no-store" });
-      var j = null; try { j = await r.json(); } catch (_e) {}
-      if (j && j.ok) localStorage.setItem(MODEKEY, m);
-    } catch (_e) {}
-  }
-  async function loadForShadow() {
-    var r = await fetch(W + "/app-settings-v1", { cache: "no-store" }), j = await r.json();
-    var m = j && j.ok ? String(j.mode || "").toLowerCase() : "";
-    if (m !== "normal" && m !== "hard" && m !== "strong") return { ok: false, mode: "hard", error: (j && j.error) || "no_mode" };
-    window.__APP_SHADOW_MODE = m;
-    if (P === "bb") { try { var c = document.getElementById("bbDisableStrictQualification"); if (typeof bbSetStrictQualificationMode === "function") bbSetStrictQualificationMode(c, m, true); } catch (_e) {} }
-    return { ok: true, mode: m, at: j.at };
-  }
-  window.appSettings = { mode: curMode, push: pushMode, loadForShadow: loadForShadow };
-  setTimeout(pushMode, 4000); setInterval(pushMode, 20000);
 })();
 </script>
 <style id="app-fullbleed-v1">html.app-ov-open,html.app-ov-open body{background:var(--app-ov-bg)!important;background-image:none!important}</style>

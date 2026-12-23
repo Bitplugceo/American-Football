@@ -23,7 +23,7 @@ const now = Date.now();
 { const r = await call("/af/thresholds"); ok(r.status === 200 && r.body.ok === false && r.body.rules && r.body.rules.minRows === 120, "empty learner answers ok:false with the rules"); }
 
 /* 2. rows in: NO PLAY rows are accepted; rows made after the start or without a line are refused */
-const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "USA - NFL", lk: "nfl", espnId: "401873123", hid: "30", mode: "hard", mv: "mv-test" };
+const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "USA - NFL", lk: "nfl", espnId: "401873123", hid: "30", mode: "meetings-form-1", mv: "mv-test" };
 {
   const t = now + 3600e3;
   const rows = [Object.assign({}, base, { id: "sr:match:1001", t, edge: 2.5, play: false, at: now }),
@@ -42,7 +42,7 @@ const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "US
   const fin = { pick: false, grade: "", side: "UNDER", line: 44.5, edge: -3, p: 0.55, push: 0, why: "Below threshold", h2h: null };
   await call("/af/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: [Object.assign({}, rows[0], { edge: -3, at: now + 2000, fin })] }) });
   const s = await call("/af/predictions");
-  ok(s.status === 200 && s.body.ok && s.body.rows.length === 1 && s.body.rows[0].id === "sr:match:1001" && s.body.rows[0].fin.pick === false && s.body.rows[0].line === 44.5 && s.body.rows[0].mode === "hard", "GET /af/predictions returns saved predictions, NO PLAY included: " + JSON.stringify(s.body));
+  ok(s.status === 200 && s.body.ok && s.body.rows.length === 1 && s.body.rows[0].id === "sr:match:1001" && s.body.rows[0].fin.pick === false && s.body.rows[0].line === 44.5 && s.body.rows[0].mode === "meetings-form-1", "GET /af/predictions returns saved predictions, NO PLAY included: " + JSON.stringify(s.body));
   ok((await Lm.savedPredictions(env, t + 1)).rows.length === 0, "a started game is no longer handed out");
 }
 

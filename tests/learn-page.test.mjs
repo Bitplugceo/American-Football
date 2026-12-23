@@ -32,7 +32,7 @@ ok("NO PLAY row with a line is queued", R.a === true && R.rowA && R.rowA.play ==
 ok("play row keeps the final decision and no price", R.b === true && R.rowB.play === true && !("price" in R.rowB) && R.rowB.fin && R.rowB.fin.line === 4.5, JSON.stringify(R.rowB));
 ok("started match, missing line and no ESPN game are not queued", R.late === false && R.noline === false && R.noespn === false && R.keys.length === 2);
 ok("one POST carries both rows and the queue empties", posts.length === 1 && posts[0].rows.length === 2 && R.sent.sent === 2 && R.left === 0, JSON.stringify(R.sent));
-ok("row carries model version and mode", posts[0] && posts[0].rows[0].mv && ["normal", "hard", "strong"].includes(posts[0].rows[0].mode), JSON.stringify(posts[0] && posts[0].rows[0]));
+ok("row carries model version and mode", posts[0] && posts[0].rows[0].mv && posts[0].rows[0].mode === "meetings-form-1", JSON.stringify(posts[0] && posts[0].rows[0]));
 const html = await page.evaluate(() => { g_afThresh = { thresholds: { leagues: {} }, changelog: [{ at: Date.now(), league: "USA - NFL", market: "225", from: 4, to: 3.5, action: "lowered", reason: "120 settled rows (60 NO PLAY)" }], counts: { "USA - NFL": { "225": { n: 120, plays: 60, noPlays: 60, status: "lowered" } } }, rules: { minRows: 50 }, tunedAt: Date.now() }; return changeLogHtml(); });
 ok("learner change log shows counts with NO PLAY rows and the change", /Learner change log/.test(html) && /120\/50/.test(html) && /4 → 3.5/.test(html) && /lowered/.test(html));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

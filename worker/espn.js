@@ -166,7 +166,7 @@ export function gamesOf(finals, tids, before) {
   return (finals || []).filter((r) => validFinal(r) && r.t < before && (want.has(r.h.id) || want.has(r.a.id)));
 }
 
-export const H2H_MAX = 5, H2H_SEASONS = 6;
+export const H2H_MAX = 10, H2H_SEASONS = 6;
 const seasonOf = (ms) => { const d = new Date(ms); return d.getUTCMonth() >= 2 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
 async function cachedJson(url, ttlS, fetchImpl) {
   const cache = typeof caches !== "undefined" && caches.default ? caches.default : null, ck = new Request("https://af-espn-cache.local/" + encodeURIComponent(url));

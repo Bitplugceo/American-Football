@@ -158,3 +158,8 @@ Where: `index.html`
 Before: With 5 meetings of which 2 ended on the line, 3 of the other 3 had to support the pick.  
 Now: Such a meeting is left out, as in the other engines: then 2 of 3 are enough. With fewer than two that decide, the rule is not applied.  
 Where: `index.html`
+
+**#38 Three modes, and none of them asks the recent form**  
+Before: The buttons gave three different answers for one game. The last ten games of both teams were shown but never decided. The meetings decided in totals only.  
+Now: Two modes only. Every page load and the background run start in Hard. Hard: 60% of the meetings (up to ten, inside the accepted seasons) AND 60% of the last ten games must back the pick, on the same market, line and side; one of them against it means no play. Fewer than two meetings that decide: the last ten games decide alone. A market of both teams asks both teams, a market of one team only that team. A game exactly on the line is left out; a team with fewer than five games that decide gives no pick. Normal only shows both checks, and the choice is never saved.  
+Where: `index.html`
