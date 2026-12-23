@@ -1,10 +1,12 @@
 /* The siren of Tracked Picks (Military Raid) in the real page: after one tap its message stands in plain sight below the header, in the list and in the report,
    and at the end it tells what came out. Made-up picks; no network. Run: node tests/raid-message-page.test.mjs */
-import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
+import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = process.env.RAID_PAGE || "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } };
 const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-await page.addInitScript(() => { const v = JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 }); for (const k of ["BB", "IH", "AF", "TN"]) for (const n of ["V1", "V2", "V3"]) localStorage.setItem(k + "_LOCK_TOKEN_" + n, v); });
+/* the page's own unlock key only, and only once: on a full phone a second write does not fit */
+const key = /"((?:BB|IH|AF|TN)_LOCK_TOKEN_V\d+)"/.exec(fs.readFileSync(fileURLToPath(file), "utf8"))[1];
+await page.addInitScript((k) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} }, key);
 await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.abort()));
 await page.goto(file); await page.waitForFunction(() => typeof triggerTrackerMilitaryRaid === "function"); await page.waitForTimeout(2500);
 await page.evaluate(() => { const o = document.getElementById("engineLockOverlay"); if (o) o.remove(); document.getElementById("trackerToggleBtn").click(); }); await page.waitForTimeout(700);
