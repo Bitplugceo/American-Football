@@ -34,7 +34,7 @@ jobs:
       - name: Line history (both bookmakers, final scores, clock)
         run: node tests/lines.test.mjs
       - name: Past seasons and the backtest
-        run: node tests/season-store.test.mjs && node tests/past-lines.test.mjs && node tests/honest.test.mjs && node tests/room.test.mjs && node tests/own.test.mjs
+        run: node tests/season-store.test.mjs && node tests/past-lines.test.mjs && node tests/honest.test.mjs && node tests/room.test.mjs && node tests/own.test.mjs && node tests/money.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
