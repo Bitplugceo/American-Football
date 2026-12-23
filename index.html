@@ -6027,7 +6027,8 @@ function renderTracker() {
     });
     sumEl.appendChild(bar);
   } catch (_afE) {}
-  const shownPicks = _af === "all" ? activePicks.slice() : activePicks.filter((p) => (_af === "auto") === _isAuto(p));
+  /* Design (owner's order of 23 Dec 2026): a pick that turned to NO PLAY leaves the table at once. It stays saved until its game starts, so it is back when its line is playable again. */
+  const shownPicks = activePicks.filter((p) => p.nowOff !== true && (_af === "all" || (_af === "auto") === _isAuto(p)));
   empty.style.display = shownPicks.length ? "none" : "block"; empty.textContent = archivedCount ? `No active picks. ${archivedCount} older-than-10-hour games are in Engine Report → Complete tracked-picks archive.` : "No tracked picks saved yet.";
   if (!shownPicks.length && activePicks.length) empty.textContent = _af === "auto" ? "No auto picks." : "No picks of your own in this window.";
   /* Design: pending, then live, then settled; newest game first; one game's picks stay together. */
@@ -8303,6 +8304,8 @@ function renderAllGames(dk, c) {
           if (predicted) return;
           var leg = results.filter(function (x) { return String(x && x.mk || x && x.marketKey || "").toLowerCase() === mk; })[0] || null;
           var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "CHECK FAILED" : g.status === "noline" ? "MARKET CLOSED" : g.status === "gone" ? "DROPPED" : g.status === "nodata" ? "NO MODEL DATA" : "NO PLAY";
+          /* Design (owner's order of 23 Dec 2026): NO PLAY is not in the table; it stands under ☰, as in the other engines. */
+          if (st === "NO PLAY" && ctx.fullView !== true) return;
           var reason = String(leg && (leg.no || leg.reason) || g.errorDetail || g.err || "");
           if (!leg && g.diagnostic) reason = String(g.diagnostic.stage || "failure") + " / " + String(g.diagnostic.code || "UNKNOWN") + ": " + String(g.diagnostic.message || reason);
           var line = leg && leg.line != null && isFinite(Number(leg.line)) ? afLineBoxValue(mk, leg.line) : (lines[mk] != null && isFinite(Number(lines[mk])) ? afLineBoxValue(mk, lines[mk]) : "—");
@@ -10432,7 +10435,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     var list = (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) ? g_tracker.picks : [];
     return list.filter(function (p) {
       var st = String((p && p.resultStatus) || "pending").toLowerCase();
-      return p && !p.lean && st !== "superseded" && st.indexOf("lean") !== 0 && !/^\s*(NO PLAY|NAN)?\s*$/i.test(String(p.pick || ""));
+      return p && p.nowOff !== true && !p.lean && st !== "superseded" && st.indexOf("lean") !== 0 && !/^\s*(NO PLAY|NAN)?\s*$/i.test(String(p.pick || ""));
     }).map(function (p) {
       var A = p.homeTeam || "Home team", B = p.awayTeam || "Away team";
       var st = String(p.resultStatus || "pending").toLowerCase();
