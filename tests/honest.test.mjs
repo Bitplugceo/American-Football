@@ -1,0 +1,23 @@
+/* The honest win chance on made-up bets: finds a real advantage and its size, finds nothing in luck, takes a lean out, knows no result early, goes live and back by itself. */
+import { walk, report, honestAt, lg, table, mean, RULE, DAY } from "../tools/honest-core.mjs";
+let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 700))); } };
+let seed = 5; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, sg = (x) => 1 / (1 + Math.exp(-x)), T0 = Date.UTC(2026, 0, 1), NOW = T0 + 200 * DAY;
+/* real: the share of our difference that is true; lean: added to every one of our numbers */
+const make = (n, real, lean = 0, from = T0, days = 200, k = "ft") => Array.from({ length: n }, (_, i) => { const x = (r() - 0.5) * 1.6, t = from + ((i + 0.5) * days * DAY) / n, p = sg(x + lean), side = p >= 0.5 ? 1 : -1; return { g: k + from + "-" + i, k, lg: "L" + (i % 3), t, at: t - 5 * 36e5, p, won: r() < sg(real * x) ? 1 : 0, play: Math.abs(x + lean) > 0.2, old: Math.max(p, 1 - p), side, v: "f1" }; });
+const half = walk(make(6000, 0.5), NOW), none = walk(make(6000, 0), NOW), lean = walk(make(6000, 0.5, 0.6), NOW);
+ok("half of our difference is true: the trust finds it", Math.abs(half.par.trust.ft - 0.5) < 0.15, half.par); ok("luck: nothing is trusted", none.par.trust.ft < 0.12, none.par); ok("a constant lean is seen and taken out", Math.abs(lean.par.lean.ft - 0.6) < 0.08 && Math.abs(lean.par.trust.ft - 0.5) < 0.17, lean.par);
+const cal = (W) => mean(W.judged.filter((x) => Math.max(x.h, 1 - x.h) > 0.54), (x) => (x.h >= 0.5 ? x.b.won - x.h : x.h - x.b.won)); ok("what it calls above 54% wins as often as called", Math.abs(cal(half).m) < 0.03 && cal(half).n > 300, cal(half));
+/* an absurd result later in time changes nothing before it */
+const a = make(400, 0.5), cut = a[200].t, wild = a.map((b) => (b.t > cut ? Object.assign({}, b, { won: 1 - b.won }) : b)), h1 = walk(a, NOW).judged.filter((x) => x.b.at <= cut), h2 = walk(wild, NOW).judged.filter((x) => x.b.at <= cut); ok("no game knows a later result", h1.length > 150 && h1.every((x, i) => x.h === h2[i].h));
+/* another line than the main one moves by our own curve */
+const P = { trust: { ft: 0 }, lean: {} }; ok("no trust: the main line is an even bet, a safer line is not", honestAt(P, "ft", "x", 0.62) === 0.5 && Math.abs(honestAt(P, "ft", "x", 0.62, 0.7) - sg(lg(0.7) - lg(0.62))) < 1e-12);
+/* the test: starts, goes live on 300 new games, stays, falls back, starts again with a new formula */
+const old = make(3000, 0.6, 0, T0, 100), start = T0 + 100 * DAY, A = report(old, null, "f1", start); ok("the first run starts the test and does not count old games", A.state === "TESTING" && A.test.n === 0 && /0 of 300/.test(A.needs[0]) && A.since === start && A.before.n > 1000, A.needs);
+seed = 11; const fresh = make(2500, 0.6, 0, start + DAY, 60), C = report(old.concat(fresh), A, "f1", start + 62 * DAY); ok("it goes live by itself after enough new games", C.state === "LIVE" && C.live === start + 62 * DAY && C.test.games >= 300 && C.log.length === 2 && C.test.score < 0.25, [C.state, C.needs, C.test]);
+const few = report(old.concat(fresh.slice(0, 200)), A, "f1", start + 6 * DAY); ok("not with too few", few.state === "TESTING" && /of 300/.test(few.needs[0]), few.needs);
+const luck = report(make(3000, 0, 0, T0, 100).concat(make(2500, 0, 0, start + DAY, 60)), A, "f1", start + 62 * DAY); ok("never on luck", luck.state === "TESTING", [luck.needs, luck.test]);
+seed = 21; const bad = make(1200, -1.6, 0, start + 63 * DAY, 10), D = report(old.concat(fresh, bad), C, "f1", start + 74 * DAY); ok("proved wrong later: back to testing, from zero", D.state === "TESTING" && D.live === null && D.since === start + 74 * DAY && D.test.n === 0 && /proved wrong/.test(D.log[2].why), [D.state, D.log]);
+ok("a new formula starts again", report(old, C, "f2", NOW).state === "TESTING" && report(old, C, "f2", NOW).since === NOW);
+const t = table(old.map((b) => Object.assign({}, b)), A); ok("the table counts what it says", t.games === 3000 && t.all.n === 3000 && t.play.n === old.filter((b) => b.play).length && t.out.some((x) => /^PLAY: \d+ of \d+ won/.test(x)) && t.out.some((x) => /L1: /.test(x)), t.out.slice(0, 5));
+ok("empty and open bets do no harm", table([], report([], null, "f", NOW)).games === 0 && report([Object.assign({}, old[0], { won: null })], null, "f", NOW).before.n === 0);
+console.log((fail ? "FAIL" : "PASS") + " honest chance: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
