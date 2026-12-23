@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), lines (the bookmakers' lines of past games), replay (play the past seasons again), rate (the numbers of the coming games), own (the saved predictions at the real lines), bench, fit (compare settings, only read), seen (what the line recorder has waiting, only reads), room (requests and storage used, only reads) or daily (all of it)"
+        description: "fill (read the past seasons), lines (the bookmakers' lines of past games), replay (play the past seasons again), rate (the numbers of the coming games), own (the saved predictions at the real lines), bench, fit (compare settings, only read), settings (every setting of a formula, for each market and league, only reads), seen (what the line recorder has waiting, only reads), room (requests and storage used, only reads) or daily (all of it)"
         required: false
         default: "daily"
       mode:
@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   # runs that only read may stand beside each other, runs that store wait for each other
-  group: backtest-${{ contains(fromJSON('["bench","facts","fit","own","room","seen"]'), github.event.inputs.what) && github.run_id || 'store' }}
+  group: backtest-${{ contains(fromJSON('["settings","bench","facts","fit","own","room","seen"]'), github.event.inputs.what) && github.run_id || 'store' }}
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +43,9 @@ jobs:
       - name: Read and store the bookmakers' lines of past games (ESPN and storage only)
         if: contains(fromJSON('["lines","daily"]'), env.WHAT)
         run: node tools/past-lines-job.mjs $W ${{ env.WHAT == 'daily' && '--max=2000' || '--max=9000' }}
+      - name: Every setting of a formula, for each market and league (only reads)
+        if: ${{ env.WHAT == 'settings' }}
+        run: node --max-old-space-size=6000 tools/settings-job.mjs
       - name: Compare the settings of the ratings (only reads)
         if: ${{ env.WHAT == 'bench' }}
         run: node tools/ratings-bench.mjs
