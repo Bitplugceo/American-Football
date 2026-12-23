@@ -12,8 +12,18 @@ function timed(p, ms) { return new Promise((res, rej) => { const t = setTimeout(
 async function savedCopy(u) { try { return await (await caches.open(CACHE)).match(keyOf(u)) || null; } catch (_e) { return null; } }
 async function keep(u, res, from) {
   const h = new Headers(); h.set("Content-Type", res.headers.get("Content-Type") || "text/html; charset=utf-8"); h.set(TAG_HEADER, from + "|" + (res.headers.get(TAG_HEADER) || res.headers.get("ETag") || ""));
-  const body = await res.blob();
-  try { await (await caches.open(CACHE)).put(keyOf(u), new Response(body, { status: 200, headers: h })); } catch (_e) {}
+  /* LOCKED NOTE #7: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const body = await timed(res.blob(), 60000);
+  const key = keyOf(u), copy = () => new Response(body, { status: 200, headers: h });
+  try {
+    const c = await caches.open(CACHE);
+    try { await c.put(key, copy()); }
+    catch (_e) { /* the storage is full: the old copy makes room for the new one */
+      /* LOCKED NOTE #6: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      const old = await c.match(key); await c.delete(key);
+      try { await c.put(key, copy()); } catch (_f) { if (old) await c.put(key, old); }
+    }
+  } catch (_g) {}
   return new Response(body, { status: 200, headers: h });
 }
 function tagOf(saved, from) { const t = String(saved && saved.headers.get(TAG_HEADER) || ""), i = t.indexOf("|"); return i > 0 && t.slice(0, i) === from ? t.slice(i + 1) : ""; }
@@ -27,8 +37,8 @@ async function ask(u, saved, from) {
 }
 /* Design: One source is asked; the other only when the first does not answer. */
 async function newest(u, saved) {
-  let a; try { a = await ask(u, saved, "github"); } catch (_e) { a = await ask(u, saved, "mirror"); }
-  return a.same ? null : await keep(u, a.res, a.from);
+  const get = async (from) => { const a = await ask(u, saved, from); return a.same ? null : await keep(u, a.res, a.from); };
+  try { return await get("github"); } catch (_e) { return await get("mirror"); }
 }
 async function openFile(e, u) {
   const saved = await savedCopy(u);

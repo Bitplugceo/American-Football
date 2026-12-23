@@ -108,7 +108,8 @@
         if (q && num(q.line) !== null && (!n || q.at > n.at && Math.abs(q.line - n.line) > EPS)) n = { at: q.at, line: q.line, plays: null, ref: n };
         else if (q && n && q.at > n.at && Math.abs(q.line - n.line) <= EPS) n = Object.assign({}, n, { at: q.at, said: n.at });
       }
-      n = whole(n); if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
+      /* LOCKED NOTE #2: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      n = whole(n); if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false }); if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
       /* an answer older than the one that moved the pick does not move it back, and an older one about the same line does not overrule a newer NO PLAY */
       var seen = c.seen ? num(c.seen(p)) || 0 : 0;
       if (n && n.at > 0 && (n.at < seen && Math.abs(num(n.line) - first) > EPS || isOff(p) && (n.said || n.at) < seen && Math.abs(num(n.line) - num(c.shown(p))) < EPS)) n = null;

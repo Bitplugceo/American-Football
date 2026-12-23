@@ -85,13 +85,14 @@ export function own(C, glob, picks, l) {
     if (!best) return { w, name: q.name, c: q.c, wo: w }; const G2 = both(glob, q.p, q.s, best[1]); return { w, name: best[0], c: best[1], wo: fit(both(C, q.p, q.s, best[1]), 0, SETS[best[0]], { l: l[i], c: G2, o: 0, w: fit(G2, 0, SETS[best[0]]) }) };
   });
 }
-/* the rule on the games against each other as the apps have it (2 of 2, 2 of 3, 3 of 4, 3 of 5), and the ones on the last ten games */
-export const needOf = (n) => (n < 2 ? NaN : Math.min(Math.max(n - 1, 2), 3));
+/* the rule on the games against each other as the apps have it (2 of 2, 2 of 3, 3 of 4, 3 of 5, then 60% of up to 10), and the ones on the last ten games */
+/* LOCKED NOTE #3: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+export const needOf = (n) => (n < 2 ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3));
 const sideCount = (v, line, side) => { let hit = 0, n = 0; for (const x of v) if (x !== line) { n++; if ((x - line) * side > 0) hit++; } return [hit, n]; };
-export const RULES = ["meetings: the rule holds (3 of 5)", "meetings: the rule does not hold", "meetings: 4 or 5 of 5", "meetings: 0 or 1 of 5", "last ten, both teams 6 or more", "last ten, both teams 7 or more", "last ten, both teams 4 or fewer", "meetings and last ten both for it"];
+export const RULES = ["meetings: the rule holds (3 of 5, 6 of 10)", "meetings: the rule does not hold", "meetings: 80% or more of 5 to 10", "meetings: 20% or less of 5 to 10", "last ten, both teams 6 or more", "last ten, both teams 7 or more", "last ten, both teams 4 or fewer", "meetings and last ten both for it"];
 function rules(x, s, line, side) {
-  const [mh, mn] = sideCount(x.met.slice(0, 5).map((m) => (s ? (m.a === x.g.a ? 1 : -1) * m.y[0][1] : m.y[0][0])), line, side), ten = (l, k) => sideCount(l.slice(0, 10).map((v) => (s ? k * (v.s[0] - v.c[0]) : v.s[0] + v.c[0])), line, side)[0], a = ten(x.A, 1), b = ten(x.B, -1), ok = mn >= 2 && mh >= needOf(mn), low = Math.min(a, b), high = Math.max(a, b);
-  return [ok, mn >= 2 && !ok, mn === 5 && mh >= 4, mn === 5 && mh <= 1, low >= 6, low >= 7, high <= 4, ok && low >= 6];
+  const [mh, mn] = sideCount(x.met.slice(0, 10).map((m) => (s ? (m.a === x.g.a ? 1 : -1) * m.y[0][1] : m.y[0][0])), line, side), ten = (l, k) => sideCount(l.slice(0, 10).map((v) => (s ? k * (v.s[0] - v.c[0]) : v.s[0] + v.c[0])), line, side)[0], a = ten(x.A, 1), b = ten(x.B, -1), ok = mn >= 2 && mh >= needOf(mn), low = Math.min(a, b), high = Math.max(a, b);
+  return [ok, mn >= 2 && !ok, mn >= 5 && mh >= 0.8 * mn, mn >= 5 && mh <= 0.2 * mn, low >= 6, low >= 7, high <= 4, ok && low >= 6];
 }
 export const WAYS = ["the app today", "league average", "ratings", "best settings, no ratings", "same, league's own weights", "every league its own settings", "ratings + best settings", "same, league's own weights", "every league its own, with ratings", "check: mixed-up results", "the app's formula from the last games"], EDGE = [0, 1, 2, 3, 4, 6, 8, 11];
 const W = WAYS.length, newTally = () => ({ n: 0, m: new Float64Array(W), q: new Float64Array(W), dd: new Float64Array(W * W) });

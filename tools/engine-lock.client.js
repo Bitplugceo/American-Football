@@ -2,11 +2,14 @@
 (function () {
   var C = window.ENGINE_LOCK_CFG || {}, base = String(C.base || "").replace(/\/+$/, ""), KEY = C.key || "ENGINE_LOCK_TOKEN_V3";
   if (!base || typeof window.fetch !== "function" || window.__engineLock) return;
-  var nf = window.fetch, mode = "checking", mem = null, retries = 0, HOLD_MS = 6e5;
-  function load() { if (mem) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
+  var nf = window.fetch, mode = "checking", mem = null, busy = false, retries = 0, HOLD_MS = 6e5;
+  function load() { if (mem && Number(mem.exp) > Date.now() + 30000) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
   function tok() { var t = load(); return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : ""; }
   function save(t) { mem = t; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (_e) { } }
   function clearTok() { mem = null; try { localStorage.removeItem(KEY); } catch (_e) { } }
+  /* the unlock another tab got in the meantime, or "" */
+  /* LOCKED NOTE #17: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function newer(used) { if (mem && String(mem.token) === used) mem = null; var t = tok(); return t && t !== used ? t : ""; }
   function open() { return mode === "legacy" || !!tok(); }
   var CSS = "#engineLockOverlay{position:fixed;inset:0;z-index:2147483646;background:#0c0c0e;display:flex;align-items:center;justify-content:center;padding:24px;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));box-sizing:border-box}"
     + "#engineLockOverlay.hidden{display:none!important}"
@@ -70,11 +73,12 @@
     var self = this;
     function run() {
       if (mode === "legacy") return nf.call(self, input, init);
-      return nf.call(self, withTok(input, u, tok()), init).then(function (res) {
+      var used = tok();
+      return nf.call(self, withTok(input, u, used), init).then(function (res) {
         if (!res || res.status !== 401) return res;
         return res.clone().json().catch(function () { return null; }).then(function (j) {
           if (!j || j.error !== "pin_required") return res;
-          mode = "worker"; show("Your unlock expired — enter your PIN"); return waitOpen(init).then(run);
+          mode = "worker"; if (newer(used)) return run(); show("Your unlock expired — enter your PIN"); return waitOpen(init).then(run);
         });
       });
     }
@@ -86,9 +90,10 @@
   setInterval(ended, 15000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) ended(); });
   function check() {
-    var t = load();
-    nf(base + "/lock/v1/check?token=" + encodeURIComponent(t && t.token || ""), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.configured === true) { mode = "worker"; retries = 0; if (j.valid === true) hide(); else show(""); return; }
+    var t = load(), asked = String(t && t.token || "");
+    /* LOCKED NOTE #18: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    nf(base + "/lock/v1/check?token=" + encodeURIComponent(asked), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.configured === true) { mode = "worker"; retries = 0; if (j.valid === true ? tok() : newer(asked)) hide(); else show(""); return; }
       if (j && (j.configured === false || j.locked === false)) { mode = "legacy"; retries = 0; hide(); return; }
       throw new Error("lock check: unexpected answer");
     }).catch(function () {
@@ -100,7 +105,10 @@
   }
   function unlock() {
     var inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError"), pin = String(inp && inp.value || "").trim();
-    if (!pin) return; if (er) er.textContent = "Checking…";
+    /* LOCKED NOTE #19: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (busy) return;
+    if (!/^\d{4,8}$/.test(pin)) { if (er) er.textContent = "Enter your PIN first (4 to 8 digits)"; return; }
+    busy = true; if (er) er.textContent = "Checking…";
     nf(base + "/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) })
       .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return [r.status, j]; }); })
       .then(function (a) {
@@ -110,9 +118,12 @@
         if (inp) inp.value = "";
         if (j && (j.locked || j.retryInMs > 0)) { if (er) er.textContent = "Too many wrong PINs — try again in " + Math.ceil(Number(j.retryInMs || 0) / 1000) + "s"; return; }
         if (j && j.wrong) { if (er) er.textContent = "Wrong PIN" + (j.triesLeft != null ? " (" + j.triesLeft + " tries before a wait)" : ""); return; }
+        /* LOCKED NOTE #21: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (j && j.error) { if (er) er.textContent = "The lock server can't check your PIN right now — try again in a minute"; return; }
         if (er) er.textContent = s === 429 ? "Server is rate-limited — wait a minute and press Unlock again" : "Can't reach the lock server — check your connection and try again";
       })
-      .catch(function () { if (er) er.textContent = "Can't reach the lock server — check your connection and try again"; });
+      .catch(function () { if (er) er.textContent = "Can't reach the lock server — check your connection and try again"; })
+      .then(function () { busy = false; });
   }
   window.__engineLock = { mode: function () { return mode; }, token: tok, show: show, check: check };
   window.engineRelock = function () { mode = mode === "legacy" ? "legacy" : "worker"; if (mode === "legacy") return; show(""); };

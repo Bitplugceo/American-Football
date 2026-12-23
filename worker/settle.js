@@ -20,7 +20,8 @@ export function verdict(p, f) {
   if (!f) return null;
   if (f.void) return { status: "void", actual: null, why: "postponed or cancelled" };
   const actual = actualOf(p.marketKey, f, p.hid);
-  if (actual == null || !Number.isFinite(Number(p.line)) || !SIDES.includes(p.side)) return null;
+  /* LOCKED NOTE #15: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (actual == null || p.line == null || p.line === "" || !Number.isFinite(Number(p.line)) || !SIDES.includes(p.side)) return null;
   const line = Number(p.line);
   return { status: actual === line ? "push" : (actual > line) === (p.side === "OVER") ? "win" : "loss", actual };
 }

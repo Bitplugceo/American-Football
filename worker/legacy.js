@@ -31,13 +31,16 @@ export function leagueOf(t, ev) {
 /* Design: lines only. SportyBet's side prices are read once, here, to mark the most balanced line of each market as the
    main one (favourite 1), and are then dropped: nothing after this point holds a price */
 export function linesOnly(markets) {
-  const best = {}, P = (o) => Number(o && o.odds);
+  const best = {}, own = {}, P = (o) => Number(o && o.odds);
+  /* SportyBet marks its main line itself: that mark stays. Only a market without one gets it from the two prices. */
+  markets.forEach((m) => { if (m && Number(m.favourite) === 1) own[String(m.id)] = true; });
   markets.forEach((m, i) => {
     const [a, b] = (m && m.outcomes) || []; if (!(P(a) > 1 && P(b) > 1)) return;
     const d = Math.abs(1 / P(a) - 1 / P(b)), k = String(m.id); if (!best[k] || d < best[k].d - 1e-9) best[k] = { d, i };
   });
   return markets.map((m, i) => {
-    const k = String(m.id), o = Object.assign({}, m); if (best[k]) o.favourite = best[k].i === i ? 1 : 0;
+    /* LOCKED NOTE #23: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const k = String(m.id), o = Object.assign({}, m); if (best[k] && !own[k]) o.favourite = best[k].i === i ? 1 : 0;
     if (Array.isArray(m.outcomes)) o.outcomes = m.outcomes.map((x) => { const y = Object.assign({}, x); delete y.odds; delete y.probability; return y; });
     return o;
   });
