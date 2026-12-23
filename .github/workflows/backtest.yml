@@ -61,6 +61,9 @@ jobs:
       - name: The numbers of the coming games, for the app (storage only)
         if: contains(fromJSON('["rate","daily"]'), env.WHAT)
         run: node tools/ratings-job.mjs $W
+      - name: Who plays tonight, and what a new absence is worth (box scores and storage only)
+        if: ${{ !cancelled() && contains(fromJSON('["players","daily"]'), env.WHAT) }}
+        run: node tools/players-job.mjs $W ${{ env.WHAT == 'daily' && '--max=400' || '--max=6000' }}
       - name: What the line recorder has waiting (only reads)
         if: ${{ env.WHAT == 'seen' }}
         run: node tools/lines-job.mjs
