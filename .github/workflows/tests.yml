@@ -52,6 +52,6 @@ jobs:
           node tests/names-page.test.mjs
           node tests/buffer-line.test.mjs
           node tests/results-view.test.mjs
-          node tests/early-settle-page.test.mjs && node tests/one-pick-page.test.mjs && node tests/lock-ended-page.test.mjs && node tests/ratings-page.test.mjs
+          node tests/early-settle-page.test.mjs && node tests/one-pick-page.test.mjs && node tests/raid-message-page.test.mjs && node tests/lock-ended-page.test.mjs && node tests/ratings-page.test.mjs
       - name: A full phone storage costs nothing (and the page tests once more on a full phone)
         run: node tests/full-phone-page.test.mjs

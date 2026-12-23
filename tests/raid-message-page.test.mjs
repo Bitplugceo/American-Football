@@ -1,5 +1,5 @@
 /* The siren of Tracked Picks (Military Raid) in the real page: after one tap its message stands in plain sight below the header, in the list and in the report,
-   and at the end it tells what came out. Made-up picks; no network. Run: node tests/raid-message.test.mjs */
+   and at the end it tells what came out. Made-up picks; no network. Run: node tests/raid-message-page.test.mjs */
 import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = process.env.RAID_PAGE || "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } };
