@@ -2155,6 +2155,12 @@ body.dark-mode.engine-alert .section {
   margin: 0;
   padding-bottom: 0;
 }
+/* LOCKED NOTE #34: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the raid message hangs below the header, so the header lies over the line of counts under it */
+.tracker-head,
+.tracker-head.v4-stick {
+  z-index: 21 !important;
+}
 .tracker-head {
   position: relative;
   display: flex;
@@ -3986,6 +3992,10 @@ body.dark-mode .tracker-analytics-section-head {
         style="
           position: absolute;
           left: 50%;
+          top: 100%;
+          z-index: 2;
+          padding: 2px 8px;
+          background: var(--tracker-head-bg);
           transform: translateX(-50%);
           font-size: 12px;
           font-weight: 900;
@@ -5690,11 +5700,19 @@ function afPurgeZombieKeys() {
   for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (!k || k === TRACKER_KEY || !/^AF_TRACKER_V\d+$/.test(k)) continue; try { const j = JSON.parse(localStorage.getItem(k) || "null"); const ps = (j && j.picks) || []; if (ps.every((p) => String(p && p.signature || "").trim() && have.has(p.signature))) { localStorage.removeItem(k); purged++; } } catch (_e) {} }
   return purged;
 }
+/* LOCKED NOTE #34: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the raid says what came out: how many picks were settled, and how many games that are over still wait for a score. */
+function raidResult(settled, picks, startOf) {
+  const now = Date.now(), waiting = picks.filter((p) => { const t = p ? Number(startOf(p)) : 0; return t > 0 && now - t > 4 * 36e5 && String(p.resultStatus || "pending").toLowerCase() === "pending"; }).length;
+  if (waiting && typeof navigator !== "undefined" && navigator.onLine === false) return "NO INTERNET ⚠️ try again";
+  return "RAID COMPLETE ⚡️ " + (settled ? settled + " settled" + (waiting ? ", " : "") : waiting ? "" : "all settled") + (waiting ? waiting + " waiting for a score" : "");
+}
 async function triggerTrackerMilitaryRaid() {
   if (g_militaryRaidInFlight) { raidLog("duplicate_tap_ignored", {}); return null; }
   g_militaryRaidInFlight = true;
   const statusEl = document.getElementById("trackerStatusLabel");
   const setStatus = (text, color) => { if (!statusEl) return; statusEl.textContent = text; statusEl.style.color = color || ""; };
+  const clearStatusLater = () => { const said = statusEl && statusEl.textContent; setTimeout(() => { if (statusEl && statusEl.textContent === said) setStatus("", ""); }, 6000); };
   try {
     setStatus("RAID IN PROGRESS ⚡️", "#ffcf73"); raidLog("raid_start", {});
     const countPending = () => g_tracker.picks.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").length;
@@ -5722,10 +5740,10 @@ async function triggerTrackerMilitaryRaid() {
     const after = { active: g_tracker.picks.filter((p) => !p.archived).length, archived: g_tracker.picks.filter((p) => !!p.archived).length, pending: countPending() };
     const summaryMsg = `Military Raid complete — ${report.zombieKeysPurged} zombie key(s) purged, ${report.settledThisPass} pick(s) force-settled, ${report.archivedThisPass} newly archived (${after.archived} total archived, ${after.active} active), ${report.liveGamesSynced} live game(s) synced` + (report.desyncsRepaired.length ? `, ${report.desyncsRepaired.length} count desync(s) repaired` : "") + (report.errors.length ? `, ${report.errors.length} stage(s) hit errors (see data)` : "") + ".";
     raidLog("raid_complete", Object.assign({ summary: summaryMsg, before, after }, report));
-    setStatus(report.errors.length ? "RAID DONE (warnings) ⚡️" : "RAID COMPLETE ⚡️", report.errors.length ? "#ffcf73" : "#4ade80");
-    setTimeout(() => setStatus("", ""), 2400);
+    setStatus(raidResult(report.settledThisPass, g_tracker.picks, (p) => { const v = Number(p.eventDate); return v > 0 ? v : Date.parse(p.eventDate); }), report.errors.length ? "#ffcf73" : "#4ade80");
+    clearStatusLater();
     return report;
-  } catch (fatalErr) { raidLog("raid_fatal", { error: fatalErr && fatalErr.message || String(fatalErr) }); setStatus("RAID FAILED ⚠️", "#ff6b6b"); setTimeout(() => setStatus("", ""), 2400); return null; }
+  } catch (fatalErr) { raidLog("raid_fatal", { error: fatalErr && fatalErr.message || String(fatalErr) }); setStatus("RAID FAILED ⚠️", "#ff6b6b"); clearStatusLater(); return null; }
   finally { g_militaryRaidInFlight = false; }
 }
 

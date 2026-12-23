@@ -332,5 +332,17 @@
   "has": [
    ", players (who plays tonight, from the box scores) or daily (fill, lines, replay, own, rate, players and room)\""
   ]
+ },
+ {
+  "n": 34,
+  "title": "The siren (Military Raid) seems to do nothing",
+  "was": "The message had room for a few words only, stood beside the buttons and said complete without telling what came out.",
+  "now": "The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet.",
+  "file": "index.html",
+  "has": [
+   "function raidResult(settled, picks, startOf) {",
+   ".tracker-head,\n.tracker-head.v4-stick {\n  z-index: 21 !important;",
+   "setStatus(raidResult(report.settledThisPass, "
+  ]
  }
 ]

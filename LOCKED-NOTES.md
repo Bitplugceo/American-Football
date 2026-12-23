@@ -138,3 +138,8 @@ Where: `index.html`
 **#33 The menu of the backtest leaves out one choice and promises too much for another**  
 Now: The menu names every choice and what daily really does.  
 Where: `.github/workflows/backtest.yml`
+
+**#34 The siren (Military Raid) seems to do nothing**  
+Before: The message had room for a few words only, stood beside the buttons and said complete without telling what came out.  
+Now: The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet.  
+Where: `index.html`
