@@ -64,6 +64,8 @@ export default {
 /* Design: The numbers of the coming games, with both teams' last games and meetings (tools/ratings-job.mjs writes the file every day). It goes out as it is stored, so it costs no computing time. */
 async function ratingsRoute(request, env) {
   if (request.method !== "GET") return json({ ok: false, error: "method_not_allowed" }, 405);
+  /* ?brain=1: how far the private brain is with its own test, totals only */
+  if (new URL(request.url).searchParams.get("brain") === "1") { const b = hasStore(env) ? await env.TT_BUCKET.get("brain/v1/football/status.json") : null; return b ? new Response(b.body, { headers: Object.assign({}, CORS, { "Content-Type": "application/json", "Cache-Control": "private, max-age=300" }) }) : json({ ok: false, error: "no_status_yet" }, 404); }
   const o = hasStore(env) ? await env.TT_BUCKET.get(PREFIX + "seasons/next.json.gz") : null; if (!o) return json({ ok: false, error: "no_ratings_yet" }, 404);
   const plain = new URL(request.url).searchParams.get("plain") === "1";
   return new Response(plain ? o.body.pipeThrough(new DecompressionStream("gzip")) : o.body, { headers: Object.assign({}, CORS, { "Content-Type": plain ? "application/json" : "application/gzip", "Cache-Control": "private, max-age=3600" }) });

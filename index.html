@@ -5670,6 +5670,11 @@ function changeLogHtml() {
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Mkt</th><th>Settled rows</th><th>Plays</th><th>NO PLAY</th><th>Min edge</th><th>Status</th></tr>${crow || '<tr><td colspan="7">No settled learning rows yet. Every prediction on a SportyBet line is collected from now on.</td></tr>'}</table></div>
   <div class="tracker-report-table-wrap" style="margin-top:8px"><table class="tracker-report-table"><tr><th>When</th><th>League</th><th>Mkt</th><th>Edge</th><th>Action</th><th>Why</th></tr>${rows || '<tr><td colspan="6">No changes yet.</td></tr>'}</table></div>`;
 }
+/* Design: how far the private brain on the server is with its own test (shared/brain-watch.js); it changes no pick */
+function brainHtml() {
+  let R = []; try { R = window.engineBrain.rows(); } catch (_e) { return ""; }
+  return `<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">The brain on the server</div></div><div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afBrainTable">${R.map(([a, b]) => `<tr><td>${escapeHtml(a)}</td><td>${escapeHtml(b)}</td></tr>`).join("")}</table></div>`;
+}
 /* Design: every finished prediction of the engine, played or not, at the bookmaker's own main line; made on the server every day (tools/own-job.mjs) */
 function ownGamesHtml() {
   const O = (afRatings.state.file || {}).own; if (!O) return ""; const pc = (x) => (100 * x).toFixed(1) + "%", tl = (t) => (t && t.n ? `${t.won} of ${t.n} won (${pc(t.share)}, ${t.games} games)` : "none yet"), C = O.now;
@@ -5681,7 +5686,7 @@ function configHtml() {
     return `<tr><td>${E(l.name)}</td><td>${N ? N.n : "–"}</td><td>${N ? f1(N.avgTotal) + " ± " + f1(N.sdTotal) : "–"}</td><td>${N ? f1(N.avgH1) + " ± " + f1(N.sdH1) : "–"}</td><td>${N ? f1(N.avgTeam) + " ± " + f1(N.sdTeam) : "–"}</td><td>${N ? f1(N.homeEdge) + " (sd " + f1(N.sdMargin) + ")" : "–"}</td>${AF_ACTIVE_MARKETS.map((mk) => `<td>±${E(String(effectiveEdge(L, mk)))}</td>`).join("")}</tr>`; }).join("");
   return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%, Strong 54%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
-  ${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
+  ${brainHtml()}${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
 }
 function _escapeEngineErrorHtml(s) { return escapeHtml(String(s == null ? "" : s)); }
@@ -10348,6 +10353,38 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   }
   window.installResultsView({ storageKey: "af_results_leagues_v1", rows: rows });
 })();
+</script>
+<script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return AF_WORKER_URL; }, path: "/af/ratings" };
+/* === BRAIN-WATCH BEGIN === */
+/* Design: How far the brain is. The private brain (tools/brain-open.mjs) runs on the server every hour and leaves a few totals about itself; the Learning page shows them, so its owner can
+   follow its test. Nothing here touches a prediction. The same file stands in all four engines: shared/brain-watch.js, copied into the page as it is.
+   window.BRAIN_WATCH_CFG = { base: a function that gives the server's address, path: the engine's own route }     window.engineBrain.rows() -> [[name, text], ...] as plain text */
+(function () {
+  "use strict";
+  var EVERY = 30 * 6e4, AGAIN = 6e4, OLD = 5 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
+  function pull(force) {
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    busy = (async function () {
+      var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+      try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
+      catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+      return st.file;
+    })();
+    return busy;
+  }
+  var num = function (x) { return Number(x || 0).toLocaleString(); }, pts = function (x) { return (x > 0 ? "+" : "") + (100 * x).toFixed(1); }, when = function (t) { return new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+  function rows() {
+    pull(false); var f = st.file; if (!f) return [["Brain", st.error && !/HTTP 40[13]/.test(st.error) ? "could not be read from the server (" + st.error + ")" : "being read from the server; open this page again in a moment"]];
+    var live = f.state === "LIVE", out = [["Brain", (live ? "PROVEN on its own test picks" : "TESTING itself, nothing is proven yet") + ". It changes no pick you see."], ["Games with a finished test pick", num(f.games) + " of " + num(f.need)]];
+    out.push(["Games learnt with lines to the end", num(f.learnt) + (f.learnt < f.enough ? " (it needs " + num(f.enough) + " before it makes test picks)" : "")]);
+    if (f.picks > 0) out.push(["Finished test picks", num(f.picks) + (f.graded > 0 ? "; won " + num(f.won) + " of " + num(f.graded) + " (" + (100 * f.won / f.graded).toFixed(1) + "%)" : "")]); if (f.gain !== null && f.gain !== undefined) out.push(["Better than the bookmaker's own chance by", pts(f.gain) + " ±" + (100 * (f.se || 0)).toFixed(1) + " points (it needs +" + (100 * f.goal).toFixed(1) + ")"]);
+    out.push(["Test picks waiting for their game", num(f.waiting)]); if (f.ideas) out.push(["Patterns it looks for in past games", num(f.ideas.tried) + " tried, " + num(f.ideas.testing) + " in their last test on new games, " + num(f.ideas.live) + " proven"]);
+    out.push(["Last run", when(f.at) + (Date.now() - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
+  }
+  window.engineBrain = { state: st, pull: pull, rows: rows };
+  if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 6000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
+})();
+/* === BRAIN-WATCH END === */
 </script>
 </body>
 </html>
