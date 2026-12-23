@@ -47,6 +47,11 @@ await page.evaluate(async ([KEY, BIG]) => { localStorage.setItem(KEY, "learnt");
 const noNote = await raw(N + "_PHONE_ROOM_V1"); await open(); const same = await page.evaluate(() => window.__seen); await closed(); await open(); const later = await page.evaluate(() => window.__seen);
 await closed(); await page.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i--) if (/^OTHER_/.test(localStorage.key(i))) localStorage.removeItem(localStorage.key(i)); }); await open(); const roomy = await page.evaluate(() => window.__seen); await closed(); await context.clearCookies();
 ok("a phone that was full from the first day keeps what was learned: same tab, app closed, and after room was made", noNote === null && [same, later, roomy].every((x) => x && x[0] === "learnt" && x[1] === 9e5), { noNote, same, later, roomy });
+/* found on 23 Dec 2026: the old copy went before the large storage had the new one, so an app closed in that split second lost the setting */
+await page.evaluate(([KEY]) => { localStorage.clear(); localStorage.setItem(KEY, "before " + "n".repeat(5e3)); }, [KEY]); await brim("OTHER_"); await open();
+const quick = await page.evaluate(async ([KEY]) => { const f = document.createElement("iframe"); f.src = "about:blank"; document.body.appendChild(f); const S = f.contentWindow.Storage.prototype, there = () => String(S.getItem.call(localStorage, KEY)).slice(0, 6); localStorage.setItem(KEY, "after " + "n".repeat(9e3)); const at = there(), now = localStorage.getItem(KEY).slice(0, 5); await window.phoneRoom.flush(); return { at, now, later: there() }; }, [KEY]);
+await closed(); await open(); quick.next = (await page.evaluate(() => window.__seen))[0]; await closed(); await page.evaluate(() => localStorage.clear()); await context.clearCookies();
+ok("the old copy of a setting stays until the new one is safe", quick.at === "before" && quick.now === "after" && quick.later === "null" && quick.next === "after ", quick);
 await open(); ok("then the note is back and a start does not wait", (await raw(N + "_PHONE_ROOM_V1")) !== null && (await page.evaluate(() => window.phoneRoom.status().waited)) === false);
 ok("no error on the page", errors.length === 0, errors.slice(0, 3)); await browser.close();
 

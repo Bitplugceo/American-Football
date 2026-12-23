@@ -17,7 +17,8 @@
   var COPIES = /^(BB_PWA_WORKSPACE_V2|BB_PWA_CONTINUITY_V1|BB_SP_LIST_CACHE_V2|BB_LAST20_V1|BB_NET_FAILS_V2|BB_ERR_NOTES_V2|IH_SP_LIST_CACHE_V1|IH_SR_HOCKEY_LEAGUES_V1|IH_ADV_CACHE_V1|AF_SAVED_PRED_V1|AF_THRESH_CACHE_V1|AF_LEAGUE_TRUST_V1|TN_SAVED_PRED_V1|TN_LEAGUE_TRUST_V1|TN_MIN_EDGE_V1)$/;
   var set = P.setItem, get = P.getItem, rem = P.removeItem, clr = P.clear, has = Object.prototype.hasOwnProperty, AGAIN_MS = 15000;
   /* over: values that stand in the large storage only, at: when each was written; todo: keys to write or delete there; fresh: keys written or removed since the start */
-  var over = {}, at = {}, todo = {}, fresh = {}, dbP = null, timer = null, tries = 0, hold = false, st = { ready: false, full: 0, room: 0, waited: false, error: "" };
+  /* safe: values that the large storage has confirmed, by their time */
+  var over = {}, at = {}, todo = {}, fresh = {}, safe = {}, dbP = null, timer = null, tries = 0, hold = false, st = { ready: false, full: 0, room: 0, waited: false, error: "" };
 
   function open() {
     if (!dbP) dbP = new Promise(function (res) {
@@ -62,24 +63,27 @@
   function write(txt) {
     try { set.call(ls, NAME, txt + new Array(Math.max(1, 1500 - txt.length)).join(" ")); return true; } catch (_e) {}
     try { set.call(ls, NAME, txt); return true; } catch (_e) {}
-    return Object.keys(note.k).some(function (k) { if (get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
+    /* Design: the small copy of a value makes room for the note only after the large storage has confirmed the newer one. It used to go before that, and an app closed in that split second lost the setting. */
+    return Object.keys(note.k).some(function (k) { if (safe[k] !== note.k[k] || get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
   function tab(k, v) { try { if (!ss) return; rem.call(ss, NAME + "|" + k); if (v != null) set.call(ss, NAME + "|" + k, at[k] + "|" + v); } catch (_e) {} }
   function keep(k, v, t) { over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
-  function drop(k) { delete over[k]; todo[k] = 1; tab(k, null); }
+  function drop(k) { delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
   function later(ms) { if (!timer) timer = setTimeout(flush, ms || 60); }
   function flush() {
     if (timer) clearTimeout(timer); timer = null;
-    var ks = Object.keys(todo); if (!ks.length) return Promise.resolve(true); todo = {};
+    var ks = Object.keys(todo), put = {}; if (!ks.length) return Promise.resolve(true); todo = {};
     return open().then(function (d) {
       if (!d) throw new Error("the large storage did not open");
       return new Promise(function (res, rej) {
         var t = d.transaction("kv", "readwrite"), s = t.objectStore("kv");
-        ks.forEach(function (k) { if (has.call(over, k)) s.put(over[k], k); else s.delete(k); });
+        ks.forEach(function (k) { if (has.call(over, k)) { s.put(over[k], k); put[k] = at[k]; } else s.delete(k); });
         t.oncomplete = function () { res(true); }; t.onerror = t.onabort = function () { rej(t.error || new Error("the large storage refused a value")); };
       });
-    }).then(function () { tries = 0; st.error = ""; return true; }, function (e) {
+    }).then(function () {
+      tries = 0; st.error = ""; var big = false; Object.keys(put).forEach(function (k) { if (has.call(over, k) && at[k] === put[k]) { safe[k] = at[k]; big = true; } }); if (big && !hold) mark(); return true;
+    }, function (e) {
       st.error = String(e && e.message || e); ks.forEach(function (k) { todo[k] = 1; }); if (++tries < 6) later(2000 * tries); return false;
     });
   }
@@ -131,8 +135,10 @@
     all.forEach(function (x) {
       var k = x[0]; if (fresh[k]) { if (!has.call(over, k)) todo[k] = 1; return; }
       if (!has.call(over, k) && !has.call(note.k, k) && get.call(ls, k) != null) { todo[k] = 1; return; }
-      var v = has.call(over, k) ? over[k] : x[1]; try { set.call(ls, k, v); drop(k); } catch (_e) { if (!has.call(over, k)) keep(k, v, at[k]); }
+      var v = has.call(over, k) ? over[k] : x[1]; try { set.call(ls, k, v); drop(k); } catch (_e) { if (!has.call(over, k)) keep(k, v, at[k]); if (over[k] === x[1]) safe[k] = at[k]; }
     });
+    /* a value that only this tab still has goes to the large storage now */
+    Object.keys(over).forEach(function (k) { if (safe[k] !== at[k]) todo[k] = 1; });
     mark(); if (Object.keys(todo).length) later(); st.ready = true; return true;
   }).catch(function (e) { st.ready = true; st.error = String(e && e.message || e); return false; });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); }); window.addEventListener("pagehide", flush);
@@ -5642,13 +5648,18 @@ function changeLogHtml() {
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Mkt</th><th>Settled rows</th><th>Plays</th><th>NO PLAY</th><th>Min edge</th><th>Status</th></tr>${crow || '<tr><td colspan="7">No settled learning rows yet. Every prediction on a SportyBet line is collected from now on.</td></tr>'}</table></div>
   <div class="tracker-report-table-wrap" style="margin-top:8px"><table class="tracker-report-table"><tr><th>When</th><th>League</th><th>Mkt</th><th>Edge</th><th>Action</th><th>Why</th></tr>${rows || '<tr><td colspan="6">No changes yet.</td></tr>'}</table></div>`;
 }
+/* Design: every finished prediction of the engine, played or not, at the bookmaker's own main line; made on the server every day (tools/own-job.mjs) */
+function ownGamesHtml() {
+  const O = (afRatings.state.file || {}).own; if (!O) return ""; const pc = (x) => (100 * x).toFixed(1) + "%", tl = (t) => (t && t.n ? `${t.won} of ${t.n} won (${pc(t.share)}, ${t.games} games)` : "none yet"), C = O.now;
+  return `<div class="tracker-analytics-heading" style="margin-top:12px" id="afOwnGames"><div class="tracker-analytics-title">The engine's own games at the bookmaker's main line</div><div class="tracker-analytics-subtitle">Played: ${tl(O.play)}. Played and not played together: ${tl(O.all)}.${C && C.n ? ` The formula of today called ${pc(C.called)} and won ${pc(C.won)} of ${C.n}.` : ""} ${O.games < 300 ? `Too few games to believe it yet (${O.games} of 300).` : "Enough games to believe the big numbers."}</div></div>`;
+}
 function configHtml() {
   const E = escapeHtml, f1 = (v) => (isFiniteVal(v) ? Number(v).toFixed(1) : "–");
   const rows = AF_LEAGUE_LIST.map((l) => { const N = leagueStats(l), L = Object.assign({ league: l.name, key: l.key }, N || {});
     return `<tr><td>${E(l.name)}</td><td>${N ? N.n : "–"}</td><td>${N ? f1(N.avgTotal) + " ± " + f1(N.sdTotal) : "–"}</td><td>${N ? f1(N.avgH1) + " ± " + f1(N.sdH1) : "–"}</td><td>${N ? f1(N.avgTeam) + " ± " + f1(N.sdTeam) : "–"}</td><td>${N ? f1(N.homeEdge) + " (sd " + f1(N.sdMargin) + ")" : "–"}</td>${AF_ACTIVE_MARKETS.map((mk) => `<td>±${E(String(effectiveEdge(L, mk)))}</td>`).join("")}</tr>`; }).join("");
   return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%, Strong 54%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
-  <div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
+  ${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
 }
 function _escapeEngineErrorHtml(s) { return escapeHtml(String(s == null ? "" : s)); }

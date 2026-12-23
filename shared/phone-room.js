@@ -12,7 +12,8 @@
   var COPIES = /^(BB_PWA_WORKSPACE_V2|BB_PWA_CONTINUITY_V1|BB_SP_LIST_CACHE_V2|BB_LAST20_V1|BB_NET_FAILS_V2|BB_ERR_NOTES_V2|IH_SP_LIST_CACHE_V1|IH_SR_HOCKEY_LEAGUES_V1|IH_ADV_CACHE_V1|AF_SAVED_PRED_V1|AF_THRESH_CACHE_V1|AF_LEAGUE_TRUST_V1|TN_SAVED_PRED_V1|TN_LEAGUE_TRUST_V1|TN_MIN_EDGE_V1)$/;
   var set = P.setItem, get = P.getItem, rem = P.removeItem, clr = P.clear, has = Object.prototype.hasOwnProperty, AGAIN_MS = 15000;
   /* over: values that stand in the large storage only, at: when each was written; todo: keys to write or delete there; fresh: keys written or removed since the start */
-  var over = {}, at = {}, todo = {}, fresh = {}, dbP = null, timer = null, tries = 0, hold = false, st = { ready: false, full: 0, room: 0, waited: false, error: "" };
+  /* safe: values that the large storage has confirmed, by their time */
+  var over = {}, at = {}, todo = {}, fresh = {}, safe = {}, dbP = null, timer = null, tries = 0, hold = false, st = { ready: false, full: 0, room: 0, waited: false, error: "" };
 
   function open() {
     if (!dbP) dbP = new Promise(function (res) {
@@ -57,24 +58,27 @@
   function write(txt) {
     try { set.call(ls, NAME, txt + new Array(Math.max(1, 1500 - txt.length)).join(" ")); return true; } catch (_e) {}
     try { set.call(ls, NAME, txt); return true; } catch (_e) {}
-    return Object.keys(note.k).some(function (k) { if (get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
+    /* Design: the small copy of a value makes room for the note only after the large storage has confirmed the newer one. It used to go before that, and an app closed in that split second lost the setting. */
+    return Object.keys(note.k).some(function (k) { if (safe[k] !== note.k[k] || get.call(ls, k) == null) return false; rem.call(ls, k); try { set.call(ls, NAME, txt); return true; } catch (_f) { return false; } });
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
   function tab(k, v) { try { if (!ss) return; rem.call(ss, NAME + "|" + k); if (v != null) set.call(ss, NAME + "|" + k, at[k] + "|" + v); } catch (_e) {} }
   function keep(k, v, t) { over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
-  function drop(k) { delete over[k]; todo[k] = 1; tab(k, null); }
+  function drop(k) { delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
   function later(ms) { if (!timer) timer = setTimeout(flush, ms || 60); }
   function flush() {
     if (timer) clearTimeout(timer); timer = null;
-    var ks = Object.keys(todo); if (!ks.length) return Promise.resolve(true); todo = {};
+    var ks = Object.keys(todo), put = {}; if (!ks.length) return Promise.resolve(true); todo = {};
     return open().then(function (d) {
       if (!d) throw new Error("the large storage did not open");
       return new Promise(function (res, rej) {
         var t = d.transaction("kv", "readwrite"), s = t.objectStore("kv");
-        ks.forEach(function (k) { if (has.call(over, k)) s.put(over[k], k); else s.delete(k); });
+        ks.forEach(function (k) { if (has.call(over, k)) { s.put(over[k], k); put[k] = at[k]; } else s.delete(k); });
         t.oncomplete = function () { res(true); }; t.onerror = t.onabort = function () { rej(t.error || new Error("the large storage refused a value")); };
       });
-    }).then(function () { tries = 0; st.error = ""; return true; }, function (e) {
+    }).then(function () {
+      tries = 0; st.error = ""; var big = false; Object.keys(put).forEach(function (k) { if (has.call(over, k) && at[k] === put[k]) { safe[k] = at[k]; big = true; } }); if (big && !hold) mark(); return true;
+    }, function (e) {
       st.error = String(e && e.message || e); ks.forEach(function (k) { todo[k] = 1; }); if (++tries < 6) later(2000 * tries); return false;
     });
   }
@@ -126,8 +130,10 @@
     all.forEach(function (x) {
       var k = x[0]; if (fresh[k]) { if (!has.call(over, k)) todo[k] = 1; return; }
       if (!has.call(over, k) && !has.call(note.k, k) && get.call(ls, k) != null) { todo[k] = 1; return; }
-      var v = has.call(over, k) ? over[k] : x[1]; try { set.call(ls, k, v); drop(k); } catch (_e) { if (!has.call(over, k)) keep(k, v, at[k]); }
+      var v = has.call(over, k) ? over[k] : x[1]; try { set.call(ls, k, v); drop(k); } catch (_e) { if (!has.call(over, k)) keep(k, v, at[k]); if (over[k] === x[1]) safe[k] = at[k]; }
     });
+    /* a value that only this tab still has goes to the large storage now */
+    Object.keys(over).forEach(function (k) { if (safe[k] !== at[k]) todo[k] = 1; });
     mark(); if (Object.keys(todo).length) later(); st.ready = true; return true;
   }).catch(function (e) { st.ready = true; st.error = String(e && e.message || e); return false; });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flush(); }); window.addEventListener("pagehide", flush);
