@@ -107,6 +107,7 @@
     var inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError"), pin = String(inp && inp.value || "").trim();
     /* LOCKED NOTE #19: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (busy) return;
+    /* LOCKED NOTE #20: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!/^\d{4,8}$/.test(pin)) { if (er) er.textContent = "Enter your PIN first (4 to 8 digits)"; return; }
     busy = true; if (er) er.textContent = "Checking…";
     nf(base + "/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) })

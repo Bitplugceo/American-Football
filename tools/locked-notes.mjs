@@ -11,8 +11,8 @@ export function check(notes = load()) {
   const bad = [], files = new Map();
   const text = (f) => { if (!files.has(f)) files.set(f, fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null); return files.get(f); };
   notes.forEach((x, i) => {
-    if (x.n !== notes[0].n + i) bad.push(`#${x.n}: the numbers must follow each other`);
-    if (!x.title || !x.now || !(x.has || x.gone || []).length) bad.push(`#${x.n}: a note needs a title, what holds now, and a text to check`);
+    if (x.n !== i + 1) bad.push(`#${x.n}: the numbers must run from #1 without a gap`);
+    if (!x.title || !x.was || !x.now || !(x.has || x.gone || []).length) bad.push(`#${x.n}: a note needs a title, what was wrong, what holds now, and a text to check`);
     const t = text(x.file);
     if (t == null) { bad.push(`#${x.n}: ${x.file} is missing`); return; }
     (x.has || []).forEach((k) => { if (!t.includes(k)) bad.push(`#${x.n} ${x.title}: the fix is no longer in ${x.file}: ${k.slice(0, 90)}`); });

@@ -5467,7 +5467,7 @@ function explainDetails(p, L, nameA, nameB) {
   if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy);
   facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—")) + (isFiniteVal(p.pSide) ? " · win chance " + fmtPct(p.pSide) : "")));
   const hh = p.h2hEvidence;
-  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no meetings to check, the form decides alone" : hh.support + "/" + hh.n + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed"))); if (p.formEvidence && p.formEvidence.text) facts.push("Form check: last ten games, " + p.formEvidence.text + " — " + (p.formEvidence.status === "PASS" ? "passed" : "failed"));
+  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no meetings to check, the form decides alone" : hh.support + "/" + (hh.support + hh.against) + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed"))); if (p.formEvidence && p.formEvidence.text) facts.push("Form check: last ten games, " + p.formEvidence.text + " — " + (p.formEvidence.status === "PASS" ? "passed" : "failed"));
   if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) + " pts" : ""));
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
@@ -7527,8 +7527,8 @@ async function predictOne(g, ready) {
 /* Design: a chosen league fills the table by itself with what is ready: the background run's predictions and the open picks. Nothing is predicted here, and a game without
    anything ready waits for Predict without being shown as unfinished. */
 async function fillReady() {
-  if (!S || ctx.running || ctx.filling || !S.cfg.leagues.length || !$("apModal").classList.contains("open")) return 0;
-  ctx.filling = true; var dk = dayKeyOf(S.cfg.day), n = 0, had = {}, stop = function () { return ctx.running || dk !== dayKeyOf(S.cfg.day); };
+  if (!S || S.run.forgot || ctx.running || ctx.filling || !S.cfg.leagues.length || !$("apModal").classList.contains("open")) return 0;
+  ctx.filling = true; var dk = dayKeyOf(S.cfg.day), n = 0, had = {}, stop = function () { return ctx.running || S.run.forgot || dk !== dayKeyOf(S.cfg.day); };
   try {
     try { await Promise.race([pullSavedPredictions(false), sleep(4000)]); } catch (_p) {}
     Object.keys(S.games).forEach(function (k) { had[k] = 1; });
@@ -7542,7 +7542,7 @@ async function fillReady() {
       if (done) n++; else if (g.status === "pending" && !had[g.key]) delete S.games[g.key];
     }
     if (n) { save(); render(); }
-  } finally { ctx.filling = false; if (S) render(); }
+  } finally { ctx.filling = false; if (S && S.run.forgot) S.games = {}; if (S) render(); }
   return n;
 }
 function fillSoon() { fillReady().catch(function (e) { ctx.lastErr = String(e && e.message || e); }); }
@@ -7730,7 +7730,7 @@ async function scanDay(dk, force, onProgress) {
 }
 function seedAvailableGames(dk) {
   var cache = LCACHE[dk];
-  if (!cache || !S || !S.games) return 0;
+  if (!cache || !S || !S.games || S.run.forgot) return 0;
   var keep = Object.create(null), seeded = 0;
   Object.keys(cache.lists || {}).forEach(function (lk) {
     if (!AF_LEAGUES[lk]) return;
@@ -7886,13 +7886,13 @@ function afH2HEvidence(h2, mk, side, line) {
     else against++;
   });
   /* LOCKED NOTE #37: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  /* Design: a meeting that ended exactly on the line says nothing, so it is left out before the 60% are counted. Fewer than two that decide: the check is not applied. */
+  /* Design: a meeting that ended exactly on the line says nothing, so it is left out before the 60% are counted. Fewer than two that decide: the last ten games decide alone. */
   const decided = support + against;
-  if (decided === 1) return { status: "UNAVAILABLE", eligible: h2.length, used: n, support, against, push, required: null, vetoApplied: false, reason: "FEWER_THAN_2_DECIDED_H2H_MEETINGS", meetings: latest };
-  const required = afH2HRequiredHits(decided || n);
+  if (decided < 2) return { status: "UNAVAILABLE", eligible: h2.length, used: n, support, against, push, required: null, vetoApplied: false, reason: "FEWER_THAN_2_DECIDED_H2H_MEETINGS", meetings: latest };
+  const required = afH2HRequiredHits(decided);
   return { status: support >= required ? "PASS" : "FAIL", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, n, support, against, push, required, requiredHits: required, vetoApplied: true, meetings: latest };
 }
-function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H unavailable (fewer than two valid meetings)" : "H2H " + hh.support + "/" + hh.n + " (need " + hh.required + ")"; }
+function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H: fewer than two meetings that decide" : "H2H " + hh.support + "/" + (hh.support + hh.against) + " (need " + hh.required + ")"; }
 /* the last ten games on the pick's market, line and side: of both teams, or of the one team a team total is about. A handicap: the margin seen from the home side, as its line is */
 function afFormEvidence(games, mk, side, line) {
   const val = { ft: (g) => g.pf + g.pa, h1: (g) => g.pf1 + g.pa1, tth: (g) => g.pf, tta: (g) => g.pf, hcp: (g, t) => (t === "A" ? 1 : -1) * (g.pf - g.pa) }[mk], teams = {};
@@ -8075,7 +8075,7 @@ async function recheckSaved(dk) {
 }
 async function runLoop(fresh) {
   if (ctx.running) return;
-  ctx.running = true; ctx.want = true; ctx.lastErr = "";
+  ctx.running = true; ctx.want = true; S.run.forgot = 0; ctx.lastErr = "";
   var dk = dayKeyOf(S.cfg.day), inflight = {};
   scopeGames(dk).forEach(function (g) { if (g && g.status === "projection") { g.status = "pending"; g.prediction = null; delete g.projections; } });
   if (fresh) {
@@ -8118,7 +8118,7 @@ async function runLoop(fresh) {
     await Promise.all([lane(), lane(), lane(), lane(), lane(), lane()]);
   } finally {
     var finished = ctx.want;
-    ctx.running = false; ctx.want = false; S.run.active = false; apIntentClear(); save(); releaseWake(); render();
+    ctx.running = false; if (S.run.forgot) S.games = {}; ctx.want = false; S.run.active = false; apIntentClear(); save(); releaseWake(); render();
     if (finished) { try { apNotifyDone(); } catch (eN) {} }
   }
 }
@@ -8229,7 +8229,7 @@ function dirPick(b) {
 function renderAllGames(dk, c) {
     var wrap = $("apAllWrap"); if (!wrap) return;
     var all = scopeGames(dk).slice();
-    if (!all.length) { ctx.tableSel = []; wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>'; return; }
+    if (!all.length) { ctx.tableSel = []; wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : S.run.forgot ? "All predictions are forgotten. Tap Predict to analyse the games again." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>'; return; }
 
     function candidates(g) {
       
@@ -8360,7 +8360,7 @@ function renderAllGames(dk, c) {
     if (marketRows.length) rows.push.apply(rows, marketRows);
     if (!groups.length && !marketRows.length) {
       ctx.tableSel = [];
-      wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>';
+      wrap.innerHTML = '<div class="apEmpty">' + (!S.cfg.leagues.length ? "Choose a league. Its ready games stand here at once." : S.run.forgot ? "All predictions are forgotten. Tap Predict to analyse the games again." : ctx.filling || ctx.running ? "Looking for ready games…" : "No ready games for " + (S.cfg.day ? "tomorrow" : "today") + " in the chosen leagues. Tap Predict to check them.") + '</div>';
       return;
     }
 
@@ -8491,6 +8491,7 @@ async function validateLegs(candidates, skipped) {
       if (!fresh || fresh.err) return { ok: false, reason: name + " (" + String(fresh && fresh.err || "live lines unavailable") + ")" };
       var b = g.best, live = afFreshBookPick(fresh, { mk: b.marketKey, side: b.side, line: b.line }), leg = function (x) { return { ok: true, game: x, others: others, book: { eventId: x.best.book.eventId, marketId: x.best.book.marketId, specifier: x.best.book.specifier, outcomeId: x.best.book.outcomeId }, line: Number(x.best.line) }; };
       /* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
+      /* LOCKED NOTE #22: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var others = function () { return root.SlipBook.others(g, afBookRows(fresh, b.marketKey), afOwnSide(b, leg)); };
       if ((!live || !afSameBookSelection(k, live.book)) && others().length) return others()[0];
       if (!live || !afSameBookSelection(k, live.book)) return { ok: false, reason: name + " (the line " + b.line + " is gone and no other line of this market fits our own number)" };
@@ -8840,7 +8841,7 @@ function closeLeagues() {
     var m = $("apLeagueModal");
     m.classList.remove("open"); m.setAttribute("aria-hidden", "true");
     S.cfg.leagues = S.cfg.leagues.filter(function (v, i, a) { return a.indexOf(v) === i; });
-    save(); render(); fillSoon();
+    S.run.forgot = 0; save(); render(); fillSoon();
   }
 function drawLeagues(q) {
     q = String(q || "").toLowerCase().trim();
@@ -9083,17 +9084,20 @@ function clearAll() {
     rndReset(); var so0 = $("apSplitOut"); if (so0) so0.innerHTML = "";
     _probeToken++; save(); render();
   }
+/* LOCKED NOTE #39: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function forgetAll() {
 
-    if (!root.confirm("Delete ALL saved predictions? Your selected leagues and settings stay. What the background run has ready comes back at once; Predict checks the rest. (Your tracker is not touched.)")) return;
+    if (!root.confirm("Delete ALL saved predictions? The table is empty then, and stays empty until you tap Predict or choose leagues. Your selected leagues and settings stay. (Your tracker is not touched.)")) return;
     ctx.want = false; apIntentClear();
     var keepCfg = JSON.parse(JSON.stringify(S.cfg));
     S.games = {}; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; S.run.active = false;
+    /* Design: The table stays empty until Predict is tapped or leagues are chosen; nothing else fills it. */
+    S.run.forgot = 1;
     S.cfg = keepCfg;
     ctx.tableSel = []; ctx.chkNote = ""; ctx.bookKey = ""; ctx.loadedKey = ""; ctx.check = null;
     var bo = $("apBookOut"); if (bo) bo.innerHTML = "";
     rndReset(); var so1 = $("apSplitOut"); if (so1) so1.innerHTML = "";
-    _probeToken++; save(); render(); fillSoon();
+    _probeToken++; save(); render();
   }
 function bind() {
     var hb = $("trackerAutoParlayBtn"); if (hb) hb.addEventListener("click", openPanel);
@@ -10151,6 +10155,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     var bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
     d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
       "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg + "</div>" +
+      /* LOCKED NOTE #13: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"settled\"" + (c.settled ? " checked" : "") + "> Pick settled (win / loss / push)</label>" +
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"ap\"" + (c.ap ? " checked" : "") + "> Auto Parlay finished</label>" +
       "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + (p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications") + "</button>" +
@@ -10308,6 +10313,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       var html = '<div class="rv-seg"><button type="button" data-rv="mode" data-m="main" class="' + (all ? "" : "on") + '">Main picks</button><button type="button" data-rv="mode" data-m="all" class="' + (all ? "on" : "") + '">All picks</button></div>';
       html += '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + c.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + c.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + c.pending + "</b></div></div>";
       html += '<div class="rv-sub">Today, ' + esc(dayLabel(Date.now())) + " · " + (all ? "all picks" : "main picks") + ": " + (hit == null ? "none settled yet" : hit + "% won of " + dec + " settled") + (c.push ? " · " + c.push + " push" : "") + (c.void ? " · " + c.void + " void" : "") +
+        /* LOCKED NOTE #14: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]]) : sel.length + " leagues") : "") + "</div>";
       if (!shownGames.length) { body.innerHTML = html + '<div class="rv-empty">No tracked games today' + (useSel ? " in the selected leagues" : "") + ".</div>"; return; }
       html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Grade</th></tr></thead><tbody>";

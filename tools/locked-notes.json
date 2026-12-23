@@ -1,9 +1,9 @@
 [
  {
   "n": 1,
-  "title": "A booked slip came back with fewer games",
-  "was": "A leg whose line had moved, or whose game number came from Cloudbet, was dropped.",
-  "now": "A leg follows the line of now, a refused leg is tried on the other open lines of the same market, and a game is left out only when SportyBet no longer offers it. The card names every moved line and every game left out.",
+  "title": "Booking: a refused leg goes to another line",
+  "was": "A booked slip came back with fewer games. A leg whose line had moved, or whose game number came from Cloudbet, was dropped.",
+  "now": "A leg follows the line of now. A refused leg is tried on the other open lines of the same market. A game is left out only when SportyBet takes no line of that market any more, or when the engine's own number stands on the other side of every line left, because then it is no pick any more. The card names every moved line and every game left out.",
   "file": "shared/slip-book.js",
   "has": [
    "function others(g, markets, leg)"
@@ -11,8 +11,9 @@
  },
  {
   "n": 2,
-  "title": "When its line moves, a Winner & Total pick is treated as a handicap",
-  "now": "A combined pick follows its line in the right direction and with the right text.",
+  "title": "Combined pick (Winner & Total) when its line moves",
+  "was": "When its line moves, a Winner & Total pick is treated as a handicap.",
+  "now": "A combined pick follows its total line in the right direction and with the right text. This engine has no such pick; the file is the same in all four engines.",
   "file": "shared/line-watch.js",
   "has": [
    "if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false });"
@@ -20,8 +21,9 @@
  },
  {
   "n": 3,
-  "title": "The backtest of the rules judges the meetings differently from the app",
-  "now": "The backtest judges the rule that is really in use.",
+  "title": "Backtest and the rule on past meetings",
+  "was": "The backtest of the rules judges the meetings differently from the app.",
+  "now": "The backtest counts like the app: 2 of 2, 2 of 3, 3 of 4, 3 of 5, and from 6 meetings on 60%, always of the meetings that decide.",
   "file": "tools/settings-core.mjs",
   "has": [
    "n > 5 ? Math.ceil(0.6 * n - 1e-9)"
@@ -29,8 +31,9 @@
  },
  {
   "n": 4,
-  "title": "Any fault while fetching the private brain is reported as \"not open yet\"",
-  "now": "You see at once when the brain cannot be fetched, and why.",
+  "title": "Fetching the private brain",
+  "was": "Any fault while fetching the private brain is reported as \"not open yet\".",
+  "now": "The report says why the brain could not be fetched. Only a key its owner has not added yet is called \"not open yet\".",
   "file": "tools/brain-open.mjs",
   "has": [
    "The private brain could not be fetched: "
@@ -38,8 +41,9 @@
  },
  {
   "n": 5,
-  "title": "Who plays tonight is worked out from an old list of games",
-  "now": "The usual line-up always comes from the last ten games that were really played.",
+  "title": "Who usually plays",
+  "was": "Who plays tonight is worked out from an old list of games.",
+  "now": "The list of games is brought up to date first, so the usual line-up comes from the last ten games that were really played.",
   "file": "tools/players-job.mjs",
   "has": [
    "await readGames(src.ask, L.espn, had,"
@@ -47,7 +51,8 @@
  },
  {
   "n": 6,
-  "title": "With a full phone storage the app stays on the old version and says the refresh worked",
+  "title": "Refresh with a full phone storage",
+  "was": "With a full phone storage the app stays on the old version and says the refresh worked.",
   "now": "The new version replaces the old one, also when there is no room for both.",
   "file": "sw-app.js",
   "has": [
@@ -56,7 +61,8 @@
  },
  {
   "n": 7,
-  "title": "A first download that stops half way never ends and never asks the second source",
+  "title": "First download that stops half way",
+  "was": "A first download that stops half way never ends and never asks the second source.",
   "now": "A download that stops ends after a minute, and the second source is tried.",
   "file": "sw-app.js",
   "has": [
@@ -65,7 +71,8 @@
  },
  {
   "n": 8,
-  "title": "One failed read or two writers at once make the server forget your phone and your picks",
+  "title": "Server's list of phones and picks",
+  "was": "One failed read or two writers at once make the server forget your phone and your picks.",
   "now": "The list of phones and picks is written only when nobody else wrote it in between, else it is read again; a failed read never counts as an empty list.",
   "file": "worker/push.js",
   "has": [
@@ -75,8 +82,9 @@
  },
  {
   "n": 9,
-  "title": "Switching off \"Pick settled\" does not stop the messages from the server",
-  "now": "The switch does what it says, for each phone on its own.",
+  "title": "Switch \"Pick settled\" on the server",
+  "was": "Switching off \"Pick settled\" does not stop the messages from the server.",
+  "now": "Each phone tells the server its own choice, and a phone with the switch off gets no message about settled picks.",
   "file": "worker/push.js",
   "has": [
    "if (settled && s.off) continue;",
@@ -85,8 +93,9 @@
  },
  {
   "n": 10,
-  "title": "An interrupted game is reported as FINAL, and its real result is never sent",
-  "now": "An interrupted game is watched until it really ends, and a game that is not played is called that.",
+  "title": "Interrupted game",
+  "was": "An interrupted game is reported as FINAL, and its real result is never sent.",
+  "now": "An interrupted game is watched until it really ends. A game that was cancelled, abandoned, postponed or not played is called that, not FINAL.",
   "file": "worker/push.js",
   "has": [
    "if (/walkover|forfeit|cancel|abandon|postpon/i.test(name)) return { st: \"off\""
@@ -94,8 +103,9 @@
  },
  {
   "n": 11,
-  "title": "The switch \"Pick settled\" was not told to the server",
-  "now": "The switch does what it says, for each phone on its own.",
+  "title": "Switch \"Pick settled\" on the phone",
+  "was": "The switch \"Pick settled\" was not told to the server.",
+  "now": "The phone tells the server its choice whenever it signs up for messages.",
   "file": "index.html",
   "has": [
    "{ sub: sub.toJSON(), settled: !!cfg().settled }",
@@ -104,8 +114,9 @@
  },
  {
   "n": 12,
-  "title": "The message for a winner pick ends with a 0",
-  "now": "Messages show a line only when the pick has one.",
+  "title": "Message for a winner pick on the phone",
+  "was": "The message for a winner pick ends with a 0.",
+  "now": "A message shows a line only when the pick has one.",
   "file": "index.html",
   "has": [
    "var ln = Number(p.line); if (p.line != null && p.line !== \"\" && isFinite(ln)"
@@ -113,8 +124,9 @@
  },
  {
   "n": 13,
-  "title": "The two choices in the notification panel cannot be read",
-  "now": "Both choices can be read.",
+  "title": "Choices in the notification panel",
+  "was": "The two choices in the notification panel cannot be read.",
+  "now": "Both choices are written in white on the dark panel.",
   "file": "index.html",
   "has": [
    "<label style=\\\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\\\"><input type=\\\"checkbox\\\" data-k="
@@ -122,8 +134,9 @@
  },
  {
   "n": 14,
-  "title": "\"1 games\" and \"1 wins\" in the headings",
-  "now": "The text is right for one as well.",
+  "title": "Words for one game and one win",
+  "was": "\"1 games\" and \"1 wins\" in the headings.",
+  "now": "One game, one win and one loss are written without an s.",
   "file": "index.html",
   "has": [
    "shownGames.length + (shownGames.length === 1 ? \" game\" : \" games\")",
@@ -133,7 +146,8 @@
  },
  {
   "n": 15,
-  "title": "A pick saved without a line could be settled as if its line were 0",
+  "title": "Pick saved without a line",
+  "was": "A pick saved without a line could be settled as if its line were 0.",
   "now": "A pick without a line is never settled as a win or a loss.",
   "file": "worker/settle.js",
   "has": [
@@ -142,8 +156,9 @@
  },
  {
   "n": 16,
-  "title": "The server's message for a winner pick could end with a 0",
-  "now": "Messages show a line only when the pick has one.",
+  "title": "Message for a winner pick from the server",
+  "was": "The server's message for a winner pick could end with a 0.",
+  "now": "A message shows a line only when the pick has one.",
   "file": "worker/push.js",
   "has": [
    "const side = String(p.side || \"\").toLowerCase(), line = p.line == null || p.line === \"\" ? NaN : Number(p.line);"
@@ -151,8 +166,9 @@
  },
  {
   "n": 17,
-  "title": "An unlock that has ended hides the new unlock of another tab and then deletes it",
-  "now": "One PIN entry opens every tab, and a valid unlock is never deleted.",
+  "title": "Unlock shared between tabs",
+  "was": "An unlock that has ended hides the new unlock of another tab and then deletes it.",
+  "now": "An unlock in memory that has ended is forgotten and the saved one is read, so one PIN entry opens every tab.",
   "file": "tools/engine-lock.client.js",
   "has": [
    "function newer(used)",
@@ -161,8 +177,9 @@
  },
  {
   "n": 18,
-  "title": "The check at the start can undo an unlock, or open an engine that was just locked",
-  "now": "The last thing the owner did is what counts.",
+  "title": "Lock check at the start",
+  "was": "The check at the start can undo an unlock, or open an engine that was just locked.",
+  "now": "The last thing the owner did counts: a late answer of the check changes nothing.",
   "file": "tools/engine-lock.client.js",
   "has": [
    "nf(base + \"/lock/v1/check?token=\" + encodeURIComponent(asked)",
@@ -171,8 +188,9 @@
  },
  {
   "n": 19,
-  "title": "A double tap on Unlock uses up two tries",
-  "now": "One tap or two, one try.",
+  "title": "Double tap on Unlock",
+  "was": "A double tap on Unlock uses up two tries.",
+  "now": "One request at a time: a second tap while the first is running does nothing.",
   "file": "tools/engine-lock.client.js",
   "has": [
    "if (busy) return;",
@@ -181,8 +199,9 @@
  },
  {
   "n": 20,
-  "title": "Unlock with an empty field is sent and costs a try",
-  "now": "Only a real PIN counts as a try.",
+  "title": "Unlock with an empty field",
+  "was": "Unlock with an empty field is sent and costs a try.",
+  "now": "Only a PIN of 4 to 8 digits is sent; anything else is answered on the screen.",
   "file": "tools/engine-lock.client.js",
   "has": [
    "Enter your PIN first (4 to 8 digits)"
@@ -193,8 +212,9 @@
  },
  {
   "n": 21,
-  "title": "When the lock server cannot check the PIN, the app says the PIN is wrong",
-  "now": "The screen tells the real reason.",
+  "title": "Unlock while the lock server cannot answer",
+  "was": "When the lock server cannot check the PIN, the app says the PIN is wrong.",
+  "now": "The screen says that the server cannot check the PIN, or that it cannot be reached.",
   "file": "tools/engine-lock.client.js",
   "has": [
    "if (j && j.error) { if (er) er.textContent = \"The lock server can't check your PIN right now — try again in a minute\"; return; }"
@@ -202,9 +222,9 @@
  },
  {
   "n": 22,
-  "title": "A booked slip came back with fewer games",
-  "was": "A leg whose line had moved was dropped from the slip.",
-  "now": "A leg follows the line of now, a refused leg is tried on the other open lines of the same market, and a game is left out only when its line or market is really gone or the engine's own number stands on the other side of the new line. The card names every moved line and every game left out.",
+  "title": "Booking: a pick whose line has moved",
+  "was": "A booked slip came back with fewer games. A leg whose line had moved was dropped from the slip.",
+  "now": "A leg follows the line of now. A refused leg is tried on the other open lines of the same market. A game is left out only when SportyBet takes no line of that market any more, or when the engine's own number stands on the other side of every line left, because then it is no pick any more. The card names every moved line and every game left out.",
   "file": "index.html",
   "has": [
    "root.SlipBook.others(g,",
@@ -214,8 +234,8 @@
  },
  {
   "n": 23,
-  "title": "SportyBet's own main line was replaced",
-  "was": "The line with the two closest prices was marked as the main line, also when SportyBet marked another one.",
+  "title": "SportyBet's own main line",
+  "was": "SportyBet's own main line was replaced. The line with the two closest prices was marked as the main line, also when SportyBet marked another one.",
   "now": "SportyBet's own mark stays. Only a market without a mark gets it from the two prices.",
   "file": "worker/legacy.js",
   "has": [
@@ -224,7 +244,8 @@
  },
  {
   "n": 24,
-  "title": "The code of the removed booking button is still there",
+  "title": "Code of the removed booking button",
+  "was": "The code of the removed booking button is still there.",
   "now": "Only the two functions that Auto Parlay uses remain.",
   "file": "index.html",
   "gone": [
@@ -233,8 +254,9 @@
  },
  {
   "n": 25,
-  "title": "Code that nothing uses any more is still in the engine",
-  "now": "Functions and values that nothing calls are gone.",
+  "title": "Code that nothing uses",
+  "was": "Code that nothing uses any more is still in the engine.",
+  "now": "This code is gone.",
   "file": "index.html",
   "gone": [
    "const logit",
@@ -256,7 +278,8 @@
  {
   "n": 26,
   "title": "Left-over parts in the tracker, the error page and the pick checks",
-  "now": "A smaller page and smaller saves, with only code that works.",
+  "was": "The tracker, the error page and the pick checks held parts that nothing used any more: a second error page, a copy button without a place, counters nobody read.",
+  "now": "These parts are gone.",
   "file": "index.html",
   "gone": [
    "id=\"engineErrorOverlay\"",
@@ -266,8 +289,9 @@
  },
  {
   "n": 27,
-  "title": "A page that loads slowly is covered by \"FATAL ENGINE CRASH\"",
-  "now": "The crash screen comes only for a real crash.",
+  "title": "Crash screen on a slow start",
+  "was": "A page that loads slowly is covered by \"FATAL ENGINE CRASH\".",
+  "now": "The crash screen waits until the page is complete.",
   "file": "index.html",
   "has": [
    "function whenLoaded(fn) { if (document.readyState === \"loading\")"
@@ -275,8 +299,9 @@
  },
  {
   "n": 28,
-  "title": "The comparison of the two lock rules uses results that were not known yet",
-  "now": "The rule that chooses the lock is judged only on what was known at the time.",
+  "title": "Comparison of the two lock rules",
+  "was": "The comparison of the two lock rules uses results that were not known yet.",
+  "now": "At every game the choice between the two rules uses only results that were known when that game began.",
   "file": "index.html",
   "has": [
    "var cut = list[i].at - (Number(opts.gameMs) || 0);",
@@ -288,8 +313,9 @@
  },
  {
   "n": 29,
-  "title": "Parts of Auto Parlay that nothing uses",
-  "now": "Less code to look through.",
+  "title": "Unused parts of Auto Parlay",
+  "was": "Parts of Auto Parlay that nothing uses.",
+  "now": "These parts are gone.",
   "file": "index.html",
   "gone": [
    "apParlayWrap",
@@ -299,8 +325,9 @@
  },
  {
   "n": 30,
-  "title": "The log panel says things that are not true",
-  "now": "The panel says what happened.",
+  "title": "Texts of the log panel",
+  "was": "The log panel says things that are not true.",
+  "now": "An empty log says whether there are no entries at all or none at the chosen level.",
   "file": "index.html",
   "has": [
    "\"No entries at this level.\""
@@ -308,7 +335,8 @@
  },
  {
   "n": 31,
-  "title": "The log window keeps the title of the page before it",
+  "title": "Title of the log window",
+  "was": "The log window keeps the title of the page before it.",
   "now": "Every page has its own title.",
   "file": "index.html",
   "has": [
@@ -317,7 +345,8 @@
  },
  {
   "n": 32,
-  "title": "Select all shown throws away the leagues that are not shown",
+  "title": "Select all shown",
+  "was": "Select all shown throws away the leagues that are not shown.",
   "now": "The button only adds.",
   "file": "index.html",
   "has": [
@@ -326,7 +355,8 @@
  },
  {
   "n": 33,
-  "title": "The menu of the backtest leaves out one choice and promises too much for another",
+  "title": "Menu of the backtest",
+  "was": "The menu of the backtest leaves out one choice and promises too much for another.",
   "now": "The menu names every choice and what daily really does.",
   "file": ".github/workflows/backtest.yml",
   "has": [
@@ -335,9 +365,9 @@
  },
  {
   "n": 34,
-  "title": "The siren (Military Raid) is weak, slow and shows its message in the wrong place",
-  "was": "It did one thing after the other, could wait up to 20 seconds for one step, did not ask again for a result asked for a few minutes before, and its message hung below the header.",
-  "now": "One tap frees what is stuck, settles every game that is over, shows every game that is on, fetches the picks saved on the server, takes in the newest predictions and settings, archives, redraws and saves. The steps run at the same time; none is waited for longer than 6 seconds, and what comes later is still taken in by itself. The message stands in the middle of the header again, as it always did, and never says complete without a network.",
+  "title": "Siren (Military Raid)",
+  "was": "The siren (Military Raid) is weak, slow and shows its message in the wrong place. It did one thing after the other, could wait up to 20 seconds for one step, did not ask again for a result asked for a few minutes before, and its message hung below the header.",
+  "now": "One tap joins double picks, settles every game that is over, shows every game that is on, fetches the picks saved on the server, takes in the newest predictions and learned settings, archives, redraws and saves. The steps run at the same time; none is waited for longer than 6 seconds, and what comes later is still taken in by itself. The message stands in the middle of the header and never says complete without a network.",
   "file": "index.html",
   "has": [
    "async function triggerTrackerMilitaryRaid() {",
@@ -350,8 +380,8 @@
  },
  {
   "n": 35,
-  "title": "No live scores in Tracked Picks",
-  "was": "The place for live scores was there, but nothing ever filled it.",
+  "title": "Live scores in Tracked Picks",
+  "was": "No live scores in Tracked Picks. The place for live scores was there, but nothing ever filled it.",
   "now": "The quarter, the clock and the score of a running game come straight from ESPN's scoreboard while Tracked Picks is open, once a minute, and by a raid. A game that has ended settles at once.",
   "file": "index.html",
   "has": [
@@ -361,8 +391,8 @@
  },
  {
   "n": 36,
-  "title": "Finished games are settled one day after the other",
-  "was": "Each day of a league waited for the one before it.",
+  "title": "Reading the finals",
+  "was": "Finished games are settled one day after the other. Each day of a league waited for the one before it.",
   "now": "All days are read at the same time.",
   "file": "index.html",
   "has": [
@@ -371,18 +401,23 @@
  },
  {
   "n": 37,
-  "title": "A meeting that ended exactly on the line counts against the pick",
-  "was": "With 5 meetings of which 2 ended on the line, 3 of the other 3 had to support the pick.",
-  "now": "Such a meeting is left out, as in the other engines: then 2 of 3 are enough. With fewer than two that decide, the rule is not applied.",
+  "title": "Meetings that ended exactly on the line",
+  "was": "A meeting that ended exactly on the line counts against the pick. With 5 meetings of which 2 ended on the line, 3 of the other 3 had to support the pick.",
+  "now": "Such a meeting is left out, as in the other engines: with 2 of 5 on the line, 2 of the other 3 are enough. When fewer than two meetings decide, also when all of them ended on the line, the last ten games decide alone. The numbers on the screen count only the meetings that decide.",
   "file": "index.html",
   "has": [
-   "const required = afH2HRequiredHits(decided || n);"
+   "if (decided < 2) return { status: \"UNAVAILABLE\"",
+   "const required = afH2HRequiredHits(decided);",
+   "hh.support + \"/\" + (hh.support + hh.against)"
+  ],
+  "gone": [
+   "afH2HRequiredHits(decided || n)"
   ]
  },
  {
   "n": 38,
-  "title": "Three modes, and none of them asks the recent form",
-  "was": "The buttons gave three different answers for one game. The last ten games of both teams were shown but never decided. The meetings decided in totals only.",
+  "title": "The one rule: meetings and recent form, Hard and Normal",
+  "was": "Three modes, and none of them asks the recent form. The buttons gave three different answers for one game. The last ten games of both teams were shown but never decided. The meetings decided in totals only.",
   "now": "Two modes only. Every page load and the background run start in Hard. Hard: 60% of the meetings (up to ten, inside the accepted seasons) AND 60% of the last ten games must back the pick, on the same market, line and side; one of them against it means no play. Fewer than two meetings that decide: the last ten games decide alone. A market of both teams asks both teams, a market of one team only that team. A game exactly on the line is left out; a team with fewer than five games that decide gives no pick. Normal only shows both checks, and the choice is never saved.",
   "file": "index.html",
   "has": [
@@ -393,6 +428,21 @@
   "gone": [
    "afPredMode",
    "apHardModeEnabled"
+  ]
+ },
+ {
+  "n": 39,
+  "title": "\"Forget all predictions\"",
+  "was": "\"Forget all predictions\" does not empty the table. The table was emptied and filled again in the same moment with what the background run had ready, so the button seemed to do nothing.",
+  "now": "The table is empty after the tap and stays empty, also after closing the window, a reload or a change of the mode. It fills again only when Predict is tapped or leagues are chosen. The tracker is not touched.",
+  "file": "index.html",
+  "has": [
+   "S.run.forgot = 1;",
+   "\"All predictions are forgotten. Tap Predict to analyse the games again.\"",
+   "if (!S || S.run.forgot || ctx.running ||"
+  ],
+  "gone": [
+   "What the background run has ready comes back at once"
   ]
  }
 ]
