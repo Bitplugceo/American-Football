@@ -530,8 +530,13 @@
         });
       });
     }
+    if (!open()) ended();
     return open() ? run() : waitOpen(init).then(run);
   };
+  /* Design: the unlock can end while the app stands open. Then every request waits, so the PIN screen has to come up by itself; without it the app looks frozen. */
+  function ended() { if (mode === "checking" || open()) return; var o = document.getElementById("engineLockOverlay"); if (!o || o.classList.contains("hidden")) show("Your unlock expired — enter your PIN"); }
+  setInterval(ended, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) ended(); });
   function check() {
     var t = load();
     nf(base + "/lock/v1/check?token=" + encodeURIComponent(t && t.token || ""), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
