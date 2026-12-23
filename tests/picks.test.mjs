@@ -101,5 +101,15 @@ ok(/X-TT-Key/.test(o.headers.get("Access-Control-Allow-Headers") || ""), "prefli
   const open = Object.keys(users).filter((u) => JSON.parse(B.m.get(K(u, t0)).body).rows[7001].status !== "win"); ok(open.length === 0 && settled === told && told >= 45 && told <= 46, "everybody is settled and told once: " + JSON.stringify([open.length, settled, told, hits]));
   const { update, getJson } = await import("../worker/store.js"); await Promise.all(["a", "b", "c"].map((x) => update(e, "new.json", { n: [] }, (v) => { v.n.push(x); }))); ok((await getJson(e, "new.json", null)).value.n.sort().join("") === "abc", "three first writes at once: none is lost"); }
 { const t = Date.now() + 6 * 86400e3; await post([pk({ eventId: "sr:match:61900", marketKey: "ft", side: "OVER", line: 44.5, eventDate: t, espnId: "401873999" })]); const r9 = await call("/af/picks?since=" + (Date.now() - 86400e3)); ok(r9.body.rows.some((x) => x.id === "sr:match:61900"), "a pick for a game in six days is handed out"); }
+/* a pick moves with the bookmaker's line until the start, or is NO PLAY (owner's order of 23 Dec 2026) */
+{
+  const T = Date.now() + 2 * 3600e3, g = "sr:match:777", mv = (o) => pk(Object.assign({ eventId: g, marketKey: "ft", side: "OVER", line: 44.5, eventDate: T, mv: "f1", createdAt: T - 9e6, src: "shadow" }, o)), at = async () => (await call("/af/picks?since=" + (Date.now() - 86400e3))).body.rows.find((x) => x.id === g);
+  await post([mv({})]); await post([mv({ line: 46.5, openLine: 44.5, movedAt: T - 5e6 })]); let x = await at(); ok(x.line === 46.5 && x.open === 44.5 && x.moved === T - 5e6 && x.src === "shadow" && x.created === T - 9e6, "the pick stands on the new line and keeps its first one (" + JSON.stringify(x) + ")");
+  await post([mv({})]); x = await at(); ok(x.line === 46.5, "an older copy from another phone does not take it back");
+  await post([mv({ line: 46.5, openLine: 44.5, movedAt: T - 4e6, nowOff: true, nowLine: 51.5 })]); x = await at(); ok(x.off === true && x.offLine === 51.5 && x.line === 46.5, "NO PLAY at 51.5");
+  await post([mv({ line: 39.5, openLine: 44.5, movedAt: T + 1 })]); await post([mv({ side: "UNDER", line: 39.5, openLine: 44.5, movedAt: T - 3e6 })]); x = await at(); ok(x.off === true && x.line === 46.5 && x.side === "OVER", "no move after the start, and never the other side");
+  const past = t0, h = "sr:match:778"; await post([mv({ eventId: h, eventDate: past, side: "UNDER", line: 40.5, openLine: 38.5, movedAt: past - 9e5, nowOff: true, nowLine: 30.5 }), mv({ eventId: "sr:match:779", eventDate: past, side: "UNDER", line: 40.5 })]); const s2 = await P.settlePicks(env, now), rows = (await call("/af/picks?since=" + (now - 86400e3))).body.rows;
+  ok(s2.settled === 1 && !rows.some((y) => y.id === h) && rows.some((y) => y.id === "sr:match:779" && y.status === "win"), "NO PLAY at the start: never settled, never shown (" + JSON.stringify(s2) + ")");
+}
 console.log("tracked picks tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

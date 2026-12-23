@@ -27,7 +27,12 @@ export function cleanPick(p) {
     src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 60), grade: String(p.grade || "").slice(0, 8),
     proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
     prob: Number(p.prob) > 0 && Number(p.prob) < 1 ? Number(p.prob) : null, mid: p.midLine != null && Number.isFinite(Number(p.midLine)) ? Number(p.midLine) : null,
-    mv: String(p.mv || "").slice(0, 40), created: Number(p.createdAt) > 0 ? Number(p.createdAt) : Date.now() } };
+    mv: String(p.mv || "").slice(0, 40), created: Number(p.createdAt) > 0 ? Number(p.createdAt) : Date.now(), ...movedOf(p, line) } };
+}
+/* Design: a pick moves with the bookmaker's line until the game starts, or is NO PLAY. open: the first line, off: NO PLAY now, offLine: the line it was taken off at */
+function movedOf(p, line) {
+  const n = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null), at = n(p.movedAt); if (!(at > 0)) return {};
+  return Object.assign({ moved: at, open: n(p.openLine) === null ? line : n(p.openLine) }, p.nowOff === true ? { off: true, offLine: n(p.nowLine) } : {});
 }
 const sameBet = (a, b) => a && b && a.eventId === b.eventId && a.marketKey === b.marketKey && a.side === b.side && Number(a.line) === Number(b.line);
 
@@ -45,6 +50,10 @@ export async function picksPost(request, env) {
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
+        /* the newest move counts, and only one made before the start; it keeps its name, its birth and who made it */
+        else if ((Number(ex.p.moved) || 0) !== (Number(c.p.moved) || 0)) {
+          if (ex.status === "pending" && c.p.side === ex.p.side && Number(c.p.moved) > (Number(ex.p.moved) || 0) && c.p.moved < Number(ex.p.eventDate)) { doc.rows[c.sig] = Object.assign(ex, { at: Date.now(), p: Object.assign({}, c.p, { created: ex.p.created, eventDate: ex.p.eventDate, src: ex.p.src || c.p.src }) }); updated++; } else kept++;
+        }
         else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } }
         /* Design: the pick made first is the one that counts. Another line or side later, from another phone or run with the same formula, does not take its place */
         else if (ex.status !== "pending" || c.p.mv && ex.p.mv === c.p.mv) { kept++; }
@@ -64,8 +73,8 @@ export async function picksGet(request, url, env) {
   const days = []; for (let t = since - DAY; t <= now + 10 * DAY; t += DAY) days.push(dayOf(t));
   const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
   for (const doc of docs) {
-    Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY) rows.push({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
-      src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }); });
+    Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
+      src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
   return { status: 200, body: { ok: true, n: rows.length, rows } };
 }
@@ -79,7 +88,7 @@ export async function settlePicks(env, now) {
   for (const user of users) {
     for (let i = 0; i < SETTLE_DAYS; i++) {
       const d = dayOf(now - i * DAY), doc = (await getJson(env, key(user, d), null)).value;
-      const pend = Object.values(doc && doc.rows || {}).filter((r) => r.status === "pending" && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
+      const pend = Object.values(doc && doc.rows || {}).filter((r) => r.status === "pending" && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
       if (!pend.length) continue;
       const got = new Map();
       for (const r of pend) {
@@ -94,7 +103,7 @@ export async function settlePicks(env, now) {
       let told = [], voids = 0;
       const kept = await update(env, key(user, d), { rows: {} }, (cur) => {
         let n = 0; told = []; voids = 0;
-        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending") return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
+        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending" || r.p.off === true) return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
         return n ? cur : false;
       });
       if (kept) { out.notify.push(...told); out.void += voids; out.settled += told.length - voids; }
