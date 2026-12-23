@@ -20,7 +20,7 @@ export async function update(env, key, dflt, fn) {
     const out = await fn(cur.value);
     if (out === false) return cur.value;
     const next = out === undefined ? cur.value : out;
-    const put = await putJson(env, key, next, cur.etag ? { etagMatches: cur.etag } : null );
+    const put = await putJson(env, key, next, cur.etag ? { etagMatches: cur.etag } : { etagDoesNotMatch: "*" }); /* the first write too: two at once must not take each other's place */
     if (put) return next;
   }
   throw new Error("store_conflict:" + key);

@@ -4,7 +4,7 @@
    CF_TOKEN=... R2_BUCKET=... node tools/lines-job.mjs            -> only shows what it would do
    CF_TOKEN=... R2_BUCKET=... node tools/lines-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import { fileURLToPath } from "url"; import path from "path";
-import { PREFIX, SPORTRADAR } from "../worker/lines-sport.js"; import { openStore } from "./r2-store.mjs"; import { known, sportyHealth } from "./lines-names.mjs";
+import { PREFIX, SPORTRADAR } from "../worker/lines-sport.js"; import { openStore } from "./r2-store.mjs"; import * as N from "./lines-names.mjs"; const { known, sportyHealth } = N;
 import { packSporty, packCloudbet, packScores, newStore, loadDay, foldPiece, joinCloudbet, coverage, pieceCount, countPiece, dayOf } from "./lines-core.mjs";
 const HOUR = 3600e3, DAY = 864e5, RAW = PREFIX + "raw/", DAYS = PREFIX + "days/", SR = process.env.SR_BASE || "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
 /* which days' games are asked: today's and yesterday's every hour, the day before and the four to come every six hours and the first time */
@@ -33,13 +33,15 @@ async function main() {
   }
   for (const day of scoreDays(now, !have.length)) { const p = await readScores(day); if (!p) { console.log("::warning::The games of " + day + " could not be read."); continue; } foldPiece(st, p); countPiece(seen, p); }
   const j = joinCloudbet(st, await known(store).catch(() => ({}))), soon = j.missing.filter((g) => g.t < now + 36 * HOUR);
-  console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + (soon.length ? "; within 36 hours: " + soon.slice(0, 12).map((g) => g.h + " - " + g.a + " (" + g.l + ")").join("; ") : "") + ".");
-  for (const [src, name] of [["sb", "SportyBet"], ["cb", "Cloudbet"], ["sr", "Games and scores"]]) { const c = seen[src]; console.log(name + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut) + "."); }
+  console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + (soon.length ? "; within 36 hours: " + soon.slice(0, 12).map((g) => g.h + " - " + g.a + " (" + g.l + (g.near ? "; nearest: " + (g.near.join(", ") || "none") : "") + ")").join("; ") : "") + ".");
+  for (const [src, name] of [["sb", "SportyBet"], ["cb", "Cloudbet"], ["sr", "Games and scores"]]) { const c = seen[src]; console.log(name + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut + "; looks by market: " + (Object.entries(c.mk).sort((x, y) => y[1] - x[1]).map(([k, n]) => k + " " + n).join(", ") || "none")) + "."); }
   const changed = [...st.changed].sort(); if (WRITE) for (const day of changed) await store.save(DAYS + day + ".json.gz", { v: 1, day, at: now, games: st.days.get(day) });
   const cov = {}, old = ((await store.json(PREFIX + "coverage.json")) || {}).days || {}; for (const [day, games] of st.days) if (day < dayOf(now) && Object.keys(games).length) cov[day] = coverage(games, now);
   for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " games, final score " + c.score + "% | SportyBet " + c.sb.games + ": first line " + c.sb.first + "%, last line " + c.sb.last + "% (" + c.sb.lastMin + " min before the start) | Cloudbet " + c.cb.games + ": first line " + c.cb.first + "%, last line " + c.cb.last + "% (" + c.cb.lastMin + " min) | both " + c.both); }
   console.log((WRITE ? "Stored " : "Would store ") + changed.length + " day files."); const why = trouble(state, seen, now);
   if (WRITE) {
+    /* what the better name rule found goes to the server too, so the app shows and settles those games */
+    if (N.tell) try { console.log(await N.tell(store, [...st.days.values()].flatMap((d) => Object.entries(d)).filter(([id, g]) => /^\d+$/.test(id) && g.cb && g.cb.id && g.t > now).map(([id, g]) => [g.cb.id, id]), now)); } catch (e) { console.log("The server could not be told: " + ((e && e.message) || e)); }
     const all = Object.assign(old, cov), days = {}; Object.keys(all).sort().slice(-400).forEach((d) => { days[d] = all[d]; }); await store.save(PREFIX + "coverage.json", { v: 1, at: now, days });
     for (let i = 0; i < done.length; i += 8) await Promise.all(done.slice(i, i + 8).map((k) => store.remove(k))); console.log("Deleted " + done.length + " folded pieces.");
   }

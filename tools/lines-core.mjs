@@ -5,7 +5,7 @@
      o, c: first and last list of lines [time, rows]; a row: [line, chance of Over/Home in 1/10000, flags, price 1 x100, price 2 x100]
      mv: every move [time, main line, its chance, line where the bookmaker sees 50%, 0 open 1 closed 2 without a price]
      s: when the bookmaker looked at the game, in minutes, each as the difference to the one before */
-import * as S from "../worker/lines-sport.js"; import { findGame } from "./lines-names.mjs";
+import * as S from "../worker/lines-sport.js"; import * as N from "./lines-names.mjs";
 export const MAIN = 1, CLOSED = 2, NO_PRICE = 4; /* no price: the bookmaker shows the line but takes no bet on it yet */
 const HOUR = 3600e3; export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -159,7 +159,7 @@ export function joinCloudbet(st, known = {}) {
   for (const [day, games] of [...st.days]) for (const own of Object.keys(games)) {
     if (!own.startsWith("cb")) continue;
     const g = games[own], num = String(known[own.slice(2)] || ""), sure = num && st.at.has(num) ? num : "", pool = sure ? list(st.at.get(sure)).filter((x) => x.id === sure) : [dayOf(g.t - 6 * HOUR), day, dayOf(g.t + 6 * HOUR)].filter((d, k, a) => a.indexOf(d) === k).flatMap(list);
-    const hit = findGame(pool, g, !!sure); if (!hit) { open++; missing.push(g); continue; }
+    const hit = N.findGame(pool, g, !!sure); if (!hit) { open++; missing.push(N.nearest ? Object.assign({ near: N.nearest(pool, g) }, g) : g); continue; }
     const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb; if (!to.cb || (to.cb.n || 0) < (book.n || 0)) to.cb = book;
     st.alias.set(own, id); st.changed.add(st.at.get(id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
   }
@@ -174,8 +174,8 @@ export function coverage(games, now) {
   return { games: all.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(all.filter((g) => g.r || g.void).length, all.length) };
 }
 /* what the folded pieces held: a source that answers without lines has to be seen */
-export function pieceCount() { const c = () => ({ pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }); return { sb: c(), cb: c(), sr: c() }; }
+export function pieceCount() { const c = () => ({ pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0, mk: {} }); return { sb: c(), cb: c(), sr: c() }; }
 export function countPiece(all, piece) {
   const c = all[piece.src]; if (!c) return; c.pieces++;
-  for (const g of piece.g) { c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m[S.TOTAL]) c[["open", "shut", "bare"][look(0, g.m[S.TOTAL])[4]]]++; }
+  for (const g of piece.g) { c.looks++; c.ids.add(g.i); if (piece.src !== "sr") for (const k of Object.keys(g.m)) c.mk[k] = (c.mk[k] || 0) + 1; if (piece.src !== "sr" && g.m[S.TOTAL]) c[["open", "shut", "bare"][look(0, g.m[S.TOTAL])[4]]]++; }
 }

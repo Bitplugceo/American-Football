@@ -39,8 +39,9 @@ export async function picksPost(request, env) {
   raw.forEach((p) => { const c = cleanPick(p); if (!c) { bad++; return; } const d = dayOf(c.p.eventDate); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(c); });
   let added = 0, updated = 0, kept = 0;
   for (const [d, rows] of byDay) {
+    const was = [added, updated, kept];
     await update(env, key(user, d), { rows: {} }, (doc) => {
-      doc.rows = doc.rows || {};
+      doc.rows = doc.rows || {}; [added, updated, kept] = was;
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
@@ -59,8 +60,10 @@ export async function picksGet(request, url, env) {
   const user = await userOf(request), now = Date.now();
   const since = Math.max(now - 35 * DAY, Number(url.searchParams.get("since")) || now - 30 * DAY);
   const rows = [];
-  for (let t = since - DAY; t <= now + 2 * DAY; t += DAY) {
-    const doc = (await getJson(env, key(user, dayOf(t)), null)).value;
+  /* Design: football is picked up to a week before the game, so the coming ten days are handed out too */
+  const days = []; for (let t = since - DAY; t <= now + 10 * DAY; t += DAY) days.push(dayOf(t));
+  const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
+  for (const doc of docs) {
     Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY) rows.push({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
       src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }); });
   }
@@ -69,7 +72,8 @@ export async function picksGet(request, url, env) {
 
 export async function settlePicks(env, now) {
   now = now || Date.now();
-  const users = Object.keys(((await getJson(env, "picks/users.json", { users: {} })).value || {}).users || {}).slice(0, 30);
+  /* thirty people a run, the next thirty at the next run, so nobody is left out */
+  const all = Object.keys(((await getJson(env, "picks/users.json", { users: {} })).value || {}).users || {}).sort(), from = all.length > 30 ? Math.floor(now / (SETTLE_EVERY_MIN * 60e3)) * 30 % all.length : 0, users = all.slice(from).concat(all.slice(0, from)).slice(0, 30);
   const out = { users: users.length, checked: 0, settled: 0, void: 0, waiting: 0, notify: [] };
   const finalOf = finalsLookup(env);
   for (const user of users) {
@@ -86,11 +90,14 @@ export async function settlePicks(env, now) {
         else out.waiting++;
       }
       if (!got.size) continue;
-      await update(env, key(user, d), { rows: {} }, (cur) => {
-        let n = 0;
-        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending") return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; out.notify.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") out.void++; else out.settled++; });
+      /* what is told and counted belongs to the write that got through: a write that met another one is made again from the start */
+      let told = [], voids = 0;
+      const kept = await update(env, key(user, d), { rows: {} }, (cur) => {
+        let n = 0; told = []; voids = 0;
+        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending") return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
         return n ? cur : false;
       });
+      if (kept) { out.notify.push(...told); out.void += voids; out.settled += told.length - voids; }
     }
   }
   return out;

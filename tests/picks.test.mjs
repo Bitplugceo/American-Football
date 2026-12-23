@@ -12,7 +12,7 @@ function memBucket() {
   const m = new Map(); let n = 0;
   return { m,
     async get(k) { const o = m.get(k); return o ? { etag: o.etag, text: async () => o.body } : null; },
-    async put(k, body, opts) { const cur = m.get(k); if (opts && opts.onlyIf && opts.onlyIf.etagMatches && (!cur || cur.etag !== opts.onlyIf.etagMatches)) return null; const etag = "e" + (++n); m.set(k, { body: typeof body === "string" ? body : String(body), etag }); return { etag }; },
+    async put(k, body, opts) { const cur = m.get(k); if (opts && opts.onlyIf && opts.onlyIf.etagDoesNotMatch === "*" && cur) return null; if (opts && opts.onlyIf && opts.onlyIf.etagMatches && (!cur || cur.etag !== opts.onlyIf.etagMatches)) return null; const etag = "e" + (++n); m.set(k, { body: typeof body === "string" ? body : String(body), etag }); return { etag }; },
     async delete(k) { m.delete(k); },
     async list({ prefix }) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
@@ -93,5 +93,13 @@ ok(/X-TT-Key/.test(o.headers.get("Access-Control-Allow-Headers") || ""), "prefli
 { const c = P.cleanPick(pk({ eventId: "47539", marketKey: "ft", side: "UNDER", line: 45.5, book: { eventId: "sr:match:61302", marketId: "225" } }));
   ok(c && c.p.eventId === "sr:match:61302", "pick keyed by its SportyBet id: " + JSON.stringify(c && c.p.eventId));
   ok(P.cleanPick(pk({ eventId: "47539", marketKey: "ft", side: "UNDER", line: 45.5 })) === null, "no SportyBet id anywhere: refused"); }
+/* found on 22 Dec 2026: a write that met another one told the phone twice; two first writes took each other's place; only thirty people were settled; a pick a week ahead was not handed out */
+{ const B = memBucket(), e = { TT_BUCKET: B }, K = (u, t) => "af/v1/picks/" + u + "/" + new Date(t).toISOString().slice(0, 10) + ".json", row = (sig, o) => Object.assign({ sig, status: "pending", actual: null, settled: 0, at: 1, p: P.cleanPick(pk({ eventId: "sr:match:" + sig, marketKey: "ft", side: "UNDER", line: 40.5 })).p }, o);
+  B.m.set("af/v1/espn/nfl/finals.json", { body: JSON.stringify(fin), etag: "f" }); const users = {}; for (let i = 0; i < 45; i++) users["u" + String(i).padStart(2, "0")] = 1; B.m.set("af/v1/picks/users.json", { body: JSON.stringify({ users }), etag: "u" }); for (const u of Object.keys(users)) B.m.set(K(u, t0), { body: JSON.stringify({ rows: { 7001: row("7001") } }), etag: "r" + u });
+  const put = B.put.bind(B); let hits = 0; B.put = async (k, b, o) => { if (k === K("u00", t0) && !hits++) { const c = B.m.get(k), d = JSON.parse(c.body); d.rows[7002] = row("7002"); B.m.set(k, { body: JSON.stringify(d), etag: "other" }); } return put(k, b, o); };
+  const n1 = now - now % 6e5; let told = 0, settled = 0; for (let i = 0; i < 3; i++) { const x = await P.settlePicks(e, n1 + i * 6e5); told += x.notify.length; settled += x.settled; }
+  const open = Object.keys(users).filter((u) => JSON.parse(B.m.get(K(u, t0)).body).rows[7001].status !== "win"); ok(open.length === 0 && settled === told && told >= 45 && told <= 46, "everybody is settled and told once: " + JSON.stringify([open.length, settled, told, hits]));
+  const { update, getJson } = await import("../worker/store.js"); await Promise.all(["a", "b", "c"].map((x) => update(e, "new.json", { n: [] }, (v) => { v.n.push(x); }))); ok((await getJson(e, "new.json", null)).value.n.sort().join("") === "abc", "three first writes at once: none is lost"); }
+{ const t = Date.now() + 6 * 86400e3; await post([pk({ eventId: "sr:match:61900", marketKey: "ft", side: "OVER", line: 44.5, eventDate: t, espnId: "401873999" })]); const r9 = await call("/af/picks?since=" + (Date.now() - 86400e3)); ok(r9.body.rows.some((x) => x.id === "sr:match:61900"), "a pick for a game in six days is handed out"); }
 console.log("tracked picks tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);
