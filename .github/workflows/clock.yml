@@ -47,12 +47,18 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: node tools/lines-job.mjs --write
+      - name: The private brain (storage only; while it is not open to this repository nothing happens)
+        id: brain
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: node tools/brain-open.mjs football auto
       - name: Start the next hour
         if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main'
         run: |
           W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
           gh workflow run clock.yml --ref main || echo "could not start the next hour (the background predictor will)"
       - name: Show a part that failed
-        if: steps.lines.outcome == 'failure'
+        if: steps.lines.outcome == 'failure' || steps.brain.outcome == 'failure'
         run: |
-          echo "lines: ${{ steps.lines.outcome }}"; exit 1
+          echo "lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}"; exit 1
