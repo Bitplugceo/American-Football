@@ -90,9 +90,12 @@ export function own(C, glob, picks, l) {
 export const needOf = (n) => (n < 2 ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3));
 const sideCount = (v, line, side) => { let hit = 0, n = 0; for (const x of v) if (x !== line) { n++; if ((x - line) * side > 0) hit++; } return [hit, n]; };
 export const RULES = ["meetings: the rule holds (3 of 5, 6 of 10)", "meetings: the rule does not hold", "meetings: 80% or more of 5 to 10", "meetings: 20% or less of 5 to 10", "last ten, both teams 6 or more", "last ten, both teams 7 or more", "last ten, both teams 4 or fewer", "meetings and last ten both for it"];
+/* Design: the owner's question of 23 Dec 2026: our own pick, kept only when the meetings AND the last ten of both teams stand behind it, at 60, 70 and 80 of 100 */
+export const BOTH = ["last ten 6+", "last ten 8+", "both 60%", "both 70%", "both 80%"];
+export function both60(mh, mn, low) { const met = (q) => mn >= 5 && mh >= q * mn - 1e-9; return [low >= 6, low >= 8, mn >= 2 && mh >= needOf(mn) && low >= 6, met(0.7) && low >= 7, met(0.8) && low >= 8]; }
 function rules(x, s, line, side) {
   const [mh, mn] = sideCount(x.met.slice(0, 10).map((m) => (s ? (m.a === x.g.a ? 1 : -1) * m.y[0][1] : m.y[0][0])), line, side), ten = (l, k) => sideCount(l.slice(0, 10).map((v) => (s ? k * (v.s[0] - v.c[0]) : v.s[0] + v.c[0])), line, side)[0], a = ten(x.A, 1), b = ten(x.B, -1), ok = mn >= 2 && mh >= needOf(mn), low = Math.min(a, b), high = Math.max(a, b);
-  return [ok, mn >= 2 && !ok, mn >= 5 && mh >= 0.8 * mn, mn >= 5 && mh <= 0.2 * mn, low >= 6, low >= 7, high <= 4, ok && low >= 6];
+  rules.both = both60(mh, mn, low); return [ok, mn >= 2 && !ok, mn >= 5 && mh >= 0.8 * mn, mn >= 5 && mh <= 0.2 * mn, low >= 6, low >= 7, high <= 4, ok && low >= 6];
 }
 export const WAYS = ["the app today", "league average", "ratings", "best settings, no ratings", "same, league's own weights", "every league its own settings", "ratings + best settings", "same, league's own weights", "every league its own, with ratings", "check: mixed-up results", "the app's formula from the last games"], EDGE = [0, 1, 2, 3, 4, 6, 8, 11];
 const W = WAYS.length, newTally = () => ({ n: 0, m: new Float64Array(W), q: new Float64Array(W), dd: new Float64Array(W * W) });
@@ -114,7 +117,7 @@ export function prove(comp, parts, T, picks, mine, mixed, scale) {
       const L = g.line && g.line[s ? "d" : "t"]; if (!L) continue; L.forEach((line, when) => {
         const z = g.final ? g.final[s] : y, more = g.extra ? g.extra[s] : 0; if (line === null || !Number.isFinite(line) || z === line) return; const word = when ? "last line" : "first line"; for (const side of [1, -1]) { const won = (z - line) * side > 0 ? 1 : 0; rules(x, s, line, side).forEach((ok, i) => { if (ok) tick(out.rule, s + "|" + word + "|" + era, i, won); }); }
         /* our side at the real line, by how far we stand from it, for the app today, the ratings and the best settings with ratings; then only where the rules agree */
-        for (const [name, i] of [["the app today", 0], ["ratings", 2], ["ratings + best settings", 7]]) { const d = v[i] + more - line, side = d > 0 ? 1 : -1, won = (z - line) * side > 0 ? 1 : 0, r = rules(x, s, line, side), lone = x.met.slice(0, 5).length < 2; EDGE.forEach((e, j) => { if (Math.abs(d) >= e * scale) { const k = s + "|" + word + "|" + name + "|" + era; tick(out.bet, k + "|Normal", j, won); if (r[0] || lone) tick(out.bet, k + "|Hard", j, won); if (r[4]) tick(out.bet, k + "|last ten 6+", j, won); } }); }
+        for (const [name, i] of [["the app today", 0], ["ratings", 2], ["ratings + best settings", 7]]) { const d = v[i] + more - line, side = d > 0 ? 1 : -1, won = (z - line) * side > 0 ? 1 : 0, r = rules(x, s, line, side), agree = rules.both, lone = x.met.slice(0, 5).length < 2; EDGE.forEach((e, j) => { if (Math.abs(d) >= e * scale) { const k = s + "|" + word + "|" + name + "|" + era; tick(out.bet, k + "|Normal", j, won); if (r[0] || lone) tick(out.bet, k + "|Hard", j, won); BOTH.forEach((m, i) => { if (agree[i]) tick(out.bet, k + "|" + m, j, won); }); } }); }
       });
     }
   }, need);
@@ -146,6 +149,6 @@ export function tellProof(title, r, parts, say = console.log, only = null) {
 }
 export function tellRules(r, say = console.log) {
   for (const s of [0, 1]) for (const w of ["our line", "first line", "last line"]) { const a = r.rule[s + "|" + w + "|0"], b = r.rule[s + "|" + w + "|1"]; if (!a && !b) continue; say("  " + (s ? "margin" : "total") + ", " + w + " (before | since): " + RULES.map((n, i) => n + " " + pc(a && a[i]) + " | " + pc(b && b[i])).join("; ")); }
-  for (const k of Object.keys(r.bet).filter((x) => x.includes("|0|Normal")).sort()) for (const mode of ["Normal", "Hard", "last ten 6+"]) { const [s, w, n] = k.split("|"), q = (e) => r.bet[[s, w, n, e, mode].join("|")] || []; say("  " + (s === "1" ? "margin" : "total") + ", " + w + ", " + n + ", " + mode + ", from a difference of " + EDGE.map((e, i) => e + ": " + pc(q(0)[i]) + " | " + pc(q(1)[i])).join("; ")); }
+  for (const k of Object.keys(r.bet).filter((x) => x.includes("|0|Normal")).sort()) for (const mode of ["Normal", "Hard", ...BOTH]) { const [s, w, n] = k.split("|"), q = (e) => r.bet[[s, w, n, e, mode].join("|")] || []; say("  " + (s === "1" ? "margin" : "total") + ", " + w + ", " + n + ", " + mode + ", from a difference of " + EDGE.map((e, i) => e + ": " + pc(q(0)[i]) + " | " + pc(q(1)[i])).join("; ")); }
 }
 export { LAMBDA };

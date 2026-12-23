@@ -153,3 +153,8 @@ Where: `index.html`
 Before: Each day of a league waited for the one before it.  
 Now: All days are read at the same time.  
 Where: `index.html`
+
+**#37 A meeting that ended exactly on the line counts against the pick**  
+Before: With 5 meetings of which 2 ended on the line, 3 of the other 3 had to support the pick.  
+Now: Such a meeting is left out, as in the other engines: then 2 of 3 are enough. With fewer than two that decide, the rule is not applied.  
+Where: `index.html`

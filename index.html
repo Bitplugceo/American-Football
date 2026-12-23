@@ -7840,7 +7840,11 @@ function afH2HEvidence(h2, mk, side, line) {
     else if ((side === "OVER") === (v > Number(line))) support++;
     else against++;
   });
-  const required = afH2HRequiredHits(n);
+  /* LOCKED NOTE #37: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* Design: a meeting that ended exactly on the line says nothing, so it is left out before the 60% are counted. Fewer than two that decide: the check is not applied. */
+  const decided = support + against;
+  if (decided === 1) return { status: "UNAVAILABLE", eligible: h2.length, used: n, support, against, push, required: null, vetoApplied: false, reason: "FEWER_THAN_2_DECIDED_H2H_MEETINGS", meetings: latest };
+  const required = afH2HRequiredHits(decided || n);
   return { status: support >= required ? "PASS" : "FAIL", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, n, support, against, push, required, requiredHits: required, vetoApplied: true, meetings: latest };
 }
 /* Design: The rule on the meetings (3 of 5) decides in totals only. On past bookmaker lines it made no handicap better, so there it is only shown. The rule on

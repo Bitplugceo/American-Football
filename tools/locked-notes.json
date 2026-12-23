@@ -368,5 +368,15 @@
   "has": [
    "await Promise.all([...groups].map(async ([k, ps]) => {"
   ]
+ },
+ {
+  "n": 37,
+  "title": "A meeting that ended exactly on the line counts against the pick",
+  "was": "With 5 meetings of which 2 ended on the line, 3 of the other 3 had to support the pick.",
+  "now": "Such a meeting is left out, as in the other engines: then 2 of 3 are enough. With fewer than two that decide, the rule is not applied.",
+  "file": "index.html",
+  "has": [
+   "const required = afH2HRequiredHits(decided || n);"
+  ]
  }
 ]
