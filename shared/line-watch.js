@@ -65,6 +65,7 @@
        wear(m, f): result m with the line, side and chance of the published pick f, none(m): m as NO PLAY, redraw(),
        opened(p): the first line when the pick has moved, else null, off(p): it is NO PLAY now, seen(p): the time of the answer that moved it last, shown(p): the line of a NO PLAY,
        move(p, x): writes x into the pick, drop(list): takes picks out (false when it kept them), save(): keeps the picks and draws them again, quiet(): true in the background run, which moves nothing }
+       all(): every pick for the record too, when picks() holds only a part (may be left out)
      x = { play, line, at, first: the line to keep as the first one, edge, chance, grade, m: the answer it comes from }; without play only at and line count.
      An answer is { at, line, side, plays, edge + need (points, edge above zero = OVER or home side) or chance + need + sd, win, grade }. */
   function page(c) {
@@ -74,6 +75,28 @@
     function firstPick(ids, mk) { var f = firstOf(openOf(ids).filter(function (p) { return low(c.market(p)) === low(mk) && hard(c.side(p)) && num(c.line(p)) !== null; }).map(function (p) { return { at: c.at(p), p: p }; })); return f && f.p; }
     function opened(p) { return c.opened ? num(c.opened(p)) : null; }
     function isOff(p) { return !!(c.off && c.off(p)); }
+    /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
+       never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
+       is there, so two devices never argue about it and the record of the engine's own choice stays as it was. */
+    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0; })[0]; return v === undefined ? -1 : v; }
+    function strongest(list) {
+      var own = list.filter(function (p) { return p.isLock === true; }), rest = own.length ? own : list, main = rest.filter(function (p) { return !/^(winner|win|ml|moneyline|w)$/.test(low(c.market(p))); });
+      return (main.length ? main : rest).reduce(function (a, b) { if (!a) return b; var d = winOf(b) - winOf(a); return Math.abs(d) > EPS ? (d > 0 ? b : a) : low(c.market(b)) < low(c.market(a)) ? b : a; }, null);
+    }
+    var locks = null;
+    /* a screen may draw a copy of a pick, so the pick is known by its game, market, side, line and time */
+    function sameKey(p) { return [c.ids(p).map(bare).join(), low(c.market(p)), low(c.side(p)), num(c.line(p)), Number(c.at(p)) || 0].join("|"); }
+    function lockSet() {
+      if (locks) return locks; var games = [], of = {}, set = new Set();
+      (c.all ? c.all() : c.picks() || []).forEach(function (p) {
+        if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), g = id.map(function (i) { return of[i]; }).filter(Boolean)[0];
+        if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
+      });
+      games.forEach(function (g) { set.add(sameKey(strongest(g))); });
+      locks = set; Promise.resolve().then(function () { locks = null; }); return set;
+    }
+    /* does this tracked pick carry the lock of its game? */
+    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
       var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;
@@ -129,14 +152,16 @@
     }
     /* the markets of one game as every screen shows them: where a pick was published, it stands with its own line, side and chance. now(market): the newest answer when the caller has it */
     function publish(picks, ids, now) {
-      return (picks || []).map(function (m) {
+      locks = null; var held = null, list = (picks || []).map(function (m) {
         if (!m) return m; var mk = low(c.market(m)), own = m.fromTracked === true, f = own ? m : firstPick(ids, mk), n = now ? now(mk) || null : undefined, w, out, t;
         if (!f) return m;
         if (!own && n && step(f, n)) changed();
         w = watch(f, n); out = own ? Object.assign({}, m) : c.wear(m, f); out.published = true; out.lineNote = few(f); out.lineNoteLong = long(f, w);
         if (isOff(f) || w && !stand(w).play) { t = c.name(f); out = Object.assign(c.none(out), { pick: "NO PLAY", displayPick: "NO PLAY", heldPick: t, isLock: false }); out.noPlayReason = out.note = out.reason = t + ". " + (out.lineNoteLong || "NO PLAY at the line of now"); }
+        else if (locked(f)) held = out;
         return out;
-      });
+      }), plays = list.filter(function (m) { return m && c.plays(m) && !/^(lean\b|no play$)/i.test(String(m.displayPick || m.pick || "")); }), one = plays.indexOf(held) >= 0 ? held : strongest(plays);
+      return list.map(function (m) { return m && !!m.isLock !== (m === one) ? Object.assign({}, m, { isLock: m === one }) : m; });
     }
     /* the small grey line under a pick in a table */
     function html(p) { var t = ""; try { t = few(p); } catch (_h) { t = ""; } return t ? '<div class="line-note" style="font-size:8px;font-weight:700;line-height:1.25;margin-top:2px;opacity:.75;white-space:normal">' + t.replace(/[&<>"]/g, "") + "</div>" : ""; }
@@ -147,7 +172,7 @@
     var soon = 0; function changed() { if (soon || !c.redraw) return; soon = setTimeout(function () { soon = 0; try { if (follow()) c.save(); } catch (_f) {} try { c.redraw(); } catch (_r) {} }, 400); }
     /* the lines are looked at again every minute while the app is open */
     if (c.move && typeof document !== "undefined" && typeof window !== "undefined") setInterval(function () { if (!document.hidden && any()) changed(); }, 6e4);
-    return { firstPick: firstPick, watch: watch, step: step, follow: follow, off: isOff, say: say, text: long, short: few, boxLine: boxLine, publish: publish, html: html, any: any, stamp: stamp, changed: changed };
+    return { firstPick: firstPick, watch: watch, step: step, follow: follow, off: isOff, say: say, text: long, short: few, boxLine: boxLine, publish: publish, locked: locked, html: html, any: any, stamp: stamp, changed: changed };
   }
   return { page: page, roomOf: roomOf, judge: judge, stand: stand, open: open, text: text, firstOf: firstOf, hard: hard };
 });

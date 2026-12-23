@@ -386,6 +386,7 @@
        wear(m, f): result m with the line, side and chance of the published pick f, none(m): m as NO PLAY, redraw(),
        opened(p): the first line when the pick has moved, else null, off(p): it is NO PLAY now, seen(p): the time of the answer that moved it last, shown(p): the line of a NO PLAY,
        move(p, x): writes x into the pick, drop(list): takes picks out (false when it kept them), save(): keeps the picks and draws them again, quiet(): true in the background run, which moves nothing }
+       all(): every pick for the record too, when picks() holds only a part (may be left out)
      x = { play, line, at, first: the line to keep as the first one, edge, chance, grade, m: the answer it comes from }; without play only at and line count.
      An answer is { at, line, side, plays, edge + need (points, edge above zero = OVER or home side) or chance + need + sd, win, grade }. */
   function page(c) {
@@ -395,6 +396,28 @@
     function firstPick(ids, mk) { var f = firstOf(openOf(ids).filter(function (p) { return low(c.market(p)) === low(mk) && hard(c.side(p)) && num(c.line(p)) !== null; }).map(function (p) { return { at: c.at(p), p: p }; })); return f && f.p; }
     function opened(p) { return c.opened ? num(c.opened(p)) : null; }
     function isOff(p) { return !!(c.off && c.off(p)); }
+    /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
+       never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
+       is there, so two devices never argue about it and the record of the engine's own choice stays as it was. */
+    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0; })[0]; return v === undefined ? -1 : v; }
+    function strongest(list) {
+      var own = list.filter(function (p) { return p.isLock === true; }), rest = own.length ? own : list, main = rest.filter(function (p) { return !/^(winner|win|ml|moneyline|w)$/.test(low(c.market(p))); });
+      return (main.length ? main : rest).reduce(function (a, b) { if (!a) return b; var d = winOf(b) - winOf(a); return Math.abs(d) > EPS ? (d > 0 ? b : a) : low(c.market(b)) < low(c.market(a)) ? b : a; }, null);
+    }
+    var locks = null;
+    /* a screen may draw a copy of a pick, so the pick is known by its game, market, side, line and time */
+    function sameKey(p) { return [c.ids(p).map(bare).join(), low(c.market(p)), low(c.side(p)), num(c.line(p)), Number(c.at(p)) || 0].join("|"); }
+    function lockSet() {
+      if (locks) return locks; var games = [], of = {}, set = new Set();
+      (c.all ? c.all() : c.picks() || []).forEach(function (p) {
+        if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), g = id.map(function (i) { return of[i]; }).filter(Boolean)[0];
+        if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
+      });
+      games.forEach(function (g) { set.add(sameKey(strongest(g))); });
+      locks = set; Promise.resolve().then(function () { locks = null; }); return set;
+    }
+    /* does this tracked pick carry the lock of its game? */
+    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
       var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;
@@ -450,14 +473,16 @@
     }
     /* the markets of one game as every screen shows them: where a pick was published, it stands with its own line, side and chance. now(market): the newest answer when the caller has it */
     function publish(picks, ids, now) {
-      return (picks || []).map(function (m) {
+      locks = null; var held = null, list = (picks || []).map(function (m) {
         if (!m) return m; var mk = low(c.market(m)), own = m.fromTracked === true, f = own ? m : firstPick(ids, mk), n = now ? now(mk) || null : undefined, w, out, t;
         if (!f) return m;
         if (!own && n && step(f, n)) changed();
         w = watch(f, n); out = own ? Object.assign({}, m) : c.wear(m, f); out.published = true; out.lineNote = few(f); out.lineNoteLong = long(f, w);
         if (isOff(f) || w && !stand(w).play) { t = c.name(f); out = Object.assign(c.none(out), { pick: "NO PLAY", displayPick: "NO PLAY", heldPick: t, isLock: false }); out.noPlayReason = out.note = out.reason = t + ". " + (out.lineNoteLong || "NO PLAY at the line of now"); }
+        else if (locked(f)) held = out;
         return out;
-      });
+      }), plays = list.filter(function (m) { return m && c.plays(m) && !/^(lean\b|no play$)/i.test(String(m.displayPick || m.pick || "")); }), one = plays.indexOf(held) >= 0 ? held : strongest(plays);
+      return list.map(function (m) { return m && !!m.isLock !== (m === one) ? Object.assign({}, m, { isLock: m === one }) : m; });
     }
     /* the small grey line under a pick in a table */
     function html(p) { var t = ""; try { t = few(p); } catch (_h) { t = ""; } return t ? '<div class="line-note" style="font-size:8px;font-weight:700;line-height:1.25;margin-top:2px;opacity:.75;white-space:normal">' + t.replace(/[&<>"]/g, "") + "</div>" : ""; }
@@ -468,11 +493,73 @@
     var soon = 0; function changed() { if (soon || !c.redraw) return; soon = setTimeout(function () { soon = 0; try { if (follow()) c.save(); } catch (_f) {} try { c.redraw(); } catch (_r) {} }, 400); }
     /* the lines are looked at again every minute while the app is open */
     if (c.move && typeof document !== "undefined" && typeof window !== "undefined") setInterval(function () { if (!document.hidden && any()) changed(); }, 6e4);
-    return { firstPick: firstPick, watch: watch, step: step, follow: follow, off: isOff, say: say, text: long, short: few, boxLine: boxLine, publish: publish, html: html, any: any, stamp: stamp, changed: changed };
+    return { firstPick: firstPick, watch: watch, step: step, follow: follow, off: isOff, say: say, text: long, short: few, boxLine: boxLine, publish: publish, locked: locked, html: html, any: any, stamp: stamp, changed: changed };
   }
   return { page: page, roomOf: roomOf, judge: judge, stand: stand, open: open, text: text, firstOf: firstOf, hard: hard };
 });
 /* === LINE-WATCH END === */
+</script>
+<script id="slip-book-v1">
+/* === SLIP-BOOK BEGIN === */
+/* Design (owner's order of 23 Dec 2026): SportyBet refuses a whole slip when it does not take one single leg, and does not say which. So the slip is sent as it is, and only when it is refused
+   the leg is looked for: half of the games, then half of the half that was refused, and so on, then all the others together. What SportyBet does not take is left out and named. Every
+   question goes through the server's own queue with its pauses, never more than MAX, and a refused leg is remembered for half an hour, so the next tap leaves it out at once. The same in all four engines. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var MAX = 10, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again";
+  /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
+  function refused(js, status) {
+    if (!js || js.ok === true) return false; if (js.error === "no_sportybet_id") return true;
+    if (js.bizCode == null || Number(js.bizCode) === 19411 || Number(js.bizCode) === 10000 || status === 429) return false;
+    return !/^(rate_limited|auth_required|stake_limit)$/.test(String(js.reason || ""));
+  }
+  function no(message, js, status) { var e = new Error(message); e.refused = refused(js, status); return e; }
+  function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
+  function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
+  /* list: [{ book, … }]; o = { send(part) -> the code or { code, dropped: [{ eventId }] }, name(v), sure(v): SportyBet's own line was read, say(text) }
+     Returns { code, legs: the booked ones, out: the names of the others with the reason }. Throws what send threw when nothing could be booked. */
+  async function run(list, o) {
+    var now = Date.now(), out = [], tries = 0, best = null, first = null, leave = function (v, why) { out.push(o.name(v) + " (" + why + ")"); };
+    bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
+    var legs = list.filter(function (v) { if (!bad.has(keyOf(v))) return true; leave(v, WHY); return false; });
+    if (!legs.length) throw new Error("SportyBet does not take any of these selections now");
+    var ask = async function (part) {
+      tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
+      try { var r = await o.send(part); r = r && r.code ? r : { code: r }; best = { code: String(r.code), legs: part, dropped: r.dropped || [] }; return true; }
+      catch (e) { if (!e || e.refused !== true) throw e; first = first || e; return false; }
+    };
+    if (!await ask(legs)) {
+      var not = function (l) { return function (v) { return l.indexOf(v) < 0; }; }, sure = legs.filter(function (v) { return !!(o.sure && o.sure(v)); }), found = [], good = [], late = false;
+      legs = sure.concat(legs.filter(not(sure)));
+      try {
+        for (var rest = legs, cut = sure.length; rest.length && !late;) {
+          /* part holds a leg that is refused; good are those SportyBet has taken together */
+          var part = rest.filter(not(good));
+          while (part.length > 1 && !late) {
+            if (tries >= MAX) { late = true; break; }
+            var n = cut && cut < part.length ? cut : Math.ceil(part.length / 2), some = part.slice(0, n); cut = 0;
+            if (await ask(good.concat(some))) { good = good.concat(some); part = part.slice(n); } else part = some;
+          }
+          if (late) break;
+          found.push(part[0]); bad.set(keyOf(part[0]), Date.now() + KEEP_MS); leave(part[0], WHY);
+          rest = rest.filter(not(found)); if (!rest.length || rest.length === good.length) break;
+          if (tries >= MAX) { late = true; break; }
+          /* most slips hold one such leg only: all the others together */
+          if (await ask(rest)) break;
+        }
+      } catch (e) { if (!best) throw e; }
+      if (best) legs.filter(not(found)).filter(not(best.legs)).forEach(function (v) { leave(v, LATE); });
+      else { first.out = out; throw first; }
+    }
+    /* a game the server left out because it knows no SportyBet number for it is not on the code */
+    var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
+    return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
+  }
+  return { run: run, refused: refused, no: no, MAX: MAX, forget: function () { bad.clear(); } };
+});
+/* === SLIP-BOOK END === */
 </script>
 <script>
 /* LOCKED INPUT: every part of this file between a LOCKED INPUT note and its END note is locked.
@@ -1490,7 +1577,7 @@ small.muted-note {
 
 
 .lock {
-  font-size: 4px !important;
+  font-size: 7px !important;
   display: inline-block;
   vertical-align: middle;
   transform: translateY(-1px);
@@ -5963,7 +6050,7 @@ function renderTracker() {
         <td style="font-weight:900; text-transform:uppercase;">${escapeHtml((p.homeTeam || "A") + " vs " + (p.awayTeam || "B"))}</td>
         <td style="font-weight:800;">${escapeHtml(p.market || "NaN")}</td>
         <td>${ escapeHtml(isFiniteVal(p.line) ? afLineText(p.nowOff && isFiniteVal(p.nowLine) ? Object.assign({}, p, { line: p.nowLine }) : p) : p.marketKey === "win" ? (String(p.side || "").toUpperCase() === "HOME" || String(p.side || "").toUpperCase() === "AWAY" ? String(p.side).toUpperCase() : "—") : p.marketKey === "oe" ? "ODD/EVEN" : "—")}</td>
-        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${p.nowOff ? "NO PLAY" : escapeHtml(afTableText(p) || "NaN")}</span>${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${afOnePick.html(p)}</td>
+        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-del="${i}" style="cursor:pointer;" title="Click to permanently delete this pick">${p.nowOff ? "NO PLAY" : escapeHtml(afTableText(p) || "NaN")}</span>${afOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${_isAuto(p) ? ' <span class="bb-auto-badge" title="Predicted automatically by the worker" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${afOnePick.html(p)}</td>
         <td class="conf-none">${escapeHtml(String(p.grade || "NaN").toUpperCase())}</td>
         <td class="${cls}"><div class="tracker-status-stack">${sh}</div></td>
       </tr>`;
@@ -6894,7 +6981,7 @@ function candFromPick(p, s, lock) {
 function bestOfGame(legs) {
   var ok = (Array.isArray(legs) ? legs : []).filter(function (p) { return isFullPlay(p) && abGrade(p.grade); }).map(function (p) { return { p: p, s: strength(p) }; }).filter(function (x) { return isFinite(x.s); });
   if (!ok.length) return { best: null, alts: [], n: 0 };
-  var lockPlay = afSelectLock(ok.map(function (x) { return x.p; }));
+  var had = ok.filter(function (x) { return x.p.isLock === true; }), lockPlay = had.length === 1 ? had[0].p : afSelectLock(ok.map(function (x) { return x.p; }));
   ok.forEach(function (x) { x.lock = x.p === lockPlay; });
   ok.sort(function (a, b) { return (Number(!!b.lock) - Number(!!a.lock)) || (b.s - a.s) || (gradeRank(b.p.grade) - gradeRank(a.p.grade)) || (edgePct(b.p) - edgePct(a.p)); });
   var seen = {}, uniq = [];
@@ -8193,8 +8280,8 @@ function renderAllGames(dk, c) {
     });
 
      
-    ctx.tableSel = groups.filter(function (gr) { return gr.picks.some(function (x) { return !!x.lock; }); }).map(function (gr) {
-      var lockPick = gr.picks.filter(function (x) { return !!x.lock; })[0];
+    ctx.tableSel = groups.map(function (gr) {
+      var lockPick = gr.main;
     var lockP = fin(lockPick.pAdj) ? Number(lockPick.pAdj) : (fin(lockPick.win) ? Number(lockPick.win) : 0);
     var cal = { p: lockP, raw: fin(lockPick.win) ? Number(lockPick.win) : 0,
         adj: 0, pen: 0, n: 0, nDir: 0, tier: leagueTier(gr.g.league), lg: String(gr.g.league || ""),
@@ -8233,6 +8320,8 @@ function renderAllGames(dk, c) {
     }
     var marketRows = availableMarketRows();
 
+    /* the lock of the game; when a setting hides that pick, the pick that is shown first carries it */
+    function isLocked(b, g) { var gr = groups.filter(function (x) { return x.g === g; })[0]; return !!gr && b === gr.main; }
     function row(it, g, isBackup, rank, pickCount) {
       var b = it;
       var match = esc((g.home || '?') + ' vs ' + (g.away || '?'));
@@ -8244,7 +8333,7 @@ function renderAllGames(dk, c) {
         + first
         + '<td>' + esc(marketLabel(b, g)) + '</td>'
         + '<td>' + esc(lineOf(b, g)) + '</td>'
-        + '<td>' + esc(pickLabel(b, g)) + (b.lineNote ? '<div class="line-note" style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + '</div>' : '') + '</td>'
+        + '<td>' + esc(pickLabel(b, g)) + (isLocked(b, g) ? ' <span class="lock">🔒</span>' : "") + (b.lineNote ? '<div class="line-note" style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + '</div>' : '') + '</td>'
         + '<td>' + esc(b.grade || '—') + '</td>'
         + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + '%' : '—') + '</td></tr>';
     }
@@ -8399,21 +8488,29 @@ async function validateLegs(candidates, skipped) {
   });
   return accepted;
 }
+/* Design: SportyBet refuses a whole slip for one leg it does not take; that leg is looked for, left out and named, and the others are booked (SlipBook, the same in all engines). */
+async function bookSafe(accepted, skipped, say) {
+  try {
+    var r = await root.SlipBook.run(accepted, { send: async function (part) { postBook.dropped = []; var c = await postBook(part); return { code: c, dropped: postBook.dropped }; }, name: function (v) { return v.label || legName(v.game); }, sure: function (v) { return v.sure === true; }, say: function (t) { if (say) say.innerHTML = '<div class="apMuted">' + esc(t) + "</div>"; } });
+    r.out.forEach(function (t) { skipped.push(t); }); return r;
+  } catch (e) { (e && e.out || []).forEach(function (t) { skipped.push(t); }); throw e; }
+}
 async function postBook(accepted) {
   var legs = accepted.map(function (v) { return v.book; });
   var want = accepted.map(function (v) { var k = v.game.best.book; return [String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId)]; });
   var got = legs.map(function (k) { return [String(k.eventId), String(k.marketId), String(k.specifier), String(k.outcomeId)]; });
   if (JSON.stringify(want) !== JSON.stringify(got)) throw new Error("booking payload did not match the validated legs exactly");
-  var lastErr = "";
+  var lastErr = "", refused = false;
   try {
     var res = await fetchT(bookBaseUrl() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: legs }), cache: "no-store" }, 45000);
     var js = await res.json().catch(function () { return null; });
     var code = js && js.ok && js.data && js.data.shareCode;
-    if (res.ok && code) return String(code);
+    if (res.ok && code) { postBook.dropped = Array.isArray(js.dropped) ? js.dropped : []; return String(code); }
+    refused = root.SlipBook.refused(js, res.status);
     lastErr = js && js.error === "rate_limited" ? "SportyBet queue busy or paused; nothing was sent" + (js.retryAt ? ". Try again after " + new Date(js.retryAt).toLocaleTimeString() : "") + (js.message ? " (" + js.message + ")" : "")
       : (js && (js.message || js.reason || js.error)) || ("worker answered " + res.status);
   } catch (e) { lastErr = e && e.message ? e.message : String(e); }
-  throw new Error(lastErr || "booking failed");
+  var err = new Error(lastErr || "booking failed"); err.refused = refused; throw err;
 }
 function sortByKickoff(items, gameOf) {
   return items.map(function (x, i) { var t = startMs(gameOf(x)); return { x: x, i: i, t: isFinite(t) ? t : 9e15 }; })
@@ -8475,7 +8572,7 @@ async function bookSlip(sel, btn, out, expectedKey) {
       return;
     }
     btn && (btn.textContent = "Booking " + accepted.length + " valid leg" + (accepted.length === 1 ? "" : "s") + "…");
-    var code = await postBook(accepted);
+    var booked = await bookSafe(accepted, skipped, out), code = booked.code; accepted = booked.legs;
     bkAdd(code, "SportyBet booking code", sortByKickoff(accepted, function (v) { return v.game; }).map(function (v) { return legLine(v.game); }));
     out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + skipHtmlOf(skipped);
   } catch (e) {
@@ -8614,7 +8711,7 @@ async function runSplit() {
       if (m.btn) m.btn.textContent = "Booking code " + (c + 1) + "/" + chunks.length + "…";
       var ch = chunks[c], range = fmtTime(ch[0].game) + (ch.length > 1 ? " – " + fmtTime(ch[ch.length - 1].game) : "");
       try {
-        var code = await postBook(ch);
+        var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked.legs;
         okCodes++;
         bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function (v) { return legLine(v.game); }), batchId);
       } catch (e) {
@@ -8643,7 +8740,7 @@ async function runRandom(allowPartial) {
     }
     var pick = shuffled(pool).slice(0, n);
     if (m.btn) m.btn.textContent = "Booking " + pick.length + " random leg" + (pick.length === 1 ? "" : "s") + "…";
-    var code = await postBook(pick);
+    var booked = await bookSafe(pick, skipped, m.out), code = booked.code; pick = booked.legs;
     pick.forEach(function (v) { RND.used[bookIdOf(v.game)] = Date.now(); });
     RND.codes.push({ code: code, ts: Date.now(), legs: pick.map(function (v) { return legLine(v.game); }) });
     rndSave(); renderRand();
@@ -9075,7 +9172,7 @@ function bind() {
       tkBusy = true; var old = btn.textContent; btn.disabled = true; btn.textContent = "🎫 " + acc.length;
       try {
         tkLast = Date.now();
-        var code = await postBook(acc);
+        var booked = await bookSafe(acc, skipped, out), code = booked.code; acc = booked.legs;
         out.innerHTML = '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">🎫 Tracked picks · ' + acc.length + ' game' + (acc.length === 1 ? "" : "s") + '</div><div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(code) + '</div><button type="button" class="apTool" data-tk-copy="' + esc(code) + '">📋 Copy code</button><div class="apMuted" style="text-align:left;margin-top:6px">' + acc.map(function (v, i) { return (i + 1) + ". " + esc(v.label); }).join("<br>") + '</div></div>' + skipHtmlOf(skipped);
       } catch (e) {
         out.innerHTML = '<div class="apNote" style="color:#d92d2a">🎫 Could not book: ' + esc(e && e.message ? e.message : e) + '</div>' + skipHtmlOf(skipped);
@@ -10276,7 +10373,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Grade</th></tr></thead><tbody>";
       shownGames.slice(0, S.shown).forEach(function (g, gi) {
         (all ? g.picks : g.picks.slice(0, 1)).forEach(function (p, i) {
-          html += '<tr class="' + (i ? "rv-bk" : "rv-main") + '"><td>' + (i ? "Backup" : "#" + (gi + 1) + " " + esc(g.match) + (useSel && sel.length === 1 ? "" : '<span class="rv-lg">' + esc(g.leagueLabel) + "</span>")) + "</td><td>" + esc(p.pick) + "</td><td>" + esc(p.actual || "—") + "</td><td>" + badge(p.status) + "</td></tr>";
+          html += '<tr class="' + (i ? "rv-bk" : "rv-main") + '"><td>' + (i ? "Backup" : "#" + (gi + 1) + " " + esc(g.match) + (useSel && sel.length === 1 ? "" : '<span class="rv-lg">' + esc(g.leagueLabel) + "</span>")) + "</td><td>" + esc(p.pick) + (p.isLock ? ' <span class="lock">🔒</span>' : "") + "</td><td>" + esc(p.actual || "—") + "</td><td>" + badge(p.status) + "</td></tr>";
         });
       });
       html += "</tbody></table>";
@@ -10347,7 +10444,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
         t: t, league: String(p.leagueKey || p.league || ""), leagueLabel: String(p.league || p.leagueKey || "Other"),
         match: A + " vs " + B, pick: (p.market ? p.market + " · " : "") + String(p.pick || ""), actual: act,
         status: /^(win|loss|push|void)$/.test(st) ? st : lv ? "live" : "pending",
-        grade: p.grade, edge: p.edge, isLock: !!p.isLock, win: winPct(p)
+        grade: p.grade, edge: p.edge, isLock: !!(window.afOnePick && window.afOnePick.locked(p)), win: winPct(p)
       };
     });
   }
