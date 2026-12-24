@@ -39,3 +39,10 @@ export function judge(rows, cut) {
 export function tonight(usual, ids) { const f = missing(usual, (p) => ids.has(p)), can = [...usual].filter(([p, x]) => x[0] === 1 && !ids.has(p)).map(([, x]) => x[1]), s = can.reduce((a, b) => a + b, 0); f[2] = s ? 1 - can.reduce((a, b) => a + b * b, 0) / s : [...usual].some(([, x]) => x[0] === 1) ? 1 : 0; return f; }
 /* what tonight's absences are worth: [on the total, on the margin], only what is proven. base: what the lists of all teams hold on average tonight */
 export const worth = (J, home, away, base) => ["total", "margin"].map((k) => (J.test[k].ok ? dot(J.w[k], k === "total" ? home.map((x, i) => x + away[i] - 2 * base[i]) : away.map((x, i) => x - home[i])) : 0));
+/* what the app gets for the coming games: only games that start within a day and a half, because the list says who is missing now, and only what is proven.
+   next: the coming games [game, start (s), home, away, ...]; teams: our team -> what of it is missing; other: our team -> its numbers in the source of the boxes */
+export const NEAR_S = 36 * 3600;
+export function plays(next, teams, other, base, J, now) {
+  if (!J) return []; const s = now / 1000, r3 = (x) => Math.round(x * 1000) / 1000, names = (t) => [Number(t), ...(other.get(String(t)) || [])].filter((x, i, l) => l.indexOf(x) === i);
+  return (next || []).filter((g) => g[1] > s && g[1] < s + NEAR_S && teams[g[2]] && teams[g[3]]).map((g) => { const [t, d] = worth(J, teams[g[2]], teams[g[3]], base).map(r3); return { id: g[0], start: g[1], at: now, h: names(g[2]), a: names(g[3]), t, d }; });
+}

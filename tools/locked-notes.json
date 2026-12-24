@@ -568,5 +568,15 @@
    "appMirrorRoute(request, _mu, \"/TheBetCeo-American-Football/\", \"/American-Football/\")",
    "if (r.status === 404 && before) r = await get(before);"
   ]
+ },
+ {
+  "n": 51,
+  "title": "Missing players count in the prediction, by themselves",
+  "was": "The lists of missing players were read once a day, and only the brain used them; no missing player changed a prediction.",
+  "now": "Every hour the server reads ESPN's list of missing players. For each game of the next day and a half it says what the NEW absences are worth, learnt from past seasons, and the page adds that to the total and the margin of the game. Each of the two counts only while it makes the numbers better on later games (measured again every day by itself); until then it adds nothing. A player who was out for weeks counts for nothing, the background run gets the same numbers, and nothing of it is shown. Not in tennis (a missing player means no match; how fresh the players are is measured there already) and not in baseball (its numbers wait for the announced starting pitchers and the real line-ups already).",
+  "file": "index.html",
+  "has": [
+   "miss = window.engineAbsences ? window.engineAbsences.find("
+  ]
  }
 ]

@@ -253,3 +253,8 @@ Where: `CLAUDE.md`
 Before: The repository was renamed, and GitHub sends no visitor on from the old page address. The server's second way to the app still read the old address, so an app on the home screen under the old name could get no new version.  
 Now: The server reads the new address, and the old one only while the new one does not have the file. So an app that was put on the home screen under the old name still gets its new versions. Basketball and baseball kept their names and do not need this.  
 Where: `worker/af-worker.js`
+
+**#51 Missing players count in the prediction, by themselves**  
+Before: The lists of missing players were read once a day, and only the brain used them; no missing player changed a prediction.  
+Now: Every hour the server reads ESPN's list of missing players. For each game of the next day and a half it says what the NEW absences are worth, learnt from past seasons, and the page adds that to the total and the margin of the game. Each of the two counts only while it makes the numbers better on later games (measured again every day by itself); until then it adds nothing. A player who was out for weeks counts for nothing, the background run gets the same numbers, and nothing of it is shown. Not in tennis (a missing player means no match; how fresh the players are is measured there already) and not in baseball (its numbers wait for the announced starting pitchers and the real line-ups already).  
+Where: `index.html`

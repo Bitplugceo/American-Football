@@ -303,7 +303,11 @@
     return g ? { g: g, side: same(g) } : null;
   }
   /* what the formula needs: our total and margin, seen from the match's home side; null = no rating of both teams */
-  function find(f) { var x = row(f); if (!x || !(x.g[8] >= MIN_GAMES) || typeof x.g[5] !== "number" || typeof x.g[6] !== "number") return null; return { t: x.g[5], d: x.side * x.g[6], n: x.g[8], lk: x.g[4], trust: trust(), open: st.file.open || null }; }
+  function find(f) { var x = row(f); if (!x || !(x.g[8] >= MIN_GAMES) || typeof x.g[5] !== "number" || typeof x.g[6] !== "number") return null;
+    /* Design: the new absences of both teams, only where they are proven (shared/absences.js) */
+    /* LOCKED NOTE #51: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var g = x.g, miss = window.engineAbsences ? window.engineAbsences.find({ event: g[0], a: x.side > 0 ? g[2] : g[3], b: x.side > 0 ? g[3] : g[2], start: g[1] * 1000 }) : null;
+    return { t: g[5] + (miss ? miss.t : 0), d: x.side * g[6] + (miss ? miss.d : 0), n: x.g[8], lk: x.g[4], trust: trust(), open: st.file.open || null }; }
   /* the shares measured with this very formula; those of another version do not count */
   function trust() { return String(st.file.id).split("/")[0] === AFFormula.ID ? st.file.trust || null : null; }
   /* the last ten games of both teams and their meetings as the app works with them; null when one team has fewer than ten stored */
@@ -5137,7 +5141,7 @@ async function afFetchH2H(lg, homeEspn, awayEspn, asOf) {
 /* END LOCKED INPUT */
 async function afLoadMatchData(lg, f, asOf) {
   /* the ratings file holds the last ten games and the meetings too; only a team with fewer than ten stored games is asked for on its own */
-  await afRatings.pull(false).catch(() => null);
+  await Promise.all([afRatings.pull(false).catch(() => null), window.engineAbsences ? engineAbsences.ready(3000) : null]);
   const own = afRatings.games(f);
   if (own) { if (own.numbers) g_afNumbers[lg.key] = Object.assign({}, own.numbers, { league: lg.name, key: lg.key, at: Date.now(), store: null }); return { gH: own.gH, gA: own.gA, h2h: own.h2h.slice(0, AF_CONFIG.h2hMax), h2hErr: "", numbers: leagueStats(lg), store: null, asOf: Number(asOf) || Date.now() }; }
   let h2hErr = "";
@@ -10828,6 +10832,46 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   window.engineRaid = { run: run, each: each, say: say, limit: LIMIT };
 })();
 /* === RAID END === */
+</script>
+<script id="absences-v1">window.ABSENCES_CFG = { base: function () { return AF_WORKER_URL; }, path: "/af/ratings" };
+/* === ABSENCES BEGIN === */
+/* Design: Who is missing tonight. The server reads the lists of missing players every hour (tools/players-job.mjs) and says for each coming game what the new absences are worth, in points or
+   goals. Only what made the engine's own numbers better on past games is in that file, so nothing here has to be judged again. A player who was out for weeks counts for nothing: the last
+   games were played without him. Without the file, with an old one, or for a game that is not in it, the prediction is the one without absences. Nothing of it is shown.
+   The same file stands in basketball, ice hockey and American football: shared/absences.js, copied into the page as it is.
+   window.ABSENCES_CFG = { base: a function that gives the server's address, path: the engine's own route }
+   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at } or null */
+(function () {
+  "use strict";
+  var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
+  function pull(force) {
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    busy = (async function () {
+      var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+      try { var r = await fetch(String(window.ABSENCES_CFG.base()).replace(/\/+$/, "") + window.ABSENCES_CFG.path + "?players=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a file of absences"); st.file = f; st.at = Date.now(); st.error = null; }
+      catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+      return st.file;
+    })();
+    return busy;
+  }
+  /* a prediction waits for the newest list, but never longer than ms */
+  function ready(ms) { return Promise.race([pull(false), new Promise(function (f) { setTimeout(f, ms || 4000); })]).then(function () { return st.file; }, function () { return st.file; }); }
+  function id(x) { return String(x === undefined || x === null ? "" : x).replace(/^sr:(match|competitor):/i, ""); }
+  /* a row: { id, start (s), at (ms), h: [every number of the home team], a: [the away team's], t, d }. The team numbers say which side is which; the game's number, or the nearest start, which game */
+  function find(m) {
+    if (!st.file || !m) return null; var a = id(m.a), b = id(m.b), ev = id(m.event), start = Number(m.start), now = Date.now(), best = null; if (!a || !b || a === b) return null;
+    st.file.games.forEach(function (g) {
+      if (!(now - Number(g.at) < OLD)) return; var has = function (l, x) { return (l || []).map(String).indexOf(x) >= 0; }, side = has(g.h, a) && has(g.a, b) ? 1 : has(g.a, a) && has(g.h, b) ? -1 : 0; if (!side) return;
+      var named = ev !== "" && String(g.id) === ev, off = start > 0 ? Math.abs(g.start * 1000 - start) : Infinity; if (!named && !(off < NEAR)) return; if (named) off = -1;
+      if (!best || off < best.off) best = { off: off, side: side, g: g };
+    });
+    if (!best || typeof best.g.t !== "number" || typeof best.g.d !== "number" || !isFinite(best.g.t + best.g.d)) return null;
+    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at) };
+  }
+  window.engineAbsences = { state: st, pull: pull, ready: ready, find: find };
+  if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 5000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
+})();
+/* === ABSENCES END === */
 </script>
 <script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return AF_WORKER_URL; }, path: "/af/ratings" };
 /* === BRAIN-WATCH BEGIN === */
