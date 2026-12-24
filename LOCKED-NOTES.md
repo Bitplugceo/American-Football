@@ -233,3 +233,8 @@ Where: `index.html`
 Before: The owner's rule stood nowhere in the repository, so every new model had to be told again.  
 Now: CLAUDE.md and AGENTS.md (the same text) are read first by every model: a fix for one engine is a fix for all four, unless it is personal to that engine alone; what is locked stays locked; how work is finished.  
 Where: `CLAUDE.md`
+
+**#47 Settling a pick as soon as its market is decided**  
+Before: Every pick waited for the end of the whole game, also a first-half pick and one whose line was already passed.  
+Now: Tracked Picks settles a pick while the game runs, as soon as it is decided: the line is passed (OVER has won, UNDER has lost: game, team, first half) or the first half is over. A handicap waits for the final. Two looks at the live score a minute apart must say the same, and the second look comes just when the minute is over; only a part that has ended, with points in the next one and all part scores adding up, counts at the first look. A pick settled this way is followed to the end: when the score is taken back it is open again after two looks, and the final score checks it once more. The score so far is only shown, nothing learns from it. shared/decided.js holds the rule, the same in all four engines.  
+Where: `index.html`

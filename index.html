@@ -916,6 +916,71 @@
   return { start: start, open: open, link: link, choose: choose, say: say };
 });
 /* === MATCH-OPEN END === */
+/* === DECIDED BEGIN === */
+/* the same text in all four engines: shared/decided.js */
+/* Design (owner's order of 24 Dec 2026): a bet is settled as soon as its market is decided, not only when the whole game is over, and never wrongly.
+   Decided means: (1) the count has gone past the line (points, goals and games only go up, so OVER has won and UNDER has lost), or (2) the part of the game the bet is on has ended.
+   One look at a live score is not enough, because a score can be taken back or read wrongly: the same must stand in a second look a minute later. Only a part that has ended,
+   with points in the next part already and all part scores adding up to the total, counts at the first look.
+   After that the pick is still followed: when two looks a minute apart say it was wrong it is open again, and the final score checks every such result once more. */
+(function (root, make) { var m = make(); if (typeof module === "object" && module.exports) module.exports = m; root.Decided = m; })(typeof window !== "undefined" ? window : globalThis, function () {
+  var GAP = 60000, KEEP = 900, seen = new Map(), due = [];
+  function num(v) {
+    var x = v && typeof v === "object" ? (v.value != null ? v.value : v.displayValue) : v;
+    if (typeof x === "string" ? !/^\s*\d+(\.0+)?\s*$/.test(x) : typeof x !== "number") return NaN;
+    x = Number(x); return Number.isInteger(x) && x >= 0 ? x : NaN;
+  }
+  /* what the count n says about a bet: "" while it is open. over = the part is over, so nothing more is added */
+  function grade(side, line, n, over) {
+    var s = String(side || "").trim().toUpperCase(), l = line === null || line === undefined || line === "" || typeof line === "boolean" ? NaN : Number(line);
+    if ((s !== "OVER" && s !== "UNDER") || !Number.isFinite(l) || !Number.isFinite(n) || n < 0) return "";
+    if (n > l) return s === "OVER" ? "win" : "loss";
+    if (!over) return "";
+    return n === l ? "push" : s === "UNDER" ? "win" : "loss";
+  }
+  /* two looks at least a minute apart that say the same (what); n = a count that may only grow in between */
+  function sure(key, what, n, at) {
+    var now = Number(at) || Date.now(), s = seen.get(key);
+    if (!s || s.what !== what || (Number.isFinite(n) && n < s.n)) {
+      seen.delete(key); if (seen.size >= KEEP) seen.delete(seen.keys().next().value);
+      seen.set(key, { what: what, n: Number.isFinite(n) ? n : 0, at: now }); again(now + GAP); return false;
+    }
+    if (Number.isFinite(n)) s.n = n;
+    return now - s.at >= GAP;
+  }
+  function forget(key) { seen.delete(key); }
+  /* the next look is made as soon as the minute is over, not at the next usual time */
+  function again(at) { due.push(at); if (due.length > 200) due.shift(); }
+  function wait(usual, at) {
+    var now = Number(at) || Date.now(), w = Number(usual);
+    due = due.filter(function (t) { return t + 400 > now; });
+    due.forEach(function (t) { w = Math.min(w, Math.max(1000, t + 500 - now)); });
+    return w;
+  }
+  /* the scores of a running game: h and a are the points of each part, H and A the totals, part = the part being played, of = the regular parts.
+     read(from, to) counts the parts from..to (1 = the first): { h, a, n, over, firm } or null when the numbers do not fit together. Parts not started count as nothing. */
+  function game(g) {
+    var part = Number(g && g.part) || 0, h = (g && g.h || []).map(num), a = (g && g.a || []).map(num), H = num(g && g.H), A = num(g && g.A), of = Number(g && g.of) || 0;
+    var add = function (x, i, j) { return x.slice(i, j).reduce(function (p, c) { return p + c; }, 0); };
+    if (part < 1 || h.length !== a.length || !Number.isInteger(H) || !Number.isInteger(A)) return null;
+    if (h.slice(0, part).concat(a.slice(0, part)).some(function (x) { return !Number.isInteger(x); })) return null;
+    var th = add(h, 0, part), ta = add(a, 0, part), whole = h.length >= part && th === H && ta === A;
+    return {
+      whole: whole,
+      read: function (from, to) {
+        if (th > H || ta > A || !(from >= 1 && to >= from) || h.length < Math.min(part, to)) return null;
+        var end = Math.min(part, to), x = add(h, from - 1, end), y = add(a, from - 1, end), over = part > to;
+        return { h: x, a: y, n: x + y, over: over, firm: over && whole && add(h, to, part) + add(a, to, part) > 0 };
+      },
+      /* the whole game: the smaller of the total and the sum of the parts, so a late or a wrong book never counts a point too many */
+      total: function () { return h.length ? { h: Math.min(th, H), a: Math.min(ta, A), n: Math.min(th, H) + Math.min(ta, A), over: false, firm: false } : { h: H, a: A, n: H + A, over: false, firm: false }; },
+      /* the regular time has ended in a draw and more time is being played */
+      extra: function () { return of > 0 && part > of && h.length >= of && th === H && ta === A && add(h, 0, of) === add(a, 0, of); }
+    };
+  }
+  return { GAP: GAP, num: num, grade: grade, sure: sure, forget: forget, again: again, wait: wait, game: game, clear: function () { seen.clear(); due = []; } };
+});
+/* === DECIDED END === */
 /* === EDGE-LAB BEGIN === */
 /* the same text in American football and tennis: shared/edge-lab.js. Basketball and ice hockey have the same screen, made for their own ledger. */
 /* Design (owner's order of 24 Dec 2026): the Edge Lab of basketball in the engines that did not have it. It only reads the tracked picks; it changes no prediction.
@@ -5967,6 +6032,7 @@ function settlePick(p, r) {
   if (!p || !r || r.done !== true || r.void === true) return false;
   const actual = afActualOf(p.marketKey, r, p.hid), st = afResultStatusForActual(p, actual);
   if (!st) return false;
+  if (p.awaitFinal === true) afFinalizeEarly(p, actual, "espn-final");
   p.actual = actual; p.resultStatus = st; p.settledAt = Date.now(); p.settledBy = "espn-final";
   const fh = afActualOf("tth", r, p.hid), fa = afActualOf("tta", r, p.hid); if (Number.isInteger(fh) && Number.isInteger(fa)) p.score = fh + " - " + fa;
   return true;
@@ -5976,9 +6042,43 @@ function afResultStatusForActual(p, actual) {
   if (!Number.isInteger(value) || !Number.isFinite(line) || !["OVER", "UNDER"].includes(side)) return null;
   return value === line ? "push" : ((value > line) === (side === "OVER") ? "win" : "loss");
 }
+/* LOCKED NOTE #47: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the points that count for a pick in a running game, always the smaller of the two books (total, sum of the quarters); over = the first half is over. A handicap waits for the
+   final. null when it can not be said for sure. r is a row of afLiveRow. */
+function afCountNow(p, r) {
+  if (!p || !r || r.done || r.void || r.st !== "in" || p.nowOff === true || !r.h || !r.a) return null;
+  const isH = String(r.h.id) === String(p.hid); if (!isH && String(r.a.id) !== String(p.hid)) return null;
+  const g = window.Decided.game({ part: r.period, h: r.ls[0], a: r.ls[1], H: r.hs, A: r.as, of: 4 }), mk = p.marketKey; if (!g) return null;
+  const c = mk === "h1" ? g.read(1, 2) : mk === "ft" || mk === "tth" || mk === "tta" ? g.total() : null; if (!c) return null;
+  const home = isH ? c.h : c.a, away = isH ? c.a : c.h;
+  return { n: mk === "tth" ? home : mk === "tta" ? away : c.n, over: c.over || (mk === "h1" && r.half === true && r.period === 2), firm: c.firm };
+}
+/* Design: a pick is settled as soon as its market is decided: the line was passed, or the first half is over. The final checks it once more (awaitFinal). */
+function afSettleLive(p, r) {
+  const D = window.Decided, c = afCountNow(p, r), key = [p.eventId, p.marketKey, p.line, p.side].join("|"), st = c ? D.grade(p.side, p.line, c.n, c.over) : "";
+  if (p.awaitFinal === true) {
+    if (!c) return false; if (st === p.resultStatus) { D.forget("back|" + key); if (!p.soFar || p.soFar === c.n + " pts so far") return false; p.soFar = c.n + " pts so far"; return true; }
+    if (!D.sure("back|" + key, "wrong", 0)) return false;
+    /* two looks a minute apart: the score was taken back, the pick is open again */
+    D.forget("back|" + key); D.forget(key); p.resultStatus = "pending"; p.actual = NaNv; ["settledAt", "settledBy", "awaitFinal", "soFar"].forEach((k) => { delete p[k]; }); return true;
+  }
+  if (p.resultStatus !== "pending") return false;
+  if (!st) { if (c) D.forget(key); return false; }
+  if (!c.firm && !D.sure(key, c.n > Number(p.line) ? "past" : "over " + c.n, c.n)) return false;
+  p.resultStatus = st; p.settledAt = Date.now(); p.awaitFinal = true;
+  /* a score still running is only shown, the real number comes with the final */
+  if (c.over) { p.actual = c.n; p.settledBy = "live (1st half over)"; } else { p.actual = NaNv; p.soFar = c.n + " pts so far"; p.settledBy = "live (line passed)"; }
+  return true;
+}
+/* the final has the last word on a pick settled while the game was running */
+function afFinalizeEarly(p, actual, by) {
+  const st = afResultStatusForActual(p, actual); if (!st) return false;
+  if (st !== p.resultStatus) { engineDebug("early result corrected by the final", { signature: p.signature, was: p.resultStatus, now: st, actual }); p.resultStatus = st; p.settledAt = Date.now(); }
+  p.actual = Number(actual); p.settledBy = by; delete p.awaitFinal; delete p.soFar; return true;
+}
 const g_afSettleConflictSeen = new Set();
 async function autoSettle(force) {
-  const pend = g_tracker.picks.filter((p) => p.resultStatus === "pending" && p.nowOff !== true && (force ? Date.now() > p.eventDate + 5 * 60000 : Date.now() > p.eventDate + 3 * 3600000)); if (!pend.length) return;
+  const pend = g_tracker.picks.filter((p) => (p.resultStatus === "pending" || p.awaitFinal === true) && p.nowOff !== true && (force ? Date.now() > p.eventDate + 5 * 60000 : Date.now() > p.eventDate + 3 * 3600000)); if (!pend.length) return;
   let changed = false;
   try {
     const key = localStorage.getItem("AF_SYNC_KEY") || ""; const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Math.min.apply(null, pend.map((p) => Number(p.eventDate) || Date.now())) - 86400000), { headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json();
@@ -5994,14 +6094,15 @@ async function autoSettle(force) {
     });
     pend.filter((p) => AF_MARKETS[p.marketKey]).forEach((p) => {
       const x = m.get(p.signature), st = String(x && x.status || "").toLowerCase(); if (!x || !st || st === "pending") return;
-      if (st === "void") { p.resultStatus = "void"; p.actual = NaNv; p.settledAt = Date.now(); p.settledBy = "worker"; changed = true; return; }
+      if (st === "void") { if (p.awaitFinal === true) return; p.resultStatus = "void"; p.actual = NaNv; p.settledAt = Date.now(); p.settledBy = "worker"; changed = true; return; }
       const actual = Number(x.actual), expected = afResultStatusForActual(p, actual);
       if (["win", "loss", "push"].includes(st) && Number.isInteger(actual) && (p.marketKey === "hcp" || actual >= 0) && expected === st) {
+        if (p.awaitFinal === true) { changed = afFinalizeEarly(p, actual, "worker-validated") || changed; return; }
         p.resultStatus = expected; p.actual = actual; p.settledAt = Date.now(); p.settledBy = "worker-validated"; changed = true;
       } else engineDebug("worker settlement rejected: invalid score/status/line combination", { signature: p.signature, workerStatus: st, actual: x.actual, expectedStatus: expected });
     });
   } catch (e) { reportSoftFailure("worker-settle", e); }
-  const left = pend.filter((x) => x.resultStatus === "pending" && /^\d+$/.test(String(x.espnId || "")) && /^\d+$/.test(String(x.hid || "")) && /^(nfl|ncaaf)$/.test(String(x.lk || x.leagueKey || "")) && Date.now() < x.eventDate + 9 * 86400000);
+  const left = pend.filter((x) => (x.resultStatus === "pending" || x.awaitFinal === true) && /^\d+$/.test(String(x.espnId || "")) && /^\d+$/.test(String(x.hid || "")) && /^(nfl|ncaaf)$/.test(String(x.lk || x.leagueKey || "")) && Date.now() < x.eventDate + 9 * 86400000);
   const groups = new Map();
   left.forEach((p) => { const lk = String(p.lk || p.leagueKey), d = new Date(Number(p.eventDate) - 5 * 3600000).toISOString().slice(0, 10), k = lk + "|" + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
   /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -6019,17 +6120,17 @@ const g_liveGameStatus = new Map();
 let _liveClockPollTimer = null;
 const afTrackerOpen = () => !document.hidden && !!document.getElementById("trackerModal")?.classList.contains("open");
 const AF_LIVE_SLUG = { nfl: "nfl", ncaaf: "college-football" };
-/* the picks whose game is on now */
-function afOnNow(now) { return g_tracker.picks.filter((p) => p && p.resultStatus === "pending" && p.nowOff !== true && AF_LIVE_SLUG[String(p.lk || p.leagueKey || "")] && /^\d+$/.test(String(p.espnId || "")) && now > Number(p.eventDate) - 5 * 60000 && now < Number(p.eventDate) + 6 * 3600000); }
-function scheduleLiveClockPoll(delayMs) { clearTimeout(_liveClockPollTimer); _liveClockPollTimer = setTimeout(() => { _liveClockPollTimer = null; pollLiveGameClocks(); }, Number.isFinite(delayMs) ? Math.max(0, delayMs) : afTrackerOpen() && afOnNow(Date.now()).length ? 60000 : 10 * 60000); }
+/* the picks whose game is on now; one settled while the game runs is followed until the final */
+function afOnNow(now) { return g_tracker.picks.filter((p) => p && (p.resultStatus === "pending" || p.awaitFinal === true) && p.nowOff !== true && AF_LIVE_SLUG[String(p.lk || p.leagueKey || "")] && /^\d+$/.test(String(p.espnId || "")) && now > Number(p.eventDate) - 5 * 60000 && now < Number(p.eventDate) + 6 * 3600000); }
+function scheduleLiveClockPoll(delayMs) { clearTimeout(_liveClockPollTimer); _liveClockPollTimer = setTimeout(() => { _liveClockPollTimer = null; pollLiveGameClocks(); }, Number.isFinite(delayMs) ? Math.max(0, delayMs) : afTrackerOpen() && afOnNow(Date.now()).length ? window.Decided.wait(60000) : 10 * 60000); }
 async function pollLiveGameClocks() {
-  try { await Promise.all([g_tracker.picks.some((p) => p.resultStatus === "pending" && Date.now() > Number(p.eventDate) + 3 * 3600000) ? autoSettle(false) : null, afTrackerOpen() ? afLivePull() : null]); }
+  try { await Promise.all([g_tracker.picks.some((p) => (p.resultStatus === "pending" || p.awaitFinal === true) && Date.now() > Number(p.eventDate) + 3 * 3600000) ? autoSettle(false) : null, afTrackerOpen() ? afLivePull() : null]); }
   catch (err) { engineDebug("settle check failed", { error: err && err.message || String(err) }); }
   finally { scheduleLiveClockPoll(); }
 }
 /* LOCKED NOTE #35: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: live scores come from ESPN's free scoreboard straight to the phone, one read for a league's day, only for games that are on and only while Tracked Picks is open (or by a
-   raid). A game that has ended there settles its picks at once, with the same check of the quarters as on the server. */
+   raid). A game that has ended there settles its picks at once, with the same check of the quarters as on the server; in a running game a pick is settled as soon as it is decided. */
 async function afLivePull() {
   const on = afOnNow(Date.now()), days = new Map(), seen = new Set(); let moved = false, settled = false;
   on.forEach((p) => { const k = String(p.lk || p.leagueKey) + "|" + new Date(Number(p.eventDate) - 5 * 3600000).toISOString().slice(0, 10).replace(/-/g, ""); if (!days.has(k)) days.set(k, []); days.get(k).push(p); });
@@ -6042,6 +6143,7 @@ async function afLivePull() {
       const r = byId.get(String(p.espnId)), id = String(p.eventId); if (!r) return;
       if (r.done) { if (settlePick(p, r)) settled = true; return; }
       if (r.st !== "in") return;
+      if (afSettleLive(p, r)) settled = true;
       const same = String(r.a.id) !== String(p.hid), turn = (x) => (same ? x : [x[1], x[0]]), info = { period: r.period, clock: r.clock, half: r.half, score: turn([r.hs, r.as]), q: r.live.map(turn) };
       seen.add(id); if (JSON.stringify(g_liveGameStatus.get(id)) !== JSON.stringify(info)) { g_liveGameStatus.set(id, info); moved = true; }
     });
@@ -6054,7 +6156,7 @@ function afLiveRow(e) {
   const c = (e.competitions || [])[0] || {}, s = c.status || e.status || {}, t = s.type || {}, of = (w) => (c.competitors || []).find((x) => x.homeAway === w) || {}, H = of("home"), A = of("away"), n = (v) => { const x = Number(v); return v == null || v === "" || !Number.isFinite(x) ? null : x; };
   const line = (x) => (Array.isArray(x.linescores) ? x.linescores : []).map((l) => n(l && (l.value != null ? l.value : l.displayValue))), qh = line(H), qa = line(A), hs = n(H.score), as = n(A.score), sum = (x) => x.reduce((a, b) => a + b, 0), name = String(t.name || "");
   const live = qh.map((v, i) => [v, qa[i]]).filter((x) => x[0] != null && x[1] != null), whole = live.length >= 4 && live.length === qh.length && live.length === qa.length && sum(qh) === hs && sum(qa) === as;
-  return { id: String(e.id || ""), st: String(t.state || ""), done: t.completed === true && /FINAL/.test(name) && whole, void: /POSTPONED|CANCEL|SUSPENDED|FORFEIT/.test(name), h: { id: (H.team || {}).id }, a: { id: (A.team || {}).id }, hs, as, q: live.slice(0, 4), live, period: Number(s.period) || 0, clock: String(s.displayClock || ""), half: /HALFTIME/.test(name) };
+  return { id: String(e.id || ""), st: String(t.state || ""), done: t.completed === true && /FINAL/.test(name) && whole, void: /POSTPONED|CANCEL|SUSPENDED|FORFEIT/.test(name), h: { id: (H.team || {}).id }, a: { id: (A.team || {}).id }, hs, as, ls: [qh, qa], q: live.slice(0, 4), live, period: Number(s.period) || 0, clock: String(s.displayClock || ""), half: /HALFTIME/.test(name) };
 }
 function afLiveBlockHtml(p) {
   const i = g_liveGameStatus.get(String(p.eventId)); if (!i) return "";
@@ -6120,7 +6222,7 @@ async function pullWorkerPicks() {
       /* Design: Your pick and the auto run's same bet stay one row, shown as Auto. */
       if (ex && !ex.src && x.src === "shadow" && ex.side === x.side && Number(ex.line) === Number(x.line)) { ex.src = "shadow"; ex.autoPick = true; upd++; }
       if (ex && afOnePick.take(ex, { movedAt: x.moved, openLine: x.open, nowOff: x.off === true ? true : undefined, nowLine: x.offLine, line: x.line, pick: x.pick, proj: x.proj, edge: x.edge, prob: x.prob, grade: x.grade })) upd++;
-      if (ex) { if (ex.src === x.src && ex.nowOff !== true && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; ex.settledAt = x.settled || Date.now(); upd++; } if (!isFiniteVal(ex.prob) && isFiniteVal(x.prob)) { ex.prob = Number(x.prob); if (isFiniteVal(x.midLine)) ex.midLine = Number(x.midLine); upd++; } return; }
+      if (ex) { if (ex.src === x.src && ex.awaitFinal === true && isFiniteVal(x.actual) && /^(win|loss|push)$/.test(String(x.status)) && afFinalizeEarly(ex, x.actual, "worker-validated")) upd++; if (ex.src === x.src && ex.nowOff !== true && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; ex.settledAt = x.settled || Date.now(); upd++; } if (!isFiniteVal(ex.prob) && isFiniteVal(x.prob)) { ex.prob = Number(x.prob); if (isFiniteVal(x.midLine)) ex.midLine = Number(x.midLine); upd++; } return; }
       if (!AF_IMPORT_WORKER_PICKS && x.src !== "shadow") return;
       if (x.play === false) return;
       const lean = false;
@@ -6424,7 +6526,7 @@ function renderTracker() {
       sh = `<div class="tracker-disp-toggle" data-pid="${pId}" style="font-weight:900; font-size:10px; cursor:pointer; text-decoration:underline dotted #ccc; ${zombie ? "color:#ff9800;" : ""}" title="${zombie ? "Match stale - manual check needed" : isLive ? "Live match — click to settle" : "Click to settle"}">${isLive ? afLiveBlockHtml(p) : zombie ? "STALE" : "PENDING"}</div>
         <div id="act-${pId}" style="display:none; flex-direction:column; align-items:center; gap:2px; margin-top:-2px;"><div style="font-size:8px; font-weight:900; opacity:0.6; margin-bottom:1px; color:var(--text);">SETTLE</div>${(p.marketKey === "ft" || p.marketKey === "h1" ? ["win", "loss", "push"] : ["win", "loss"]).map((k) => `<button class="tracker-manual-btn tracker-settle-btn" data-manual-settle="${k}" data-idx="${i}" style="padding:0 !important; width:28px !important; min-width:28px !important; height:16px !important; min-height:16px !important; font-size:9px !important; line-height:16px !important;">${k[0].toUpperCase()}</button>`).join("")}<div class="tracker-custom-settle-btn" data-idx="${i}" style="font-size:8px; text-decoration:underline; cursor:pointer; margin-top:2px; font-weight:800; opacity:0.7;">CUSTOM</div></div>`;
     } else {
-      sh = `<div class="tracker-settled-edit-btn" data-idx="${i}" style="cursor:pointer;" title="Click to edit or revert">${st.toUpperCase()}</div>` + ((isFiniteVal(p.actual) || (typeof p.actual === "string" && p.actual)) ? `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${typeof p.actual === "number" ? p.actual + " pts" : escapeHtml(String(p.actual))}</div>` : "");
+      sh = `<div class="tracker-settled-edit-btn" data-idx="${i}" style="cursor:pointer;" title="Click to edit or revert">${st.toUpperCase()}</div>` + ((isFiniteVal(p.actual) || (typeof p.actual === "string" && p.actual)) ? `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${typeof p.actual === "number" ? p.actual + " pts" : escapeHtml(String(p.actual))}</div>` : p.awaitFinal === true && p.soFar ? `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${escapeHtml(String(p.soFar))}</div>` : "");
     }
     return `
       <tr>
@@ -6453,6 +6555,7 @@ function openManualSettle(p) {
     const aRaw = String(document.getElementById("manualSettleInputA").value).trim(), bRaw = String(document.getElementById("manualSettleInputB").value).trim(), single = String(document.getElementById("manualSettleInput").value).trim().toUpperCase();
     let actual = NaNv; const both = /^\d+$/.test(aRaw) && /^\d+$/.test(bRaw), mkS = p.marketKey;
     if (both) actual = mkS === "tth" ? Number(aRaw) : mkS === "tta" ? Number(bRaw) : mkS === "hcp" ? Number(aRaw) - Number(bRaw) : Number(aRaw) + Number(bRaw); else if (aRaw === "" && bRaw === "" && /^\d+$/.test(single) && mkS !== "hcp") actual = Number(single);
+    delete p.awaitFinal; delete p.soFar;
     if (single === "PENDING") { p.resultStatus = "pending"; p.actual = NaNv; delete p.settledAt; delete p.manual; }
     else if (["WIN", "LOSS", "VOID"].includes(single) || single === "PUSH") { p.resultStatus = single.toLowerCase(); p.settledAt = Date.now(); p.manual = true; }
     else if (Number.isSafeInteger(actual)) {
@@ -6565,7 +6668,7 @@ function boot() {
     const t = e.target.closest("[data-pid],[data-manual-settle],.tracker-custom-settle-btn,.tracker-settled-edit-btn,[data-del]"); if (!t) return;
     if (t.classList.contains("tracker-disp-toggle")) { const act = document.getElementById("act-" + t.dataset.pid); if (act) { act.style.display = "flex"; t.style.display = "none"; } return; }
     const p = afResolveRenderedPick(t.dataset.idx);
-    if (t.dataset.manualSettle && p) { p.resultStatus = t.dataset.manualSettle; p.settledAt = Date.now(); p.manual = true; trackerSave(); renderTracker(); return; }
+    if (t.dataset.manualSettle && p) { delete p.awaitFinal; delete p.soFar; p.resultStatus = t.dataset.manualSettle; p.settledAt = Date.now(); p.manual = true; trackerSave(); renderTracker(); return; }
     if ((t.classList.contains("tracker-custom-settle-btn") || t.classList.contains("tracker-settled-edit-btn")) && p) { openManualSettle(p); return; }
     if (t.dataset.del != null) { delIdx = Number(t.dataset.del); document.getElementById("trackerDeleteConfirmText").textContent = "Delete this tracked pick?"; conf.classList.add("open"); conf.setAttribute("aria-hidden", "false"); }
   });
