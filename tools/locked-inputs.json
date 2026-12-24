@@ -34,12 +34,12 @@
   "whole file": "b031f42523c9debd1621"
  },
  "worker/legacy.js": {
-  "whole file": "45ee2f6ed7ea8251cc4d"
+  "whole file": "d3f50ae0f528b9a2b53b"
  },
  "worker/cb-fallback.js": {
-  "whole file": "1da5ab091dd3698c4270"
+  "whole file": "31ba2c065580fe7a65d9"
  },
  "worker/gate.js": {
-  "whole file": "fd178c74d639457c7a5e"
+  "whole file": "f6be6aa6ab125ba8a96d"
  }
 }

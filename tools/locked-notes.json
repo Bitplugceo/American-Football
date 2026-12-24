@@ -588,5 +588,15 @@
   "has": [
    "since && since + 20 * 60e3)"
   ]
+ },
+ {
+  "n": 53,
+  "title": "Cloudbet's line first, SportyBet asked less often",
+  "was": "SportyBet's copy of a game took the place of Cloudbet's line while it was at most 45 minutes old.",
+  "now": "By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.",
+  "file": "worker/cb-fallback.js",
+  "has": [
+   "cb.set(e.eventId, Object.assign({}, c, { markets: c.markets.concat(more) }));"
+  ]
  }
 ]

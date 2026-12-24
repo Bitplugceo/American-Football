@@ -3,7 +3,8 @@
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 /* Design: Cloudbet is the first source of fixtures and lines. The cron keeps a copy of Cloudbet's American football
    lines at all times, written as SportyBet events, and never waits for SportyBet. The SportyBet snapshot is a passive
-   extra: its line is used only while it is fresh (SB_FRESH_MS); otherwise Cloudbet's line is used at once.
+   extra (owner's order of 24 Dec 2026): it gives the games Cloudbet does not list, and while it is fresh (SB_FRESH_MS)
+   a market Cloudbet does not list. Cloudbet's line always stands before it.
 
      1. Cloudbet's two competitions (keys checked live 21 Dec 2026 through the ice hockey worker's /sporty/catalog):
           american-football-usa-nfl (NFL), american-football-usa-ncaa (NCAAF)
@@ -27,15 +28,15 @@
         never written to the lists. A line Cloudbet lists but has not opened (SELECTION_DISABLED) is kept (status 2,
         isActive 0): a line without a price still counts and is still booked.
 
-   The lists the page reads hold Cloudbet's games plus the SportyBet snapshot's games. For a game both list, SportyBet's
-   copy is used while fresh, Cloudbet's otherwise. Every Cloudbet game carries src "cloudbet" and cbId. Booking needs no
+   The lists the page reads hold Cloudbet's games plus the SportyBet snapshot's games. For a game both list, Cloudbet's
+   lines are used. Every Cloudbet game carries src "cloudbet" and cbId. Booking needs no
    translation: the ids are already SportyBet's. */
 import { normTeam } from "./espn.js";
 import { getJson, putJson } from "./store.js";
 
 export const CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
 export const CB_COMPS = { nfl: "american-football-usa-nfl", ncaaf: "american-football-usa-ncaa" };
-export const SB_FRESH_MS = 45 * 60e3, REBUILD_MS = 10 * 60e3, EVENT_FRESH_MS = 20 * 60e3, HORIZON_MS = 4 * 864e5;
+export const SB_FRESH_MS = 90 * 60e3, REBUILD_MS = 10 * 60e3, EVENT_FRESH_MS = 20 * 60e3, HORIZON_MS = 4 * 864e5;
 export const MAX_EVENT_READS = 16, MAX_EVENTS = 120, PAIR_TOL_MS = 3 * 3600e3;
 export const SUP_KEY = "sb/cb-supplement.json";
 export const SR_GISMO = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -197,10 +198,12 @@ export async function buildSupplement(prev, deps, now) {
 export function withSupplement(snapEvents, sup, lk, now) {
   const cb = new Map(((sup && sup.events) || []).filter((e) => e.lk === lk && e.estimateStartTime > now && (e.markets || []).length).map((e) => [e.eventId, e]));
   const out = [];
+  /* LOCKED NOTE #53: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   (snapEvents || []).forEach((e) => {
-    const c = cb.get(e.eventId), fresh = now - Number(e.checkedAt || 0) <= SB_FRESH_MS;
-    if (c && !(fresh && (e.markets || []).length)) return;
-    if (c) { cb.delete(e.eventId); out.push(Object.assign({}, e, { cbId: c.cbId })); } else out.push(e);
+    const c = cb.get(e.eventId); if (!c) { out.push(e); return; }
+    if (!(now - Number(e.checkedAt || 0) <= SB_FRESH_MS)) return;
+    const have = new Set(c.markets.map((m) => String(m.id))), more = (e.markets || []).filter((m) => m && !have.has(String(m.id)));
+    if (more.length) cb.set(e.eventId, Object.assign({}, c, { markets: c.markets.concat(more) }));
   });
   cb.forEach((e) => { const o = Object.assign({}, e); delete o.srPair; delete o.readAt; out.push(o); });
   return out.sort((x, y) => x.estimateStartTime - y.estimateStartTime);

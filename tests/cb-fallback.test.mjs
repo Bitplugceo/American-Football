@@ -95,13 +95,17 @@ ok(fcs.events.length === 0 && fcs.skipped.league === 1, "a game Sportradar files
 const down = await C.buildSupplement(sup, deps({ cbGet: async () => ({ error: "cloudbet_http_503" }) }), NOW + 30 * 60e3);
 ok(down.events.length === 1 && down.errors.length >= 1, "Cloudbet down: the last supplement's games are kept, the error is reported");
 
-/* 6. lists: Cloudbet's games always; SportyBet's copy of a game only while it is fresh */
+/* 6. lists: Cloudbet's games always; SportyBet's copy only for what Cloudbet does not list */
 const mk = [{ id: "225", specifier: "total=38", status: 0, favourite: 1, outcomes: [{ id: "12" }, { id: "13" }] }];
 const snapEv = { eventId: "sr:match:1", estimateStartTime: KICK + 3600e3, homeTeamName: "A", awayTeamName: "B", lk: "nfl", markets: mk, checkedAt: NOW };
 const merged = C.withSupplement([snapEv], sup, "nfl", NOW);
 ok(merged.length === 2 && merged[0].eventId === "sr:match:71516172" && merged[0].srPair === undefined && merged[0].readAt === undefined, "list = snapshot games + Cloudbet games, by start time, internal fields dropped");
 const same = (o) => C.withSupplement([Object.assign({}, snapEv, { eventId: "sr:match:71516172" }, o)], sup, "nfl", NOW);
-ok(same({}).length === 1 && same({})[0].src === undefined && same({})[0].cbId === "37629614", "a fresh SportyBet copy is used, with Cloudbet's id kept beside it");
+ok(same({}).length === 1 && same({})[0].src === "cloudbet", "a game both list: Cloudbet's lines, also beside a SportyBet copy of just now");
+{ const own = sup.events[0].markets.map((m) => m.id), odd = { id: "999", specifier: "total=1", status: 0, outcomes: [{ id: "12" }, { id: "13" }] }, two = [Object.assign({}, sup.events[0].markets[0], { specifier: "total=1" }), odd];
+  const a = same({ markets: two })[0].markets, b = same({ markets: two, checkedAt: NOW - C.SB_FRESH_MS - 1 })[0].markets;
+  ok(a.length === own.length + 1 && a[a.length - 1].id === "999" && !a.slice(0, -1).some((m) => m.specifier === "total=1"), "a market only SportyBet lists is added while its copy is fresh; Cloudbet's own markets stay as they are");
+  ok(b.length === own.length && sup.events[0].markets.length === own.length, "an old copy adds nothing, and the stored list is not changed"); }
 ok(same({ checkedAt: NOW - C.SB_FRESH_MS - 1 }).length === 1 && same({ checkedAt: NOW - C.SB_FRESH_MS - 1 })[0].src === "cloudbet", "an old SportyBet copy: Cloudbet's lines at once");
 ok(same({ markets: [] })[0].src === "cloudbet" && same({ checkedAt: undefined })[0].src === "cloudbet", "a SportyBet copy without markets or read time: Cloudbet's lines");
 ok(C.withSupplement([], sup, "nfl", NOW).length === 1, "no SportyBet list at all: Cloudbet's games are still there");
@@ -126,7 +130,8 @@ ok(nokey.keyed === false && !nokey.changed && !("stale" in nokey), "no CLOUDBET_
     const before = n, again = await C.cbStep(keyed, NOW + 60e3, null, L.leagueOfName);
     ok(!again.changed && n === before, "not read again within 10 minutes");
   } finally { globalThis.fetch = real; } }
-ok(C.SB_FRESH_MS === 45 * 60e3 && C.REBUILD_MS === 10 * 60e3 && C.MAX_EVENT_READS <= 16, "SportyBet's copy counts for 45 min, Cloudbet rebuilt every 10 min, at most 16 Cloudbet game reads a pass");
+{ const G = await import("../worker/gate.js"); ok(G.GAP_MS === 30 * 60e3 && G.BOOK_GAP_MS === 10e3, "SportyBet is asked for one line page every 30 minutes, a booking waits 10 seconds at most"); }
+ok(C.SB_FRESH_MS === 90 * 60e3 && C.REBUILD_MS === 10 * 60e3 && C.MAX_EVENT_READS <= 16, "SportyBet's copy counts for 90 min, Cloudbet rebuilt every 10 min, at most 16 Cloudbet game reads a pass");
 
 /* 8. no SportyBet request anywhere in the module */
 const src = fs.readFileSync(new URL("../worker/cb-fallback.js", import.meta.url), "utf8");

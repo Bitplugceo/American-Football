@@ -10,7 +10,7 @@ import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames,
 export const LEGACY_BUILD = "af-routes-1.0.0";
 export const SPORT = "sr:sport:16";
 export const LIST_MARKETS = "225,68,227,228,223";
-export const SNAP_EVERY = 20 * 60e3, DAY = 864e5, MAX_WINDOW_PAGES = 10;
+export const SNAP_EVERY = 30 * 60e3, DAY = 864e5, MAX_WINDOW_PAGES = 10;
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const tournamentsOf = (body) => { const d = body && body.data; return Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []); };
 
