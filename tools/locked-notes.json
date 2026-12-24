@@ -535,5 +535,27 @@
    "if (afSettleLive(p, r)) settled = true;",
    "var GAP = 60000"
   ]
+ },
+ {
+  "n": 48,
+  "title": "Load More in Tracked Picks",
+  "was": "Tracked Picks drew every saved pick at once, so the page would get slower with every week of a season. The other engines had Load More.",
+  "now": "50 picks are drawn at a time and Load More brings 50 more, as in the other engines. Every pick that is still open is always drawn.",
+  "file": "index.html",
+  "has": [
+   "window.__trackerRenderLimit += 50",
+   "shownPicks.slice(0, drawn).map("
+  ]
+ },
+ {
+  "n": 49,
+  "title": "Baseball belongs to the engines",
+  "was": "The rule file named four engines, so a fix could leave baseball out. The shared part that makes room on a full phone did not know baseball's ready copies.",
+  "now": "CLAUDE.md and AGENTS.md name all five engines: a fix for one is a fix for the other four. On a full phone the copies of baseball make room too, as those of the others do.",
+  "file": "CLAUDE.md",
+  "has": [
+   "Bitplugceo/TheBetCeo-Baseball",
+   "There are five engines"
+  ]
  }
 ]

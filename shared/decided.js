@@ -1,5 +1,5 @@
 /* === DECIDED BEGIN === */
-/* the same text in all four engines: shared/decided.js */
+/* the same text in all engines: shared/decided.js */
 /* Design (owner's order of 24 Dec 2026): a bet is settled as soon as its market is decided, not only when the whole game is over, and never wrongly.
    Decided means: (1) the count has gone past the line (points, goals and games only go up, so OVER has won and UNDER has lost), or (2) the part of the game the bet is on has ended.
    One look at a live score is not enough, because a score can be taken back or read wrongly: the same must stand in a second look a minute later. Only a part that has ended,

@@ -4,7 +4,7 @@ These rules are for every person and every model that reviews, audits, fixes or 
 
 ## Rule 1: a fix for one is a fix for all
 
-There are four engines, and they are one product:
+There are five engines, and they are one product:
 
 | Engine | Repository |
 |---|---|
@@ -12,13 +12,14 @@ There are four engines, and they are one product:
 | Ice hockey | `Bitplugceo/TheBetCeo-Ice-Hockey-` |
 | American football | `Bitplugceo/American-Football` |
 | Tennis | `Bitplugceo/Tennis` |
+| Baseball | `Bitplugceo/TheBetCeo-Baseball` |
 
 This repository is **American football**.
 
-- Whatever you fix, change or add in one engine, you do in the other three too, in the same piece of work. The owner must never have to ask for it.
-- Before you say that something is done, look in all four. The same feature has the same name, the same look, the same place and the same behaviour in each.
+- Whatever you fix, change or add in one engine, you do in the other four too, in the same piece of work. The owner must never have to ask for it.
+- Before you say that something is done, look in all five. The same feature has the same name, the same look, the same place and the same behaviour in each.
 - **The only exception:** the fix is personal to that engine alone and does not fit the others (a rule of one sport, a market or a data source that only one has). Then say so plainly in your report and in the locked note: which engine, and why it does not fit the rest.
-- If you can not reach one of the four repositories, say which one is still open. Do not call the work finished.
+- If you can not reach one of the five repositories, say which one is still open. Do not call the work finished.
 
 ## Rule 2: what is fixed stays fixed
 

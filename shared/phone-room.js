@@ -1,7 +1,7 @@
 /* === PHONE-ROOM BEGIN === */
-/* Design: All four engines stand at one web address and share the phone's one small storage of about five million characters. When it is full every further
+/* Design: All engines stand at one web address and share the phone's one small storage of about five million characters. When it is full every further
    save fails: a setting is forgotten, a ready prediction is not used, a result never reaches the learner. So a save that does not fit first takes the room of
-   copies that an engine loads again by itself, of all four engines. What still does not fit is kept in the large storage and read from there. The large storage
+   copies that an engine loads again by itself, of all engines. What still does not fit is kept in the large storage and read from there. The large storage
    answers a moment later than the app starts, so a start that needs it waits: the page stops, fetches the values, and begins again with all of them there.
    A full phone never costs a prediction. The file is the same in all engines; PHONE_ROOM_CFG gives the engine's name and the keys it looks after itself. */
 (function () {
@@ -9,7 +9,7 @@
   var ls = null, ss = null; try { ls = window.localStorage; ls.length; } catch (_e) { ls = null; } try { ss = window.sessionStorage; ss.length; } catch (_e) { ss = null; }
   var P = typeof Storage === "undefined" ? null : Storage.prototype, C = window.PHONE_ROOM_CFG || {}, NAME = String(C.name || "ENGINE") + "_PHONE_ROOM_V1", OWN = C.skip || null;
   if (window.phoneRoom || !ls || !P) return;
-  var COPIES = /^(BB_PWA_WORKSPACE_V2|BB_PWA_CONTINUITY_V1|BB_SP_LIST_CACHE_V2|BB_LAST20_V1|BB_NET_FAILS_V2|BB_ERR_NOTES_V2|IH_SP_LIST_CACHE_V1|IH_SR_HOCKEY_LEAGUES_V1|IH_ADV_CACHE_V1|AF_SAVED_PRED_V1|AF_THRESH_CACHE_V1|AF_LEAGUE_TRUST_V1|TN_SAVED_PRED_V1|TN_LEAGUE_TRUST_V1|TN_MIN_EDGE_V1)$/;
+  var COPIES = /^(BB_PWA_WORKSPACE_V2|BB_PWA_CONTINUITY_V1|BB_SP_LIST_CACHE_V2|BB_LAST20_V1|BB_NET_FAILS_V2|BB_ERR_NOTES_V2|IH_SP_LIST_CACHE_V1|IH_SR_HOCKEY_LEAGUES_V1|IH_ADV_CACHE_V1|AF_SAVED_PRED_V1|AF_THRESH_CACHE_V1|AF_LEAGUE_TRUST_V1|BZ_SAVED_PRED_V1|BZ_THRESH_CACHE_V1|BZ_LEAGUE_TRUST_V1|TN_SAVED_PRED_V1|TN_LEAGUE_TRUST_V1|TN_MIN_EDGE_V1)$/;
   var set = P.setItem, get = P.getItem, rem = P.removeItem, clr = P.clear, has = Object.prototype.hasOwnProperty, AGAIN_MS = 15000;
   /* over: values that stand in the large storage only, at: when each was written; todo: keys to write or delete there; fresh: keys written or removed since the start */
   /* safe: values that the large storage has confirmed, by their time */

@@ -238,3 +238,13 @@ Where: `CLAUDE.md`
 Before: Every pick waited for the end of the whole game, also a first-half pick and one whose line was already passed.  
 Now: Tracked Picks settles a pick while the game runs, as soon as it is decided: the line is passed (OVER has won, UNDER has lost: game, team, first half) or the first half is over. A handicap waits for the final. Two looks at the live score a minute apart must say the same, and the second look comes just when the minute is over; only a part that has ended, with points in the next one and all part scores adding up, counts at the first look. A pick settled this way is followed to the end: when the score is taken back it is open again after two looks, and the final score checks it once more. The score so far is only shown, nothing learns from it. shared/decided.js holds the rule, the same in all four engines.  
 Where: `index.html`
+
+**#48 Load More in Tracked Picks**  
+Before: Tracked Picks drew every saved pick at once, so the page would get slower with every week of a season. The other engines had Load More.  
+Now: 50 picks are drawn at a time and Load More brings 50 more, as in the other engines. Every pick that is still open is always drawn.  
+Where: `index.html`
+
+**#49 Baseball belongs to the engines**  
+Before: The rule file named four engines, so a fix could leave baseball out. The shared part that makes room on a full phone did not know baseball's ready copies.  
+Now: CLAUDE.md and AGENTS.md name all five engines: a fix for one is a fix for the other four. On a full phone the copies of baseball make room too, as those of the others do.  
+Where: `CLAUDE.md`
