@@ -1,4 +1,4 @@
-/* The DQ badge and the tap on a match name, on the real page of this engine at phone size (owner's orders of 24 Dec 2026). The same test in all four engines. */
+/* The DQ badge and the tap on a match name, on the real page of this engine at phone size (owner's orders of 24 Dec 2026). The same test in all five engines. */
 import { createRequire } from "module"; import http from "http"; import fs from "fs"; import path from "path"; const need = createRequire(import.meta.url);
 let pw = null; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try { pw = need(m); break; } catch (_e) {} } if (!pw) { console.log("skipped: no playwright here"); process.exit(0); }
 const root = new URL("..", import.meta.url).pathname; let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " " + JSON.stringify(x))); } };

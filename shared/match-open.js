@@ -1,5 +1,5 @@
 /* === MATCH-OPEN BEGIN === */
-/* the same text in all four engines: shared/match-open.js */
+/* the same text in all five engines: shared/match-open.js */
 /* Design (owner's order of 24 Dec 2026): a tap on the name of a match, in Auto Parlay or in Tracked Picks, opens its full prediction page: the home page with that match chosen and its table.
    It does what a hand would do there: league, day, match, Run. So the page is the engine's own and nothing is worked out a second way.
    c = { leave(): closes the windows and pauses a run that needs the home page (true when it did), busy(): the engine is still working on another match,

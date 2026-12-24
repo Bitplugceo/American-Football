@@ -2,7 +2,7 @@
 /* Design (owner's order of 23 Dec 2026): the bookmaker moves its line during the day and the pick moves with it. A game and market has ONE pick. While the engine still plays it at the
    line of this hour, the pick stands on that line; when it does not, the pick is NO PLAY at once, and comes back when it may be played again. It never changes its side. The first
    line stays beside it in small letters. When the game starts the pick stays as it is then: that line counts for the record; a pick that is NO PLAY then goes out. The same rules
-   are used in all four engines. A handicap line is always the home side's line. */
+   are used in all five engines. A handicap line is always the home side's line. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.LineWatch = factory();
 })(typeof self !== "undefined" ? self : this, function () {
@@ -63,7 +63,7 @@
   function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
   /* how far a line may still move against a chance before it falls under the one that is asked for; sd = how much this market swings */
   function roomOf(chance, need, sd) { chance = num(chance); need = num(need); return chance > 0 && chance < 1 && need > 0 && need < 1 && sd > 0 ? sd * (phiAt(chance) - phiAt(need)) : null; }
-  /* Design: what a page needs, the same for the four engines. c = { picks(): all tracked picks, open(p), ids(p), market(p), side(p), line(p), at(p), start(p): when the game starts,
+  /* Design: what a page needs, the same for the five engines. c = { picks(): all tracked picks, open(p), ids(p), market(p), side(p), line(p), at(p), start(p): when the game starts,
        steps(market, p): [from here a move counts, from here it is a warning], newest(ids, market): the newest answer of the engine or null, now(p, market): { at, line } the
        bookmaker's line when the page knows it (may be left out), self(p): the pick as such an answer, name(p): its text, plays(m): is this result a play?,
        wear(m, f): result m with the line, side and chance of the published pick f, none(m): m as NO PLAY, redraw(),

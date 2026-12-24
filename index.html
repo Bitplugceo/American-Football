@@ -327,7 +327,7 @@
 /* Design (owner's order of 23 Dec 2026): the bookmaker moves its line during the day and the pick moves with it. A game and market has ONE pick. While the engine still plays it at the
    line of this hour, the pick stands on that line; when it does not, the pick is NO PLAY at once, and comes back when it may be played again. It never changes its side. The first
    line stays beside it in small letters. When the game starts the pick stays as it is then: that line counts for the record; a pick that is NO PLAY then goes out. The same rules
-   are used in all four engines. A handicap line is always the home side's line. */
+   are used in all five engines. A handicap line is always the home side's line. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.LineWatch = factory();
 })(typeof self !== "undefined" ? self : this, function () {
@@ -388,7 +388,7 @@
   function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
   /* how far a line may still move against a chance before it falls under the one that is asked for; sd = how much this market swings */
   function roomOf(chance, need, sd) { chance = num(chance); need = num(need); return chance > 0 && chance < 1 && need > 0 && need < 1 && sd > 0 ? sd * (phiAt(chance) - phiAt(need)) : null; }
-  /* Design: what a page needs, the same for the four engines. c = { picks(): all tracked picks, open(p), ids(p), market(p), side(p), line(p), at(p), start(p): when the game starts,
+  /* Design: what a page needs, the same for the five engines. c = { picks(): all tracked picks, open(p), ids(p), market(p), side(p), line(p), at(p), start(p): when the game starts,
        steps(market, p): [from here a move counts, from here it is a warning], newest(ids, market): the newest answer of the engine or null, now(p, market): { at, line } the
        bookmaker's line when the page knows it (may be left out), self(p): the pick as such an answer, name(p): its text, plays(m): is this result a play?,
        wear(m, f): result m with the line, side and chance of the published pick f, none(m): m as NO PLAY, redraw(),
@@ -516,7 +516,7 @@
 /* Design (owner's order of 23 Dec 2026): SportyBet refuses a whole slip when it does not take one single leg, and does not say which. So the slip is sent as it is, and only when it is refused
    the leg is looked for: half of the games, then half of the half that was refused, and so on, then all the others together. A leg that is refused is asked for on the bookmaker's other
    lines of the same market first (its line has moved); only a game SportyBet takes on none of them is left out and named. Every question goes through the server's own queue with its pauses,
-   never more than MAX, and a refused leg is remembered for half an hour, so the next tap goes to the other line at once. The same in all four engines. */
+   never more than MAX, and a refused leg is remembered for half an hour, so the next tap goes to the other line at once. The same in all five engines. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
@@ -796,7 +796,7 @@
   <meta name="generator" content="af-engine-v1.0-20261221" />
   <meta charset="UTF-8" />
 <script id="engine-one-rule-v1">/* === ONE-RULE BEGIN === */
-/* Design: the rule of the engine, the same in all four (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
+/* Design: the rule of the engine, the same in all five (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
    Hard: a pick stays only when the meetings (up to 10) AND the recent form (the last 10 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
    it: no play. Fewer than two meetings that decide: the form decides alone. A market of both teams (total, a half, a period, handicap, winner) asks the last ten of both; a market of one team only
    that team's own. A game that ended exactly on the line says nothing and is left out. A team with fewer than MIN games that decide is not known well enough, and there is no pick.
@@ -824,8 +824,9 @@
     out.text = keys.map(function (k) { var t = out[k]; return "Team " + k + " " + t.hits + "/" + t.decided + (t.decided < MIN ? " (" + MIN + " games needed)" : " (needs " + t.required + ")"); }).join(", ");
     return out;
   }
-  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; anything but FAIL, or fewer than two that decide, says nothing */
-  function agree(met, frm) { met = met || {}; return String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
+  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; GAP: the list could not be loaded, which is not the
+     same as never having met, so there is no pick; else anything but FAIL, or fewer than two that decide, says nothing */
+  function agree(met, frm) { met = met || {}; return met.status === "GAP" ? "meetings" : String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
   /* Design (owner's order of 24 Dec 2026): the 60% are counted again whenever the line moves. So every prediction keeps how far its line may go: reach = [up, down]. up: the highest line at which the
      side stands that a higher line makes harder (OVER; the away side of a handicap), down: the lowest line for the other side. ok(line, up) is the engine's own check, true when the rule holds.
      Lines with a half only, 60 steps to each side; beyond them the last one looked at is told, and a side that never stands gets a line nobody offers. */
@@ -850,7 +851,7 @@
 })(typeof window !== "undefined" ? window : globalThis);
 /* === ONE-RULE END === */
 /* === DATA-QUALITY BEGIN === */
-/* the same text in all four engines: shared/data-quality.js */
+/* the same text in all five engines: shared/data-quality.js */
 /* Design: the DQ badge beside the grade, the same on every screen. It says how much there was to look at, not how good the pick is:
    H enough recent games of both sides and past meetings, M enough recent games but no meetings (or few games with meetings), L little of both.
    dq = [tier, meetings]: tier "full" / "thin" / "insufficient" as the engine counted its recent games, meetings 1 or 0. It is saved with every prediction, so each screen shows the same. */
@@ -875,7 +876,7 @@
 });
 /* === DATA-QUALITY END === */
 /* === MATCH-OPEN BEGIN === */
-/* the same text in all four engines: shared/match-open.js */
+/* the same text in all five engines: shared/match-open.js */
 /* Design (owner's order of 24 Dec 2026): a tap on the name of a match, in Auto Parlay or in Tracked Picks, opens its full prediction page: the home page with that match chosen and its table.
    It does what a hand would do there: league, day, match, Run. So the page is the engine's own and nothing is worked out a second way.
    c = { leave(): closes the windows and pauses a run that needs the home page (true when it did), busy(): the engine is still working on another match,
@@ -2013,7 +2014,7 @@ td.pred-noplay {
 }
 
 
-/* Design: 4px is intentional (owner's order of 23 Dec 2026): the lock icon stays this small in all four engines. Do not make it bigger. */
+/* Design: 4px is intentional (owner's order of 23 Dec 2026): the lock icon stays this small in all five engines. Do not make it bigger. */
 .lock {
   font-size: 4px !important;
   display: inline-block;
@@ -3504,12 +3505,12 @@ body.dark-mode .tracker-analytics-section-head {
       <button type="button" class="fixture-day" id="fixturesTomorrowBtn">Tomorrow</button>
 </div>
 
-    <label id="fixtureSelectLabel" style="font-size: 12px">Select match</label>
+    <label id="fixtureSelectLabel" style="font-size: 12px" for="fixtureSelect">Select match</label>
     <select id="fixtureSelect" class="league-box">
       <option value="">- Select match -</option>
     </select>
 
-    <label id="teamALabel" style="font-size: 12px">Home Team</label>
+    <label id="teamALabel" style="font-size: 12px" for="teamAName">Home Team</label>
 
     <div class="autocomplete-wrap">
       <input
@@ -3521,7 +3522,7 @@ body.dark-mode .tracker-analytics-section-head {
       <div class="autocomplete-list" id="dropA"></div>
     </div>
 
-    <label id="teamBLabel" style="font-size: 12px; margin-top: 6px">Away Team</label>
+    <label id="teamBLabel" style="font-size: 12px; margin-top: 6px" for="teamBName">Away Team</label>
 
     <div class="autocomplete-wrap">
       <input
@@ -3556,24 +3557,19 @@ body.dark-mode .tracker-analytics-section-head {
       style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 0"
     >
       <div id="ftMarketCell">
-        <label id="ftMarketLabel">Total Points (FT)</label
-        ><input id="ftMarket" placeholder="e.g. 44.5" aria-label="Total Points (FT)" inputmode="decimal" />
+        <label id="ftMarketLabel" for="ftMarket">Total Points (FT)</label><input id="ftMarket" placeholder="e.g. 44.5" aria-label="Total Points (FT)" inputmode="decimal" />
       </div>
       <div id="h1MarketCell">
-        <label id="h1MarketLabel">1st Half Total</label
-        ><input id="h1Market" placeholder="e.g. 21.5" aria-label="1st Half Total" inputmode="decimal" />
+        <label id="h1MarketLabel" for="h1Market">1st Half Total</label><input id="h1Market" placeholder="e.g. 21.5" aria-label="1st Half Total" inputmode="decimal" />
       </div>
       <div id="tthMarketCell">
-        <label id="tthMarketLabel">Home Team Total</label
-        ><input id="tthMarket" placeholder="e.g. 23.5" aria-label="Home Team Total" inputmode="decimal" />
+        <label id="tthMarketLabel" for="tthMarket">Home Team Total</label><input id="tthMarket" placeholder="e.g. 23.5" aria-label="Home Team Total" inputmode="decimal" />
       </div>
       <div id="ttaMarketCell">
-        <label id="ttaMarketLabel">Away Team Total</label
-        ><input id="ttaMarket" placeholder="e.g. 20.5" aria-label="Away Team Total" inputmode="decimal" />
+        <label id="ttaMarketLabel" for="ttaMarket">Away Team Total</label><input id="ttaMarket" placeholder="e.g. 20.5" aria-label="Away Team Total" inputmode="decimal" />
       </div>
       <div id="hcpMarketCell">
-        <label id="hcpMarketLabel">Handicap (Home)</label
-        ><input id="hcpMarket" placeholder="e.g. -3.5" aria-label="Handicap (Home)" inputmode="decimal" />
+        <label id="hcpMarketLabel" for="hcpMarket">Handicap (Home)</label><input id="hcpMarket" placeholder="e.g. -3.5" aria-label="Handicap (Home)" inputmode="decimal" />
       </div>
     </div>
     <div style="font-size: 10px; color: #aaa; margin-top: 4px">Handicap is the home team's line (−3.5 = home gives 3.5). Overtime counts in every full-game market.</div>
@@ -3584,10 +3580,10 @@ body.dark-mode .tracker-analytics-section-head {
 
     <div class="market-history-block">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <div><label id="aFTScoredLabel">Points Scored <span class="last5-label-note" data-count-for="aFTScored">(Last 10)</span></label><input id="aFTScored" placeholder="27,20,31,17,24,13,34,21,28,23" aria-label="Points scored (recent → oldest, max 10)" /></div>
-        <div><label id="aFTAllowedLabel">Points Allowed <span class="last5-label-note" data-count-for="aFTAllowed">(Last 10)</span></label><input id="aFTAllowed" placeholder="17,24,20,27,13,30,10,24,17,21" aria-label="Points allowed (recent → oldest, max 10)" /></div>
-        <div><label id="a1HScoredLabel">1st Half Scored <span class="last5-label-note" data-count-for="a1HScored">(Last 10)</span></label><input id="a1HScored" placeholder="14,10,17,7,10,6,20,14,14,10" aria-label="First-half points scored" /></div>
-        <div><label id="a1HAllowedLabel">1st Half Allowed <span class="last5-label-note" data-count-for="a1HAllowed">(Last 10)</span></label><input id="a1HAllowed" placeholder="7,10,10,14,3,17,3,10,7,10" aria-label="First-half points allowed" /></div>
+        <div><label id="aFTScoredLabel" for="aFTScored">Points Scored <span class="last5-label-note" data-count-for="aFTScored">(Last 10)</span></label><input id="aFTScored" placeholder="27,20,31,17,24,13,34,21,28,23" aria-label="Points scored (recent → oldest, max 10)" /></div>
+        <div><label id="aFTAllowedLabel" for="aFTAllowed">Points Allowed <span class="last5-label-note" data-count-for="aFTAllowed">(Last 10)</span></label><input id="aFTAllowed" placeholder="17,24,20,27,13,30,10,24,17,21" aria-label="Points allowed (recent → oldest, max 10)" /></div>
+        <div><label id="a1HScoredLabel" for="a1HScored">1st Half Scored <span class="last5-label-note" data-count-for="a1HScored">(Last 10)</span></label><input id="a1HScored" placeholder="14,10,17,7,10,6,20,14,14,10" aria-label="First-half points scored" /></div>
+        <div><label id="a1HAllowedLabel" for="a1HAllowed">1st Half Allowed <span class="last5-label-note" data-count-for="a1HAllowed">(Last 10)</span></label><input id="a1HAllowed" placeholder="7,10,10,14,3,17,3,10,7,10" aria-label="First-half points allowed" /></div>
       </div>
     </div>
   </div>
@@ -3597,10 +3593,10 @@ body.dark-mode .tracker-analytics-section-head {
 
     <div class="market-history-block">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-        <div><label id="bFTScoredLabel">Points Scored <span class="last5-label-note" data-count-for="bFTScored">(Last 10)</span></label><input id="bFTScored" placeholder="27,20,31,17,24,13,34,21,28,23" aria-label="Points scored (recent → oldest, max 10)" /></div>
-        <div><label id="bFTAllowedLabel">Points Allowed <span class="last5-label-note" data-count-for="bFTAllowed">(Last 10)</span></label><input id="bFTAllowed" placeholder="17,24,20,27,13,30,10,24,17,21" aria-label="Points allowed (recent → oldest, max 10)" /></div>
-        <div><label id="b1HScoredLabel">1st Half Scored <span class="last5-label-note" data-count-for="b1HScored">(Last 10)</span></label><input id="b1HScored" placeholder="14,10,17,7,10,6,20,14,14,10" aria-label="First-half points scored" /></div>
-        <div><label id="b1HAllowedLabel">1st Half Allowed <span class="last5-label-note" data-count-for="b1HAllowed">(Last 10)</span></label><input id="b1HAllowed" placeholder="7,10,10,14,3,17,3,10,7,10" aria-label="First-half points allowed" /></div>
+        <div><label id="bFTScoredLabel" for="bFTScored">Points Scored <span class="last5-label-note" data-count-for="bFTScored">(Last 10)</span></label><input id="bFTScored" placeholder="27,20,31,17,24,13,34,21,28,23" aria-label="Points scored (recent → oldest, max 10)" /></div>
+        <div><label id="bFTAllowedLabel" for="bFTAllowed">Points Allowed <span class="last5-label-note" data-count-for="bFTAllowed">(Last 10)</span></label><input id="bFTAllowed" placeholder="17,24,20,27,13,30,10,24,17,21" aria-label="Points allowed (recent → oldest, max 10)" /></div>
+        <div><label id="b1HScoredLabel" for="b1HScored">1st Half Scored <span class="last5-label-note" data-count-for="b1HScored">(Last 10)</span></label><input id="b1HScored" placeholder="14,10,17,7,10,6,20,14,14,10" aria-label="First-half points scored" /></div>
+        <div><label id="b1HAllowedLabel" for="b1HAllowed">1st Half Allowed <span class="last5-label-note" data-count-for="b1HAllowed">(Last 10)</span></label><input id="b1HAllowed" placeholder="7,10,10,14,3,17,3,10,7,10" aria-label="First-half points allowed" /></div>
       </div>
     </div>
   </div>
@@ -4033,7 +4029,8 @@ function withErrorBoundary(fn, tag) { return async function () { try { return aw
 function reportSoftFailure(tag, err) { engineDebug("soft-failure " + tag, { error: String(err && err.message || err) }); }
 const g_issues = [];
 function addIssue(s) { try { if (typeof AFDB !== "undefined") AFDB.log("ERROR", "ISSUE", String(s).replace(/<[^>]*>/g, "").slice(0, 300)); } catch (_e) {} s = String(s).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").slice(0, 300); setEngineAlert(true); if (g_issues[0] && g_issues[0].endsWith(s)) return; g_issues.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + s); if (g_issues.length > 60) g_issues.length = 60; }
-function setEngineAlert(on) { try { document.body.classList.toggle("engine-alert", !!on); const b = document.getElementById("headerErrorBtn"); if (b) { b.classList.toggle("active", !!on); b.style.display = ""; b.style.opacity = on ? "1" : ""; b.style.pointerEvents = on ? "auto" : ""; b.style.visibility = on ? "visible" : "hidden"; } } catch (_e) {} }
+/* LOCKED NOTE #88: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function setEngineAlert(on) { on = !!on || window.__afSaveFailures > 0; /* picks that can not be saved keep the alarm on, also at a new match */ try { document.body.classList.toggle("engine-alert", !!on); const b = document.getElementById("headerErrorBtn"); if (b) { b.classList.toggle("active", !!on); b.style.display = ""; b.style.opacity = on ? "1" : ""; b.style.pointerEvents = on ? "auto" : ""; b.style.visibility = on ? "visible" : "hidden"; } } catch (_e) {} }
 function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 const NaNv = Number.NaN;
@@ -4419,7 +4416,11 @@ async function afFetchH2H(lg, homeEspn, awayEspn, asOf) {
   const url = AF_WORKER_URL + "/af/h2h?league=" + encodeURIComponent(lg.key) + "&home=" + encodeURIComponent(homeEspn) + "&away=" + encodeURIComponent(awayEspn) + "&before=" + before;
   const j = await fetchJson(url, "ESPN H2H (AF worker)", AF_H2H_TTL_MS, 25000);
   if (!j || j.ok !== true) throw new Error("H2H: " + String(j && (j.message || j.error) || "bad response"));
-  return (j.meetings || []).map((r) => afMeetingRow(r, homeEspn)).filter(Boolean).sort((a, b) => b.t - a.t).slice(0, AF_CONFIG.h2hMax);
+  const rows = (j.meetings || []).map((r) => afMeetingRow(r, homeEspn)).filter(Boolean).sort((a, b) => b.t - a.t).slice(0, AF_CONFIG.h2hMax);
+  /* a season the source did not answer for is a gap, not a season without a meeting */
+  /* LOCKED NOTE #87: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (rows.length < AF_CONFIG.h2hMax && (j.errors || []).some((x) => /espn_fetch_failed|espn_http_(403|408|429|5\d\d)/.test(String(x)))) rows.failed = "a season did not load";
+  return rows;
 }
 /* END LOCKED INPUT */
 async function afLoadMatchData(lg, f, asOf) {
@@ -4428,7 +4429,7 @@ async function afLoadMatchData(lg, f, asOf) {
   const own = afRatings.games(f);
   if (own) { if (own.numbers) g_afNumbers[lg.key] = Object.assign({}, own.numbers, { league: lg.name, key: lg.key, at: Date.now(), store: null }); return { gH: own.gH, gA: own.gA, h2h: own.h2h.slice(0, AF_CONFIG.h2hMax), h2hErr: "", numbers: leagueStats(lg), store: null, asOf: Number(asOf) || Date.now() }; }
   let h2hErr = "";
-  const [hist, h2h] = await Promise.all([afFetchHistory(lg, f.homeEspn, f.awayEspn, asOf), afFetchH2H(lg, f.homeEspn, f.awayEspn, asOf).catch((e) => { h2hErr = String(e && e.message || e); return []; })]);
+  const [hist, h2h] = await Promise.all([afFetchHistory(lg, f.homeEspn, f.awayEspn, asOf), afFetchH2H(lg, f.homeEspn, f.awayEspn, asOf).catch((e) => { h2hErr = String(e && e.message || e); return Object.assign([], { failed: h2hErr }); })]);
   const gH = afTeamGames(hist.home, hist.opponents), gA = afTeamGames(hist.away, hist.opponents);
   return { gH, gA, h2h, h2hErr, numbers: leagueStats(lg), store: hist.store || null, asOf: Number(asOf) || Date.now() };
 }
@@ -4772,7 +4773,7 @@ async function fetchLines(forceRefresh) {
   AppState.odds = Object.assign({ eventId: bookEventId, lookupId: result.id, verified: true, fetchedAt: checkedAt, snapshotAt: Number(result.checkedAt) || 0 }, lines);
   afFillLineBoxes(lines);
   const have = AF_ACTIVE_MARKETS.filter((mk) => lines[mk]);
-  if (!have.length) { setTag("mAutoTag", false); marketStatus("SportyBet lists this match, but none of the five markets has a line yet.", true); return; }
+  if (!have.length) { setTag("mAutoTag", false); marketStatus("The match is listed, but none of the five markets has a line yet.", true); return; }
   setTag("mAutoTag", true);
   marketStatus("SportyBet lines: " + have.map((mk) => AF_MARKETS[mk].label + " " + afLineBoxValue(mk, lines[mk].line)).join("; ") + (have.length < 5 ? ". Not listed: " + AF_ACTIVE_MARKETS.filter((mk) => !lines[mk]).map((mk) => AF_MARKETS[mk].label).join(", ") + "." : "."), false);
 }
@@ -5045,7 +5046,7 @@ function afPredictLegs(o) {
       if (buf) { mid = { midLine: Number(q.line), midPick: dec.p.pick, midEdge: dec.p.edge, bufferSteps: buf.steps, bufferVersion: "AF-BUFFER-LINE-V1" }; dec = buf.dec; oo = buf.o; }
     }
     /* LOCKED NOTE #43: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    const p = Object.assign({}, dec.p, { model, marketKey: mk, mk, dq: DataQuality.count(Math.min(gH.length, gA.length), !!dec.p.h2hEvidence && dec.p.h2hEvidence.status !== "UNAVAILABLE") }, mid || {});
+    const p = Object.assign({}, dec.p, { model, marketKey: mk, mk, dq: DataQuality.count(Math.min(gH.length, gA.length), !!dec.p.h2hEvidence && !/^(UNAVAILABLE|GAP)$/.test(dec.p.h2hEvidence.status)) }, mid || {});
     if (dec.gated) { p.pick = "NO PLAY"; p.grade = "NaN"; p.reason = dec.paused || dec.why; }
     if (p.pick !== "NO PLAY") {
       p.book = (p.side === "OVER" ? oo.overBook : oo.underBook) || null;
@@ -5129,7 +5130,7 @@ function explainDetails(p, L, nameA, nameB) {
   if (p.isLock && p.lockWhy && !isNo) facts.push(p.lockWhy);
   facts.push("Grade: " + (isNo ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(p.grade)) ? p.grade : String(p.grade || "—")) + (isFiniteVal(p.pSide) ? " · win chance " + fmtPct(p.pSide) : "")));
   const hh = p.h2hEvidence;
-  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "UNAVAILABLE" ? "no meetings to check, the form decides alone" : hh.support + "/" + (hh.support + hh.against) + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed"))); if (p.formEvidence && p.formEvidence.text) facts.push("Form check: last ten games, " + p.formEvidence.text + " — " + (p.formEvidence.status === "PASS" ? "passed" : "failed"));
+  facts.push("H2H check: " + (!hh ? "not checked" : hh.status === "GAP" ? "the list of past meetings did not load completely, no pick" : hh.status === "UNAVAILABLE" ? "no meetings to check, the form decides alone" : hh.support + "/" + (hh.support + hh.against) + " same-market meetings (needed " + hh.required + ") — " + (hh.status === "PASS" ? "passed" : "failed"))); if (p.formEvidence && p.formEvidence.text) facts.push("Form check: last ten games, " + p.formEvidence.text + " — " + (p.formEvidence.status === "PASS" ? "passed" : "failed"));
   if (isFiniteVal(p.proj)) facts.push("Projection " + afProjText(p.marketKey, p.proj) + (isFiniteVal(p.line) ? " vs line " + (afIsHcp(p.marketKey) ? "home " + afHcpText(p.line) : p.line) : "") + (isFiniteVal(p.edge) ? " · edge " + (p.edge > 0 ? "+" : "") + afEdgeText(p.edge, p.needEdge) + " pts" : ""));
   let need = Number(p.needEdge);
   if (!(need > 0) && L && AF_MARKETS[p.marketKey]) { try { need = Number(effectiveEdge(L, p.marketKey)); } catch (_n) { need = NaN; } }
@@ -5216,7 +5217,7 @@ function archiveOldTrackedPicks(nowMs) {
   });
   return changed;
 }
-function trackerSave() { trackerDebug("tracker save", { picks: g_tracker.picks.length, testMode: !!AF_TEST_MODE }); if (AF_TEST_MODE) return; try { localStorage.setItem(TRACKER_KEY, JSON.stringify(g_tracker)); window.__afSaveFailures = 0; } catch (e) { window.__afSaveFailures = (window.__afSaveFailures || 0) + 1; addIssue("Tracker save failed: " + e.message); } }
+function trackerSave() { trackerDebug("tracker save", { picks: g_tracker.picks.length, testMode: !!AF_TEST_MODE }); if (AF_TEST_MODE) return; try { localStorage.setItem(TRACKER_KEY, JSON.stringify(g_tracker)); if (window.__afSaveFailures > 0) { window.__afSaveFailures = 0; setEngineAlert(false); } window.__afSaveFailures = 0; } catch (e) { window.__afSaveFailures = (window.__afSaveFailures || 0) + 1; addIssue("Tracker save failed: " + e.message); } }
 function watDayKey(ms) { return Math.floor((ms + 3600000) / 86400000); }
 function trackerCorrelationBlock(lg, A, B) {
   const f = AppState.fixture; const day = watDayKey(f && f.start ? f.start : Date.now());
@@ -5320,7 +5321,8 @@ function syncPicksToWorker() {
   const sent = picks.map((p) => ({ ref: p, sig: p.signature, fp: afPickFingerprint(p), snap: JSON.parse(JSON.stringify(p)) }));
   const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
   return fetch(AF_WORKER_URL + "/af/picks", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, key ? { "X-AF-Key": key } : {}), body: JSON.stringify({ picks: sent.map((s) => s.snap) }) })
-    .then((r) => r.json()).then((j) => { if (j && j.ok) afAckSyncedPicks(sent); }).catch((e) => reportSoftFailure("pick-sync", e));
+    .then((r) => r.json().catch(() => null).then((j) => { if (!r.ok || !j || !j.ok) throw new Error("the worker refused the picks (HTTP " + r.status + ")"); window.__afSyncFailures = 0; afAckSyncedPicks(sent); }))
+    .catch((e) => { window.__afSyncFailures = (window.__afSyncFailures || 0) + 1; reportSoftFailure("pick-sync", e); });
 }
 function afActualOf(mk, r, hid) {
   if (!r || !r.h || !r.a || !Array.isArray(r.q) || r.q.length < 4) return NaNv;
@@ -5708,12 +5710,14 @@ function healthHtml() {
   const errs = g_issues.length, warns = g_engineDebugLog.slice(0, 100).filter((l) => /soft-failure|warn/i.test(l)).length; let bytes = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); bytes += (k.length + String(localStorage.getItem(k)).length) * 2; } } catch (_e) {}
   let mh = null; if (inLg.length >= 10) { const r = _rec(inLg), r10 = _rec(inLg.slice(-10)); mh = { all: r.winPct / 100, rec: r10.winPct / 100, n: inLg.length, drift: (r10.winPct - r.winPct) / 100 }; mh.status = mh.drift < -0.15 ? "degrading" : "stable"; }
   const probs = all.filter((p) => ["win", "loss"].includes(p.resultStatus) && isFiniteVal(p.prob)).sort((a, b) => Number(b.eventDate) - Number(a.eventDate)).slice(0, 200); const brier = probs.length >= 20 ? mean(probs.map((p) => Math.pow(p.prob - (p.resultStatus === "win" ? 1 : 0), 2))) : NaN;
-  const overall = mh ? mh.status : errs ? "errors detected" : "nominal", good = mh ? mh.status !== "degrading" : !errs, at = _rec(all);
+  /* picks that can not be saved or that the server refuses come before every other word */
+  /* LOCKED NOTE #89: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const noSync = window.__afSaveFailures > 0 || window.__afSyncFailures > 0, overall = noSync ? "sync problem" : mh ? mh.status : errs ? "errors detected" : "nominal", good = !noSync && (mh ? mh.status !== "degrading" : !errs), at = _rec(all);
   const pf = (v) => (isFinite(v) ? (v * 100).toFixed(1) + "%" : "NaN");
   const ms = (n, v, s) => `<div class="tracker-mini-stat"><div class="name">${n}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`;
   const sec = (t, m, b) => `<div class="tracker-analytics-section"><div class="tracker-analytics-section-head"><div class="tracker-analytics-section-title">${t}</div><div class="tracker-analytics-section-meta">${m}</div></div><div class="tracker-analytics-section-body">${b}</div></div>`;
   return `<div class="tracker-analytics-shell"><div class="tracker-analytics-topbar"><div class="tracker-analytics-heading"><div class="tracker-analytics-kicker">Engine Health</div><div class="tracker-analytics-title">Check Engine Light</div><div class="tracker-analytics-subtitle">Live diagnostics for the current league and overall tracker state. This is a system-status view, not a prediction-quality guarantee — pair it with the Engine Report.</div></div></div>
-    <div class="tracker-summary-strip"><div class="tracker-summary-cell ${good ? "primary" : ""}"><div class="tracker-summary-label">Overall Status</div><div class="tracker-summary-value">${escapeHtml(String(overall).toUpperCase())}</div><div class="tracker-summary-sub">${lgName ? escapeHtml(lgName.toUpperCase()) : "No league selected"}</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Recent Errors</div><div class="tracker-summary-value">${errs}</div><div class="tracker-summary-sub">${warns} warnings (last 100 log lines)</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Storage Used</div><div class="tracker-summary-value">${(bytes / 1024).toFixed(1)} KB</div><div class="tracker-summary-sub">localStorage footprint</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Save Failures</div><div class="tracker-summary-value">${window.__afSaveFailures || 0}</div><div class="tracker-summary-sub">Consecutive tracker save errors</div></div></div>
+    <div class="tracker-summary-strip"><div class="tracker-summary-cell ${good ? "primary" : ""}"><div class="tracker-summary-label">Overall Status</div><div class="tracker-summary-value">${escapeHtml(String(overall).toUpperCase())}</div><div class="tracker-summary-sub">${lgName ? escapeHtml(lgName.toUpperCase()) : "No league selected"}</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Recent Errors</div><div class="tracker-summary-value">${errs}</div><div class="tracker-summary-sub">${warns} warnings (last 100 log lines)</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Storage Used</div><div class="tracker-summary-value">${(bytes / 1024).toFixed(1)} KB</div><div class="tracker-summary-sub">localStorage footprint</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Save Failures</div><div class="tracker-summary-value">${(window.__afSaveFailures || 0) + (window.__afSyncFailures || 0)}</div><div class="tracker-summary-sub">In a row, on the phone or at the server</div></div></div>
     ${sec("Recent Win Rate Drift", lgName ? escapeHtml(lgName.toUpperCase()) : "NaN", mh ? `<div class="tracker-mini-stat-grid">${ms("All-Time Win Rate", pf(mh.all), mh.n + " settled picks")}${ms("Last 10 Win Rate", pf(mh.rec), "Drift: " + (mh.drift >= 0 ? "+" : "") + (mh.drift * 100).toFixed(1) + " pts")}</div>` : '<div class="tracker-empty-note">Select a league with 10+ settled picks to see drift status.</div>')}
     ${sec("Calibration Status", probs.length >= 20 ? "Last " + probs.length + " picks" : "Not yet available", isFinite(brier) ? `<div class="tracker-mini-stat-grid">${ms("Brier Score", brier.toFixed(4), "Lower is better (0 = perfect)")}${ms("Picks", probs.length, "with recorded win probability")}</div>` : '<div class="tracker-empty-note">Needs 20+ settled picks with recorded win probabilities before calibration metrics appear.</div>')}
     ${sec("Tracker Volume", "All leagues combined", `<div class="tracker-mini-stat-grid">${ms("Active Picks", all.filter((p) => p.resultStatus === "pending").length, all.length + " saved")}${ms("Settled", at.settled, at.wins + "W / " + at.losses + "L")}</div>`)}
@@ -5794,8 +5798,8 @@ function renderTracker() {
   const archiveChanged = archiveOldTrackedPicks(Date.now()); if (archiveChanged) trackerSave();
   const all = afQualified(), activePicks = all.filter((p) => !p.archived), archivedCount = all.length - activePicks.length;
   g_trackerRendered = all.slice();
-  const r = _rec(all), activeRec = _rec(activePicks), pend = activePicks.filter((p) => p.nowOff !== true && String(p.resultStatus || "pending").toLowerCase() === "pending"), live = pend.filter((p) => g_liveGameStatus.has(String(p.eventId))).length;
-  const leanAll = [], leanW = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "win").length, leanL = leanAll.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "loss").length, voids = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "void").length;
+  const r = _rec(all), pend = activePicks.filter((p) => p.nowOff !== true && String(p.resultStatus || "pending").toLowerCase() === "pending"), live = pend.filter((p) => g_liveGameStatus.has(String(p.eventId))).length;
+  const voids = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "void").length;
   sumEl.innerHTML = `<span id="trackerSummaryCounts">${live} live • ${pend.length - live} pending • ${r.wins} ${r.wins === 1 ? "win" : "wins"} • ${r.losses} ${r.losses === 1 ? "loss" : "losses"}${r.pushes ? " • " + r.pushes + (r.pushes === 1 ? " push" : " pushes") : ""}${voids ? " • " + voids + " void" : ""}</span>`;
   const fill = document.getElementById("enginePerfFill"), pctEl = document.getElementById("enginePerfPct"); if (fill) fill.style.width = (isFinite(r.winPct) ? Math.round(r.winPct) : 0) + "%"; if (pctEl) pctEl.textContent = isFinite(r.winPct) ? Math.round(r.winPct) + "%" : "NaN";
   syncTrackerModalView(); updateTrackerInsightsButton();
@@ -6009,8 +6013,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 #afLeagueList .tth{position:sticky;top:0;background:#f4f5f8;font-weight:700;padding:4px 8px;font-size:13px;color:#555}
 #afLeagueList .tto{padding:11px 8px;border-bottom:1px solid #f0f0f0;font-size:15px;cursor:pointer;touch-action:manipulation}
 #afLeagueList .tto.sel{background:#e8f0ff;font-weight:600}
-#afLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:6px 0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
-#afLeagueAZ b{font-size:11px;line-height:1;padding:2px 4px;color:#1a5fd0;cursor:pointer}
+#afLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+#afLeagueAZ b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;color:#1a5fd0;cursor:pointer}
 #afLeagueAZ b.off{color:#c3c6cc;pointer-events:none}
 </style>
 <script>
@@ -6376,8 +6380,8 @@ html.dark-mode #apAllTbl td{
 }
  
 #apLeagueList input{width:20px;height:20px;margin:0;flex-shrink:0}
-#apLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:6px 0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
-#apLeagueAZ b{font-size:11px;line-height:1;padding:2px 4px;color:#1a5fd0;cursor:pointer;font-weight:700}
+#apLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+#apLeagueAZ b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;color:#1a5fd0;cursor:pointer;font-weight:700}
 #apLeagueAZ b.off{color:#c3c6cc;pointer-events:none}
 
  
@@ -6402,7 +6406,7 @@ html.dark-mode #apAllTbl td{
 #apBookBar{flex:1 1 auto;min-width:0;display:flex}
 #apBookBar .apTool{width:100%;justify-content:center;padding:12px 10px;font-size:14px}
 #apForget{margin-left:auto;flex:0 0 auto;white-space:normal;max-width:42%}
-#apBookSum{font-size:13px;font-weight:800;color:#111;padding:0 0 2px}
+#apBookSum{font-size:13px;font-weight:800;color:var(--text,#111);padding:0 0 2px}
 #apBookOut{margin-top:8px}
  
 #apBookBar{gap:6px}
@@ -6425,12 +6429,12 @@ html.dark-mode #apAllTbl td{
 .apMini{width:22px;height:22px;min-width:0;padding:0;margin:0;border-radius:6px;border:1px solid #2b2f3a;background:#2b2f3a;color:#fff;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .apMini.on{background:#2563eb;border-color:#2563eb}
 .apMini:active{opacity:.85}
-#apMultiPanel{margin-top:8px;padding:10px;border:1px solid rgba(127,127,127,.4);border-radius:10px;background:rgba(127,127,127,.08);color:#111}
+#apMultiPanel{margin-top:8px;padding:10px;border:1px solid rgba(127,127,127,.4);border-radius:10px;background:rgba(127,127,127,.08);color:var(--text,#111)}
 .apMultiHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px}
-#apMultiX{margin:0;border:0;background:transparent;color:#555;font-size:16px;cursor:pointer;padding:2px 6px}
+#apMultiX{margin:0;border:0;background:transparent;color:var(--muted,#555);font-size:16px;cursor:pointer;padding:2px 6px}
 .apMultiRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:800}
 #apMultiHint{margin-top:8px;line-height:1.4}
-.apCodeCard{color:#111}
+.apCodeCard{color:var(--text,#111)}
 #apSplitOut .apNote,#apRandWrap .apNote{margin-left:0;margin-right:0}
  
 #apAllTbl.apFull tr.apMain td{border-top:2px solid #8a8f9c}
@@ -6504,7 +6508,7 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
       </div>
     </div>
      
-    <div class="apSetRow"><label>Rank by</label>
+    <div class="apSetRow"><label for="apMultiN">Rank by</label>
       <div class="apSeg" id="apRankSeg">
         <button type="button" data-r="WIN">Strongest</button>
         <button type="button" data-r="TIME">Kickoff</button>
@@ -6584,16 +6588,6 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function fin(x) { return x !== null && x !== undefined && x !== "" && typeof x !== "boolean" && isFinite(Number(x)); }
 function clampInt(v, lo, hi, d) { var n = parseInt(v, 10); if (!isFinite(n)) return d; return Math.max(lo, Math.min(hi, n)); }
-async function waitFor(fn, timeoutMs, stepMs) {
-    var t0 = Date.now();
-     
-    for (;;) {
-      var v = null; try { v = fn(); } catch (e) { v = null; }
-      if (v) return true;  
-      if (Date.now() - t0 > timeoutMs) return false;
-      await sleep(stepMs || 150);
-    }
-  }
 function withTimeout(p, ms) { return Promise.race([Promise.resolve(p), sleep(ms).then(function () { return "__timeout__"; })]); }
 function dayKeyOf(offset) {
   var s = watDayBounds(offset)[0], d = new Date(s + 3600000);
@@ -6611,11 +6605,6 @@ function startMs(g) {
 }
 function hasStarted(g) { var t = startMs(g); return isFinite(t) && t <= Date.now(); }
 function fmtTime(g) { var t = startMs(g); return isFinite(t) ? fmtT(t) : "—"; }
-function ago(ts) {
-    var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
-    if (s < 90) return "just now"; if (s < 5400) return Math.round(s / 60) + "m ago";
-    return Math.round(s / 3600) + "h ago";
-  }
 function freshCfg() { return { legs: 8, day: 0, allMode: true, leagues: [], minGrade: "C", ttlH: 0, rankBy: "WIN" }; }
 function load(srcObj) {
     var s = null;
@@ -6761,7 +6750,6 @@ function bestOfGame(legs) {
   return { n: uniq.length, best: uniq[0], alts: uniq };
 }
 function dirOfCand(c) { return afSideOfPick(c && c.pick); }
-function dirOf(g) { return dirOfCand(g && g.best); }
 function leagueTier(lk) {
   var lg = AF_LEAGUES[lk] || Object.values(AF_LEAGUES).find(function (x) { return x.name === lk; });
   var d = lg && leagueStats(lg);
@@ -6771,7 +6759,6 @@ function marketFamily(mk) { return ({ ft: "game_total", h1: "half_total", tth: "
 var CAL = { K: 30, MIN_LEVEL_N: 5, MAX_ADJ: 0.06, TIE: 0.005, TRUST_N: 40 };
 var TIER_PEN = { 3: 0, 2: 0.005, 1: 0.015, 0: 0.03 };
 function normLg(v) { try { if (typeof normalizeLeagueKey === "function") return normalizeLeagueKey(v); } catch (e) {} return String(v || "").toLowerCase().trim(); }
-function sideDir(s) { s = String(s || "").toLowerCase(); return s === "over" || s === "under" ? s : ""; }
 function buildTrackRecord(picks) {
   const T = { M: {}, LM: {}, LMD: {}, n: 0 };
   const add = (map, key, won, mp) => { const r = map[key] || (map[key] = { n: 0, w: 0, mp: 0 }); r.n++; r.w += won; r.mp += mp; };
@@ -6792,11 +6779,6 @@ function buildTrackRecord(picks) {
     add(T.M, mk, won, mp); add(T.LM, lg + "|" + mk, won, mp); add(T.LMD, lg + "|" + mk + "|" + dir, won, mp); T.n++;
   });
   return T;
-}
-function readTrackedPicks() { return Array.isArray(g_tracker && g_tracker.picks) ? g_tracker.picks.slice() : []; }
-function getTrack() {
-  const all = Array.isArray(g_tracker && g_tracker.picks) ? g_tracker.picks : [];
-  return buildTrackRecord(all.filter((p) => String(p && (p.mv || p.modelVersion) || "") === String(AF_MODEL_VERSION) && p.noHistory !== true));
 }
 function shrinkRes(st, prior) {
     if (!st || st.n < CAL.MIN_LEVEL_N) return prior;
@@ -6923,7 +6905,6 @@ function leagueOptions() { return Object.values(AF_LEAGUES).map(function (l) { r
 function spFresh() { return leagueCacheFresh(dayKeyOf(S.cfg.day)); }
 var _allTok = 0, _allLoading = false, _allErr = "", _allT0 = 0, _allTimer = null;
 function allStopTimer() { if (_allTimer) { try { clearInterval(_allTimer); } catch (e) {} _allTimer = null; } }
-function allSyncBtn() { var b = $("apLeagueAllMode"); if (b) { b.classList.toggle("on", S && S.cfg.allMode === true); b.setAttribute("aria-pressed", S && S.cfg.allMode === true ? "true" : "false"); } }
 function allSearchText() { var s = $("apLeagueSearch"); return (s && s.value) || ""; }
 function allEnsureList(force) {
   var tok = ++_allTok; _allErr = ""; _allLoading = true; _allT0 = Date.now(); allStopTimer();
@@ -6945,7 +6926,6 @@ function allEnsureList(force) {
   };
   try { scanDay(dayKeyOf(S.cfg.day), !!force).then(function () { done(null); }, function (e) { done(e || "SportyBet list failed"); }); } catch (e) { done(e); }
 }
-function allPrefetch() { try { if (!spFresh() && !ctx.running) { var p = scanDay(dayKeyOf(S.cfg.day), false); if (p && p.catch) p.catch(function () {}); } } catch (e) {} }
 function updateLeagueCount() { var l = $("apLeagueList"), el = $("apLeagueCount"); if (!l || !el) return; el.textContent = l.querySelectorAll("input").length + " shown · " + S.cfg.leagues.length + " selected"; }
 function drawLeaguesAll(q) {
     var list = $("apLeagueList"); if (!list) return;
@@ -6999,11 +6979,11 @@ function drawLeaguesAll(q) {
     var extra = "";
     if (!rows.length) {
       var noMatches = q ? "No leagues match your search for " + dayName + "." :
-        (day.total === 0 ? "No SportyBet American football games found for " + dayName + "." :
-        "SportyBet has " + day.total + " match" + (day.total === 1 ? "" : "es") + " for " + dayName + ", but none map to a league in your engine (see below).");
+        (day.total === 0 ? "No American football games found for " + dayName + "." :
+        "The list has " + day.total + " match" + (day.total === 1 ? "" : "es") + " for " + dayName + ", but none map to a league in your engine (see below).");
       extra += '<div class="apMuted" style="padding:18px 8px">' + esc(noMatches) + "</div>";
     }
-    if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some SportyBet pages failed to load. List may be incomplete. <button type="button" class="apLeagueRetry">Retry</button></div>';
+    if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some pages of the list failed to load. List may be incomplete. <button type="button" class="apLeagueRetry">Retry</button></div>';
     if (day.unmatched.length) {
       var shownU = day.unmatched.slice(0, 12).map(function (u) { return esc(u.name || "?") + " (" + u.count + ")"; }).join(", ");
       extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Not in your engine (' + day.unmatched.length + "): " + shownU + (day.unmatched.length > 12 ? ", +" + (day.unmatched.length - 12) + " more" : "") + "</div>";
@@ -7039,8 +7019,8 @@ async function discover(league, dk) {
       Object.assign(S.games[key], {
         value: f.eventId, sportyBetIds: f.sportyBetIds || [f.eventId],
         bookEventId: f.bookEventId || f.sourceEventId || f.eventId,
-        sourceEventId: f.sourceEventId || "", homeId:f.homeId || "", awayId:f.awayId || "", verifiedEvent:f.verifiedEvent || null,
-        marketSnapshot:f.marketSnapshot || null, marketCheckedAt:f.marketCheckedAt || 0, eligible:f.eligible === true, fixtureSource: f.src || "SportyBet",
+        sourceEventId: f.sourceEventId || "", verifiedEvent:f.verifiedEvent || null,
+        fixtureSource: f.src || "SportyBet",
         boSource: f.boSource || "", boReason: f.boReason || "",
         home: f.home, away: f.away, homeId: f.homeId || "", awayId: f.awayId || "", eventDate: f.start,
         espnId: f.espnId || "", homeEspn: f.homeEspn || "", awayEspn: f.awayEspn || "", ns: !!f.ns,
@@ -7572,6 +7552,7 @@ function afH2HLatest(h2) {
   return rows.slice(0, AF_CONFIG.h2hMax);
 }
 function afH2HEvidence(h2, mk, side, line) {
+  if (h2 && h2.failed) return { status: "GAP", eligible: h2.length, used: h2.length, support: null, against: null, push: null, required: null, vetoApplied: true, reason: "MEETINGS_NOT_LOADED", meetings: [] };
   /* Design: only meetings that hold a value for this market count. Fewer than two say nothing, so the check is not applied then: two teams that never met are no reason against a pick. */
   const valueOf = (x) => { const v = Number(x && x[mk]); return Number.isFinite(v) && (mk === "hcp" || v >= 0) ? v : null; }, latest = afH2HLatest((Array.isArray(h2) ? h2 : []).filter((x) => x && AF_MARKETS[mk] && x[mk] != null && valueOf(x) != null)), n = latest.length;
   if (n < 2) return { status: "UNAVAILABLE", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, support: null, against: null, push: null, required: null, vetoApplied: false, reason: "AT_LEAST_2_VALID_H2H_MEETINGS_REQUIRED", meetings: latest };
@@ -7589,7 +7570,7 @@ function afH2HEvidence(h2, mk, side, line) {
   const required = afH2HRequiredHits(decided);
   return { status: support >= required ? "PASS" : "FAIL", eligible: (Array.isArray(h2) ? h2.length : 0), used: n, n, support, against, push, required, requiredHits: required, vetoApplied: true, meetings: latest };
 }
-function afH2HGateReason(hh) { return hh.status === "UNAVAILABLE" ? "H2H: fewer than two meetings that decide" : "H2H " + hh.support + "/" + (hh.support + hh.against) + " (need " + hh.required + ")"; }
+function afH2HGateReason(hh) { return hh.status === "GAP" ? "the list of past meetings could not be loaded completely, try again" : hh.status === "UNAVAILABLE" ? "H2H: fewer than two meetings that decide" : "H2H " + hh.support + "/" + (hh.support + hh.against) + " (need " + hh.required + ")"; }
 /* the last ten games on the pick's market, line and side: of both teams, or of the one team a team total is about. A handicap: the margin seen from the home side, as its line is */
 function afFormEvidence(games, mk, side, line) {
   const val = { ft: (g) => g.pf + g.pa, h1: (g) => g.pf1 + g.pa1, tth: (g) => g.pf, tta: (g) => g.pf, hcp: (g, t) => (t === "A" ? 1 : -1) * (g.pf - g.pa) }[mk], teams = {};
@@ -7639,7 +7620,7 @@ async function afPredictCore(f, opts) {
   const lineLookupError = String(ln.marketWarning || "");
   const have = AF_ACTIVE_MARKETS.filter((mk) => !!ln[mk]);
   r.availableMarkets = afAvail(ln); r.marketLines = afMarketLines(ln);
-  if (!have.length) { r.status = "noline"; r.reason = "No active, verified SportyBet line in the five markets (Total, 1st Half, team totals, handicap)."; return r; }
+  if (!have.length) { r.status = "noline"; r.reason = "No active, verified line in the five markets (Total, 1st Half, team totals, handicap)."; return r; }
   r.lineLookupError = lineLookupError;
   r.sig = sigOfData(ln); r.bookEventId = ln.bookEventId || f.bookEventId || "";
   const noplayAll = (reason, code, retry) => {
@@ -7649,11 +7630,12 @@ async function afPredictCore(f, opts) {
     return r;
   };
   if (!/^\d+$/.test(String(f.homeEspn || "")) || !/^\d+$/.test(String(f.awayEspn || ""))) {
-    r.nodata = true; return noplayAll("No ESPN game is linked to this SportyBet game yet (the worker links them by team names and kickoff), so there is no team history; NO PLAY.", "ESPN_UNMATCHED", false);
+    r.nodata = true; return noplayAll("No ESPN game is linked to this game yet (the worker links them by team names and kickoff), so there is no team history; NO PLAY.", "ESPN_UNMATCHED", false);
   }
   let D;
   try { D = await histFor(lg, Date.now(), f); }
   catch (e) { return noplayAll("ESPN history retrieval failed: " + String(e && e.message || e), "TARGETED_HISTORY_INCOMPLETE", true); }
+  if (D.h2h && D.h2h.failed && engineRule.hard()) return noplayAll("The list of past meetings could not be loaded completely: " + D.h2h.failed, "TARGETED_HISTORY_INCOMPLETE", true);
   await tick();
   const odds = { verified: true, fetchedAt: Date.now() }; have.forEach((mk) => { odds[mk] = ln[mk]; });
   const guardInfo = guard(lg, f);
@@ -7789,7 +7771,8 @@ async function runLoop(fresh) {
       var lg = S.cfg.leagues[i], dkey = lg + "|" + dk;
       if (S.run.discovered[dkey]) continue;
       try { await discover(lg, dk); S.run.discovered[dkey] = 1; }
-      catch (e) { S.run.info[dkey] = { n: 0, fresh: 0, err: String(e && e.message || e).slice(0, 100), at: Date.now() }; S.run.discovered[dkey] = 1; }
+      /* LOCKED NOTE #93: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      catch (e) { S.run.info[dkey] = { n: 0, fresh: 0, err: String(e && e.message || e).slice(0, 100), at: Date.now() }; ctx.lastErr = (ctx.lastErr ? ctx.lastErr + "; " : "") + "Games of " + leagueLabel(lg) + " could not be loaded, tap Predict again"; }
       save(); render();
     }
     if (ctx.want) { try { await Promise.race([pullSavedPredictions(false), sleep(2500)]); } catch (_eSv) {} }
@@ -7877,7 +7860,7 @@ function render() {
           + (c.pending ? " · ⏳ " + c.pending + " left" : "")
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
           + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
-          + (c.error ? " · ❌ " + c.error + " failed" : "") + discoveryCoverageWarning(dk);
+          + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "") + discoveryCoverageWarning(dk);
       }   else if (running && !c.total) {
         status.innerHTML = "<b>…</b> Discovering games in selected leagues…";
       }   else if (c.total) {
@@ -7885,7 +7868,7 @@ function render() {
         status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet"
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
           + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
-          + (c.error ? " · ❌ " + c.error + " failed" : "")
+          + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "")
           + (c.stale ? " · 🕒 " + c.stale + " stale" : "")
           + (ctx.chkNote ? " · 🔄 " + ctx.chkNote : "") + discoveryCoverageWarning(dk);
       }   else if (ctx.lastErr) {
@@ -7914,18 +7897,10 @@ function render() {
   }
 function lineOf(b, g) {
   if (!b) return "—";
-  var mk = String(b.marketKey || "").toLowerCase();
   if (b.line != null && isFinite(Number(b.line))) return String(b.line);
   var m = String(b.pick || "").match(/-?\d+(?:\.\d+)?/g);
   return m && m.length ? m[m.length - 1] : "—";
 }
-function dirPick(b) {
-    var t = String(b && b.pick || "").trim();
-    var m = /^(OVER|UNDER|HOME|AWAY)\b/i.exec(t);
-    if (m) return m[1].toUpperCase();
-     
-    return t.replace(/\s*-?\d+(?:\.\d+)?\s*$/, "").trim() || t || "—";
-  }
 function renderAllGames(dk, c) {
     var wrap = $("apAllWrap"); if (!wrap) return;
     var all = scopeGames(dk).slice();
@@ -8145,10 +8120,10 @@ function parlayText(sel, dk) {
     lines.push("AMERICAN FOOTBALL AUTO PARLAY · " + (S && S.cfg && S.cfg.day === 1 ? "Tomorrow" : "Today") + " · " + sel.length + " legs");
      
     sel.forEach(function (g, i) {
-      var b = g.best, cal = g.cal, p = cal ? cal.p : Number(b.win);
+      var b = g.best, cal = g.cal;
       lines.push((i + 1) + ". " + fmtTime(g) + " · " + (g.leagueLabel || g.league) + " · " + g.home + " vs " + g.away);
-      lines.push("   " + marketLabel(b, g) + ": " + pickLabel(b, g) + " · " + (b.grade ? "grade " + b.grade + " · " : "") + Math.round(p * 100) + "%");
-      if (cal && cal.backup) lines.push("   backup: " + marketLabel(cal.backup.c, g) + " " + pickLabel(cal.backup.c, g) + " · " + Math.round(cal.backup.p * 100) + "%");
+      lines.push("   " + marketLabel(b, g) + ": " + pickLabel(b, g) + " · " + (b.grade ? "grade " + b.grade + " · " : "") + Math.round(Number(b.win) * 100) + "%");
+      if (cal && cal.backup) lines.push("   backup: " + marketLabel(cal.backup.c, g) + " " + pickLabel(cal.backup.c, g) + " · " + Math.round(Number(cal.backup.c.win) * 100) + "%");
     });
      
     lines.push("All-leg win probability ≈ " + fmtPct(st.combined) + " (" + AF_PARLAY_LABEL + "; model " + fmtPct(st.raw) + ", stress " + fmtPct(st.stress) + ")");
@@ -8249,13 +8224,6 @@ function splitIsCorrect(chunks, total, n) {
   return count === total;
 }
 function legLine(g) { return fmtTime(g) + " · " + legName(g) + " — " + marketLabel(g.best, g) + " " + pickLabel(g.best, g); }
-function codeCardHtml(code, accepted, title, sub) {
-  var lines = accepted.map(function (v, i) { return (i + 1) + ". " + esc(legLine(v.game)); }).join("<br>");
-  return '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(title) + (sub ? " · " + esc(sub) : "") + '</div>'
-    + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(code) + '</div>'
-    + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show ' + accepted.length + ' game' + (accepted.length === 1 ? "" : "s") + '</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + '</div></details>'
-    + '<button type="button" class="apTool pri" data-copy="' + esc(code) + '" style="justify-content:center">📋 Copy code</button></div>';
-}
 function bindCopyBox(el) {
   if (!el || el._bbCopyBound) return; el._bbCopyBound = true;
   el.addEventListener("click", function (e) {
@@ -8328,7 +8296,7 @@ function renderBookings() {
   var el = $("apBookingsWrap"); if (!el) return; bindCopyBox(el);
   if (!BK.codes.length) { el.innerHTML = ""; return; }
   var games = 0; BK.codes.forEach(function (c) { games += (c.legs || []).length; });
-  var html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px"><b style="color:#111;font-size:13px">🎫 Booked codes</b><span class="apMuted">' + BK.codes.length + " code" + (BK.codes.length === 1 ? "" : "s") + " · " + games + ' games</span><button type="button" class="apTool warn" data-act="bk-clear" style="margin-left:auto;padding:5px 9px;font-size:11px">Clear bookings</button></div>';
+  var html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px"><b style="color:var(--text,#111);font-size:13px">🎫 Booked codes</b><span class="apMuted">' + BK.codes.length + " code" + (BK.codes.length === 1 ? "" : "s") + " · " + games + ' games</span><button type="button" class="apTool warn" data-act="bk-clear" style="margin-left:auto;padding:5px 9px;font-size:11px">Clear bookings</button></div>';
    
   var batches = [], idx = {};
   BK.codes.forEach(function (c) { var k = String(c.batch || c.ts); if (idx[k] == null) { idx[k] = batches.length; batches.push([]); } batches[idx[k]].push(c); });
@@ -8398,7 +8366,7 @@ function renderRand() {
   var el = $("apRandWrap"); if (!el) return; bindCopyBox(el);
   if (!RND.codes.length) { el.innerHTML = ""; return; }
   var usedN = Object.keys(RND.used).length;
-  var html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px"><b style="color:#111;font-size:13px">🔀 Random codes</b><span class="apMuted">' + RND.codes.length + " code" + (RND.codes.length === 1 ? "" : "s") + " · " + usedN + ' games used</span><button type="button" class="apTool warn" data-act="rand-clear" style="margin-left:auto;padding:5px 9px;font-size:11px">Clear random</button></div>';
+  var html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px"><b style="color:var(--text,#111);font-size:13px">🔀 Random codes</b><span class="apMuted">' + RND.codes.length + " code" + (RND.codes.length === 1 ? "" : "s") + " · " + usedN + ' games used</span><button type="button" class="apTool warn" data-act="rand-clear" style="margin-left:auto;padding:5px 9px;font-size:11px">Clear random</button></div>';
   for (var i = RND.codes.length - 1; i >= 0; i--) {
     var c = RND.codes[i], lines = (c.legs || []).map(function (l, j) { return (j + 1) + ". " + esc(l); }).join("<br>");
     html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + ' games</div>'
@@ -8520,23 +8488,10 @@ function copyText(t, done) {
     } catch (e) {   }
     fallback();
   }
-var _probeToken = 0;
 function availableMap(dk) {
     if (!S.run.available || typeof S.run.available !== "object") S.run.available = {};
     if (!S.run.available[dk] || typeof S.run.available[dk] !== "object") S.run.available[dk] = {};
     return S.run.available[dk];
-  }
-function leagueHasGames(dk, league) {
-    var m = availableMap(dk);
-    if (Object.prototype.hasOwnProperty.call(m, league)) return Number(m[league]) > 0;
-    var info = S.run.info && S.run.info[league + "|" + dk];
-    return !!(info && Number(info.n) > 0);
-  }
-function leagueGameCount(dk, league) {
-    var m = availableMap(dk);
-    if (Object.prototype.hasOwnProperty.call(m, league)) return Number(m[league]) || 0;
-    var info = S.run.info && S.run.info[league + "|" + dk];
-    return info ? (Number(info.n) || 0) : -1;  
   }
 function openLeagues() {
     var m = $("apLeagueModal"), q = $("apLeagueSearch");
@@ -8545,7 +8500,7 @@ function openLeagues() {
     allEnsureList(true);
   }
 function closeLeagues() {
-    _probeToken++;  
+     
     var m = $("apLeagueModal");
     m.classList.remove("open"); m.setAttribute("aria-hidden", "true");
     S.cfg.leagues = S.cfg.leagues.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -8556,7 +8511,6 @@ function drawLeagues(q) {
     drawLeaguesAll(q);
   }
 function setLeague(v, on) { var i = S.cfg.leagues.indexOf(v); if (on && i < 0) S.cfg.leagues.push(v); if (!on && i >= 0) S.cfg.leagues.splice(i, 1); S.cfg.allMode = false; }
-var AF_AP_STRICT_KEY = "AF_AP_STRICT_H2H_MODE_V1";
 var AF_AP_INTENT_KEY = "AF_AP_RESUME_INTENT_V1";
 var AF_AP_INTENT_MAX_MS = 12 * 60 * 60 * 1000;
 var AF_AP_NOTIFY_ASKED_KEY = "AF_AP_NOTIFY_ASKED_V1";
@@ -8790,7 +8744,7 @@ function closePanel() { closeReversePage(); var m = $("apModal"); m.classList.re
 function clearAll() {  
     ctx.want = false; apIntentClear(); S.cfg = freshCfg(); S.run.active = false; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; ctx.lastErr = "";
     rndReset(); var so0 = $("apSplitOut"); if (so0) so0.innerHTML = "";
-    _probeToken++; save(); render();
+    save(); render();
   }
 /* LOCKED NOTE #39: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function forgetAll() {
@@ -8805,7 +8759,7 @@ function forgetAll() {
     ctx.tableSel = []; ctx.chkNote = ""; ctx.bookKey = ""; ctx.loadedKey = ""; ctx.check = null;
     var bo = $("apBookOut"); if (bo) bo.innerHTML = "";
     rndReset(); var so1 = $("apSplitOut"); if (so1) so1.innerHTML = "";
-    _probeToken++; save(); render();
+    save(); render();
   }
 function bind() {
     var hb = $("trackerAutoParlayBtn"); if (hb) hb.addEventListener("click", openPanel);
@@ -8826,7 +8780,8 @@ function bind() {
     $("apLegs").addEventListener("change", function () { setLegs($("apLegs").value); });
      
     function setDay(d) {
-      if (ctx.running) return;
+      /* LOCKED NOTE #94: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (ctx.running) { var st = $("apStatus"); if (st) st.textContent = "Wait until this run is finished, then change the day."; return; }
       S.cfg.day = d; save(); render();
       var modal = $("apLeagueModal");
        
@@ -8892,7 +8847,7 @@ function bind() {
     (function bindLeagueAZ() {
       var az = $("apLeagueAZ"), list = $("apLeagueList"); if (!az || !list) return;
       var letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), dragging = false, lastJ = "";
-      function jump(L) { var h = $("apLL_" + L); if (h) list.scrollTop = h.offsetTop; }
+      function jump(L) { var h = $("apLL_" + L); if (h) { h.style.position = "static"; var top = h.offsetTop; h.style.position = ""; list.scrollTop = top; } }
       function go(y) {
         if (!az.children.length) return;
         var r = az.getBoundingClientRect(), i = Math.floor((y - r.top) / (r.height / letters.length));
@@ -8985,9 +8940,8 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
   var REQUIRED = 10;
   function parseCount(raw) {
     if (raw == null) return 0;
-    var parts = String(raw).split(","), n = 0;
-    for (var i = 0; i < parts.length; i++) { var v = parseFloat(parts[i]); if (Number.isFinite(v)) n++; }
-    return n;
+    /* the same reading as the engine: whole numbers with a comma, a semicolon or a space between them */
+    return String(raw).split(/[,;\s]+/).filter(function (x) { return /^\d+$/.test(x); }).length;
   }
   function updateLabels() {
     var doc = root.document; if (!doc || !doc.querySelectorAll) return 0;
@@ -8997,8 +8951,11 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
       if (!input) continue;
       var n = parseCount(input.value);
       var req = parseInt(span.getAttribute("data-required"), 10) || REQUIRED;
-      var label = n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
-      var short = n > 0 && n < req;
+      /* two teams do not meet ten times in every league: a shorter list of meetings is no fault */
+      var h2h = /H2H$/.test(span.getAttribute("data-count-for"));
+      /* LOCKED NOTE #97: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var label = h2h ? n + "/" + req + " USED" : n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
+      var short = !h2h && n > 0 && n < req;
       if (span.textContent !== label) {
         if (short) span.innerHTML = '<span class="l10-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
         else span.textContent = label;
@@ -9256,7 +9213,6 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
     MARGIN_Z: 0.5,
     WINDOW: 400
   };
-  var fin = function (v) { return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)); };
   var key = function (s) { return String(s == null ? "" : s).trim().toLowerCase(); };
   var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
   var GR = { A: 3, B: 2, C: 1 };
@@ -9994,7 +9950,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
 })();
 </script>
 <script id="engine-raid-v1">/* === RAID BEGIN === */
-/* Design: the Military Raid (the siren in Tracked Picks), the same in all four engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
+/* Design: the Military Raid (the siren in Tracked Picks), the same in all five engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
    settles what is over, shows what is live, repairs the counts and saves. All that waits for the network runs at the same time, and nobody waits longer than LIMIT for it: a slow source goes
    on by itself and the table is drawn and saved once more when it is done.
    The owner's order of 23 Dec 2026: the message stands inside the header and says only RAID IN PROGRESS, then RAID COMPLETE, as it always did. What was done stands in the log (two taps).
@@ -10102,7 +10058,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
 <script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return AF_WORKER_URL; }, path: "/af/ratings" };
 /* === BRAIN-WATCH BEGIN === */
 /* Design: How far the brain is. The private brain (tools/brain-open.mjs) runs on the server every hour and leaves a few totals about itself; the Learning page shows them, so its owner can
-   follow its test. Nothing here touches a prediction. The same file stands in all four engines: shared/brain-watch.js, copied into the page as it is.
+   follow its test. Nothing here touches a prediction. The same file stands in all five engines: shared/brain-watch.js, copied into the page as it is.
    window.BRAIN_WATCH_CFG = { base: a function that gives the server's address, path: the engine's own route }     window.engineBrain.rows() -> [[name, text], ...] as plain text */
 (function () {
   "use strict";

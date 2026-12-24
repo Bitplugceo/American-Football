@@ -1,6 +1,6 @@
 /* Design: Profit at real prices. The line recorder keeps the prices both bookmakers showed; here every finished pick that was played gets the price of its own line, the one seen
    nearest to the time of the pick (SportyBet's, else Cloudbet's). A pick without a recorded price only stays out of the sum of money. The price stands nowhere in the pick, so
-   it can never block or change one. The same file stands in all four engines; what differs is the number a market has with the bookmaker.
+   it can never block or change one. The same file stands in all five engines; what differs is the number a market has with the bookmaker.
    A bet: { g game, k market, side 1 over/home/first or -1, line, at (ms), t start (ms), won 1|0|null: the FIRST side won, play } */
 export const MONEY_DAYS = 60;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10), number = (id) => (/(\d+)$/.exec(String(id == null ? "" : id)) || [])[1] || "";

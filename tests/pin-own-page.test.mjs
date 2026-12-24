@@ -1,4 +1,4 @@
-/* A complete and right PIN opens the engine by itself; the Unlock button stays (owner's order of 24 Dec 2026). The real page, a made-up server. The same test in all four engines. */
+/* A complete and right PIN opens the engine by itself; the Unlock button stays (owner's order of 24 Dec 2026). The real page, a made-up server. The same test in all five engines. */
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), "utf8");
 const KEY = (/LOCK_TOKEN_KEY = "([^"]+)"/.exec(html) || /ENGINE_LOCK_CFG = \{[^}]*key: "([^"]+)"/.exec(html))[1]; let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };

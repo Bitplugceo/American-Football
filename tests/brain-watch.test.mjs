@@ -1,4 +1,4 @@
-/* The brain's status on the Learning page: the page's own copy of the shared file, its texts, and the Worker's route from the storage to the page. The same file stands in all four engines.
+/* The brain's status on the Learning page: the page's own copy of the shared file, its texts, and the Worker's route from the storage to the page. The same file stands in all five engines.
    Run without a browser; made-up numbers only. */
 import fs from "fs"; import path from "path"; import vm from "vm"; import { fileURLToPath } from "url";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } }, root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8"), shared = fs.readFileSync(path.join(root, "shared/brain-watch.js"), "utf8").trimEnd();

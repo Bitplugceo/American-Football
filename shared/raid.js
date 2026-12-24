@@ -1,5 +1,5 @@
 /* === RAID BEGIN === */
-/* Design: the Military Raid (the siren in Tracked Picks), the same in all four engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
+/* Design: the Military Raid (the siren in Tracked Picks), the same in all five engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
    settles what is over, shows what is live, repairs the counts and saves. All that waits for the network runs at the same time, and nobody waits longer than LIMIT for it: a slow source goes
    on by itself and the table is drawn and saved once more when it is done.
    The owner's order of 23 Dec 2026: the message stands inside the header and says only RAID IN PROGRESS, then RAID COMPLETE, as it always did. What was done stands in the log (two taps).

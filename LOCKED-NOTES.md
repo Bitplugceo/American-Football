@@ -428,3 +428,63 @@ Where: `tools/shadow-run.js`
 Before: The page saved and sent picks by itself during a dry run.  
 Now: Nothing that is sent leaves the page.  
 Where: `tools/shadow-run.js`
+
+**#86 Meetings that did not load are not missing meetings**  
+Before: When the list of past meetings could not be loaded, the engine took it for two teams that never met and let the last ten games decide alone. Basketball stopped such picks already.  
+Now: There is no pick until the list is there. An answer without a meeting is an answer.  
+Where: `shared/one-rule.js`
+
+**#87 A season that did not load is told**  
+Before: A season of the meetings that ESPN did not answer for was left out in silence.  
+Now: The list counts as not complete, and the game is asked for again.  
+Where: `index.html`
+
+**#88 The alarm of a full storage stays**  
+Before: A new match took it away.  
+Now: It goes when a save works again. Tennis keeps a second copy and shows its own sign.  
+Where: `index.html`
+
+**#89 The health page tells a sync problem**  
+Before: It said nominal while the server refused the picks.  
+Now: A failed save on the phone or a refusal of the server comes before every other word.  
+Where: `index.html`
+
+**#90 The letters beside the league list fit**  
+Before: On a low screen the last letters could not be reached, and a letter could jump to the wrong place from the end of the list.  
+Now: The letters share the height, and the head of a group is measured where it really stands.  
+Where: `index.html`
+
+**#91 The slip can be read in dark mode**  
+Before: Texts of the slip and of the codes were black on black.  
+Now: They follow the theme.  
+Where: `index.html`
+
+**#92 The copied slip shows the chance of the table**  
+Before: The copied text showed another percentage than the table.  
+Now: Both show the same win chance.  
+Where: `index.html`
+
+**#93 A league that does not load is told**  
+Before: A match list that failed to load looked like a day without games.  
+Now: The page names the league and asks to tap Predict again.  
+Where: `index.html`
+
+**#94 A day change waits for the run**  
+Before: Another day chosen during a run did nothing, without a word.  
+Now: The page says that the run must finish first.  
+Where: `index.html`
+
+**#95 A tap on a label opens its box**  
+Before: Labels were not tied to their boxes, so a tap did nothing and a screen reader did not name the box.  
+Now: Every label belongs to its box.  
+Where: `tests/twin-checks-page.test.mjs`
+
+**#96 No code that nothing uses**  
+Before: Functions and variables that nothing calls were loaded by every phone.  
+Now: They are deleted.  
+Where: `tests/twin-checks-page.test.mjs`
+
+**#97 A short list of meetings is no fault**  
+Before: The page wrote INCOMPLETE in red when two teams had met fewer than ten times, and counted numbers another way than the engine.  
+Now: It says how many are used, and reads the boxes as the engine does.  
+Where: `index.html`

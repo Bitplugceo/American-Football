@@ -1,5 +1,5 @@
 /* === DATA-QUALITY BEGIN === */
-/* the same text in all four engines: shared/data-quality.js */
+/* the same text in all five engines: shared/data-quality.js */
 /* Design: the DQ badge beside the grade, the same on every screen. It says how much there was to look at, not how good the pick is:
    H enough recent games of both sides and past meetings, M enough recent games but no meetings (or few games with meetings), L little of both.
    dq = [tier, meetings]: tier "full" / "thin" / "insufficient" as the engine counted its recent games, meetings 1 or 0. It is saved with every prediction, so each screen shows the same. */

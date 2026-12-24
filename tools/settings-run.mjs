@@ -1,4 +1,4 @@
-/* Runs tools/settings-core.mjs over all competitions of a sport on several threads. load(store, id, T): the competition(s) of one list entry; plan(store): { list, parts, valid, later, groups: { name: [ids] }, scale }. The same file stands in all four engines. */
+/* Runs tools/settings-core.mjs over all competitions of a sport on several threads. load(store, id, T): the competition(s) of one list entry; plan(store): { list, parts, valid, later, groups: { name: [ids] }, scale }. The same file stands in all five engines. */
 import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { openStore } from "./r2-store.mjs"; import * as K from "./settings-core.mjs";
 export async function thread(load) {
   const store = openStore(), { list, parts, T, detail } = workerData.settings, comps = []; for (const id of list) for (const c of [].concat(await load(store, id, T) || [])) comps.push(c);

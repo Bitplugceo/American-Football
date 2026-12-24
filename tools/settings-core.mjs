@@ -4,7 +4,7 @@
    guessed: for each way of reading the last games the past games themselves say which weights come nearest. Nothing of a game is used before it was over.
    Three pieces of time: weights are learnt on the first, the way is chosen on the second, and the proof is on the third, which nobody has looked at. The same with mixed-up results is the check: it
    must find nothing. A league's own weights are held to the weights of all leagues by a number of games that the second piece chooses: a small league borrows, a large one goes its own way.
-   The same file stands in all four engines; tools/settings-job.mjs brings in the games of the sport and what its app says today.
+   The same file stands in all five engines; tools/settings-job.mjs brings in the games of the sport and what its app says today.
      comp: { key, name, years: how old a meeting may be (3), games: [{ t (s), known (s): from when it counts, a, b, neutral, y: [[total, margin] per part], now: the numbers that play in the app today, per part, or null, rate: the ratings' numbers per part or null, skip: learnt from but not judged,
              old: the numbers of the app's formula from the last games, where the ratings play now, final: [total, margin] as the bookmaker counts it, with overtime, extra: what overtime adds on average,
              line: { t: [first, last], d: [first, last] } or null }] in order of time } */

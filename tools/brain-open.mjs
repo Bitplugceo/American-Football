@@ -1,7 +1,7 @@
 /* Design: The brain (what the engine has learnt and how it learns) lives in a private repository; this public one only runs it. The first time, a key pair is made here: its
    private half stays in the storage and is never printed, its public half is shown and has to be added to the private repository by its owner as a deploy key that can only
    read. From then on the private code is fetched into a folder of the runner and does its work. Until then nothing happens and nothing fails: the clock goes on.
-   The same file stands in all four engines.
+   The same file stands in all five engines.
    CF_TOKEN=... node tools/brain-open.mjs <basketball|hockey|football|tennis> [auto|hour|night|show] [--must: a closed brain is a fault] */
 import fs from "fs"; import os from "os"; import path from "path"; import { execFileSync } from "child_process"; import { openStore } from "./r2-store.mjs";
 const KEY = "brain/v1/key.json", REPO = process.env.BRAIN_REPO || "git@github.com:Bitplugceo/thebetceo-brain.git", HOST = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n";

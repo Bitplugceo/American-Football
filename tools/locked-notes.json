@@ -932,5 +932,126 @@
   "has": [
    "a dry run only reads"
   ]
+ },
+ {
+  "n": 86,
+  "title": "Meetings that did not load are not missing meetings",
+  "was": "When the list of past meetings could not be loaded, the engine took it for two teams that never met and let the last ten games decide alone. Basketball stopped such picks already.",
+  "now": "There is no pick until the list is there. An answer without a meeting is an answer.",
+  "file": "shared/one-rule.js",
+  "has": [
+   "met.status === \"GAP\" ? \"meetings\""
+  ]
+ },
+ {
+  "n": 87,
+  "title": "A season that did not load is told",
+  "was": "A season of the meetings that ESPN did not answer for was left out in silence.",
+  "now": "The list counts as not complete, and the game is asked for again.",
+  "file": "index.html",
+  "has": [
+   "rows.failed = \"a season did not load\""
+  ]
+ },
+ {
+  "n": 88,
+  "title": "The alarm of a full storage stays",
+  "was": "A new match took it away.",
+  "now": "It goes when a save works again. Tennis keeps a second copy and shows its own sign.",
+  "file": "index.html",
+  "has": [
+   "SaveFailures > 0; /* picks that can not be saved keep the alarm on"
+  ]
+ },
+ {
+  "n": 89,
+  "title": "The health page tells a sync problem",
+  "was": "It said nominal while the server refused the picks.",
+  "now": "A failed save on the phone or a refusal of the server comes before every other word.",
+  "file": "index.html",
+  "has": [
+   "\"sync problem\""
+  ]
+ },
+ {
+  "n": 90,
+  "title": "The letters beside the league list fit",
+  "was": "On a low screen the last letters could not be reached, and a letter could jump to the wrong place from the end of the list.",
+  "now": "The letters share the height, and the head of a group is measured where it really stands.",
+  "file": "index.html",
+  "has": [
+   "#apLeagueAZ b{flex:1 1 0;min-height:0",
+   "h.style.position = \"static\"; var top = h.offsetTop;"
+  ]
+ },
+ {
+  "n": 91,
+  "title": "The slip can be read in dark mode",
+  "was": "Texts of the slip and of the codes were black on black.",
+  "now": "They follow the theme.",
+  "file": "index.html",
+  "has": [
+   "#apBookSum{font-size:13px;font-weight:800;color:var(--text"
+  ]
+ },
+ {
+  "n": 92,
+  "title": "The copied slip shows the chance of the table",
+  "was": "The copied text showed another percentage than the table.",
+  "now": "Both show the same win chance.",
+  "file": "index.html",
+  "has": [
+   "Math.round(Number(b.win) * 100)"
+  ]
+ },
+ {
+  "n": 93,
+  "title": "A league that does not load is told",
+  "was": "A match list that failed to load looked like a day without games.",
+  "now": "The page names the league and asks to tap Predict again.",
+  "file": "index.html",
+  "has": [
+   "\" could not be loaded, tap Predict again\""
+  ]
+ },
+ {
+  "n": 94,
+  "title": "A day change waits for the run",
+  "was": "Another day chosen during a run did nothing, without a word.",
+  "now": "The page says that the run must finish first.",
+  "file": "index.html",
+  "has": [
+   "\"Wait until this run is finished, then change the day.\""
+  ]
+ },
+ {
+  "n": 95,
+  "title": "A tap on a label opens its box",
+  "was": "Labels were not tied to their boxes, so a tap did nothing and a screen reader did not name the box.",
+  "now": "Every label belongs to its box.",
+  "file": "tests/twin-checks-page.test.mjs",
+  "has": [
+   "a tap on a label opens its box"
+  ]
+ },
+ {
+  "n": 96,
+  "title": "No code that nothing uses",
+  "was": "Functions and variables that nothing calls were loaded by every phone.",
+  "now": "They are deleted.",
+  "file": "tests/twin-checks-page.test.mjs",
+  "has": [
+   "what basketball had too"
+  ]
+ },
+ {
+  "n": 97,
+  "title": "A short list of meetings is no fault",
+  "was": "The page wrote INCOMPLETE in red when two teams had met fewer than ten times, and counted numbers another way than the engine.",
+  "now": "It says how many are used, and reads the boxes as the engine does.",
+  "file": "index.html",
+  "has": [
+   "var label = h2h ? n + \"/\" + req + \" USED\""
+  ]
  }
 ]

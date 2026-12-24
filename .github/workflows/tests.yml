@@ -52,6 +52,7 @@ jobs:
           node tests/money.test.mjs
           node tests/owner-rules.test.mjs
           node tests/locked-notes.test.mjs
+          node tests/workflows.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
@@ -82,6 +83,9 @@ jobs:
           node tests/lock-rank-page.test.mjs
           node tests/delete-page.test.mjs
           node tests/lock-ended-page.test.mjs
+          node tests/twin-checks-page.test.mjs
+          node tests/meetings-gap-page.test.mjs
+          node tests/twin-health-page.test.mjs
           node tests/ratings-page.test.mjs
           node tests/decided.test.mjs
           node tests/load-more-page.test.mjs
