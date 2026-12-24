@@ -1053,5 +1053,15 @@
   "has": [
    "var label = h2h ? n + \"/\" + req + \" USED\""
   ]
+ },
+ {
+  "n": 98,
+  "title": "A background run that brought nothing ends red",
+  "was": "A run that predicted games and could save none of them, or one in which every game broke, ended green.",
+  "now": "It ends red with the reason. A quiet day and a dry run stay green, and the next run starts in every case.",
+  "file": "tools/run-end.js",
+  "has": [
+   "function runFault(r)"
+  ]
  }
 ]

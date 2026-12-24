@@ -488,3 +488,8 @@ Where: `tests/twin-checks-page.test.mjs`
 Before: The page wrote INCOMPLETE in red when two teams had met fewer than ten times, and counted numbers another way than the engine.  
 Now: It says how many are used, and reads the boxes as the engine does.  
 Where: `index.html`
+
+**#98 A background run that brought nothing ends red**  
+Before: A run that predicted games and could save none of them, or one in which every game broke, ended green.  
+Now: It ends red with the reason. A quiet day and a dry run stay green, and the next run starts in every case.  
+Where: `tools/run-end.js`
