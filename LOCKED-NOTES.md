@@ -258,3 +258,8 @@ Where: `worker/af-worker.js`
 Before: The lists of missing players were read once a day, and only the brain used them; no missing player changed a prediction.  
 Now: Every hour the server reads ESPN's list of missing players. For each game of the next day and a half it says what the NEW absences are worth, learnt from past seasons, and the page adds that to the total and the margin of the game. Each of the two counts only while it makes the numbers better on later games (measured again every day by itself); until then it adds nothing. A player who was out for weeks counts for nothing, the background run gets the same numbers, and nothing of it is shown. Not in tennis (a missing player means no match; how fresh the players are is measured there already) and not in baseball (its numbers wait for the announced starting pitchers and the real line-ups already).  
 Where: `index.html`
+
+**#52 A player ruled out later counts too**  
+Before: A game whose prediction was saved at the same line was left alone, so a player ruled out later did not change it.  
+Now: The hourly job notes when the absences last moved the numbers of a game by a real step (half a point), a player who comes back too. The next background run makes the prediction once more, also when the lines stand still. Nothing changes while no absence is proven to help in football. It is made once per change, not every hour. Not in tennis and baseball, which have no such list (see the note before this one).  
+Where: `tools/shadow-run.js`

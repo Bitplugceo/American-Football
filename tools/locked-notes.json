@@ -578,5 +578,15 @@
   "has": [
    "miss = window.engineAbsences ? window.engineAbsences.find("
   ]
+ },
+ {
+  "n": 52,
+  "title": "A player ruled out later counts too",
+  "was": "A game whose prediction was saved at the same line was left alone, so a player ruled out later did not change it.",
+  "now": "The hourly job notes when the absences last moved the numbers of a game by a real step (half a point), a player who comes back too. The next background run makes the prediction once more, also when the lines stand still. Nothing changes while no absence is proven to help in football. It is made once per change, not every hour. Not in tennis and baseball, which have no such list (see the note before this one).",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "since && since + 20 * 60e3)"
+  ]
  }
 ]

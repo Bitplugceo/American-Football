@@ -62,7 +62,10 @@ function serve() {
           const fs = document.getElementById("fixtureSelect");
           if (!AppState.fixtures[i] || String(AppState.fixtures[i].eventId) !== String(id)) return { skipped: "fixture list changed" };
           { const f = AppState.fixtures[i], v = f.verifiedEvent, m = afSavedMap(), ids = [f.eventId, f.bookEventId, f.sourceEventId].map((x) => String(x || "")).filter(Boolean);
-            const old = Date.now() >= fixedAt && Object.keys(m).some((k) => ids.includes(k.split("|")[0]) && Number(m[k].at) < fixedAt); if (!old && v && v.ev && afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague())) return { already: true }; }
+            /* LOCKED NOTE #52: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+            /* a player ruled out or back since: once more; the list may be 20 minutes old when a prediction reads it, so one made just after counts too */
+            await window.engineAbsences.ready(8000); const miss = window.engineAbsences.find({ a: f.homeEspn, b: f.awayEspn, start: f.start }), since = (miss && miss.since) || 0, from = Math.max(Date.now() >= fixedAt ? fixedAt : 0, since && since + 20 * 60e3);
+            const old = Object.keys(m).some((k) => ids.includes(k.split("|")[0]) && Number(m[k].at) < from); if (!old && v && v.ev && afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague())) return { already: true }; }
           fs.value = String(i); await onFixtureSelect();
           if (!AppState.fixture || String(AppState.fixture.eventId) !== String(id)) return { skipped: "fixture not selected" };
           const odds = AppState.odds || {};

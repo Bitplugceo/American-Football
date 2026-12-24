@@ -1,6 +1,8 @@
 /* Design: Who plays tonight, American football: how often a player has the ball (runs and passes thrown to him) and his yards from the box scores of the NFL, and who threw the
    passes. Colleges give no list of missing players, so they are left out. The games and teams carry the same numbers as in the stored seasons. */
 import { SEASONS } from "./season-store.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { column } from "./players-read.mjs";
+/* a prediction is made once more when the absences moved its numbers by this many points */
+export const STEP = 0.5;
 export const LEAGUES = [{ key: "nfl", name: "NFL", espn: "football/nfl", file: SEASONS + "nfl.json.gz" }], KEY = (L) => "af/v1/players-" + L.key + ".json.gz", NOW = "af/v1/players-now.json.gz", PLAY = "af/v1/players-play.json.gz";
 /* one team's players: [player, 1 quarterback, passes thrown or times with the ball, yards] */
 export function readTeam(groups) {

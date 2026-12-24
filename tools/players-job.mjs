@@ -3,8 +3,8 @@
    numbers better on later games; the brain does the same with its ratings. The logs are public: totals only, never a name. The same file stands in the basketball, ice
    hockey and football engines.   CF_TOKEN=... node tools/players-job.mjs [--write] [--max=2500] [--now: the last days and the missing players of tonight only]
      players-<league>.json.gz   { v, at, games: { "<game>": box or 0 }, judged }     players-now.json.gz   { v, at, leagues: { key: { teams: { "<our team>": [..three shares] }, base, judged } } }
-     players-play.json.gz   { v, at, proven: { key: [total, margin] }, games: [{ id, start, at, h, a, t, d }] }   what the app adds to a coming game (shared/absences.js) */
-import { fileURLToPath } from "url"; import path from "path"; import { openStore } from "./r2-store.mjs"; import { source } from "./past-lines-ask.mjs"; import { readGames } from "./past-lines.mjs"; import { SITE, readBoxes, readOut } from "./players-read.mjs"; import { absences, judge, tonight, plays, FEATURES } from "./players-core.mjs"; import { LEAGUES, KEY, NOW, PLAY, readTeam, misses, appRows } from "./players-sport.mjs"; import { LATER_FROM } from "./backtest-core.mjs";
+     players-play.json.gz   { v, at, proven: { key: [total, margin] }, games: [{ id, start, at, h, a, t, d, ref, since }] }   what the app adds to a coming game (shared/absences.js) */
+import { fileURLToPath } from "url"; import path from "path"; import { openStore } from "./r2-store.mjs"; import { source } from "./past-lines-ask.mjs"; import { readGames } from "./past-lines.mjs"; import { SITE, readBoxes, readOut } from "./players-read.mjs"; import { absences, judge, tonight, plays, marked, FEATURES } from "./players-core.mjs"; import { LEAGUES, KEY, NOW, PLAY, readTeam, misses, appRows, STEP } from "./players-sport.mjs"; import { LATER_FROM } from "./backtest-core.mjs";
 const r4 = (x) => Math.round(x * 1e4) / 1e4, tell = (x) => (x.n ? (x.m > 0 ? "+" : "") + x.m.toFixed(3) + " +-" + x.se.toFixed(3) : "none");
 export async function run(store = openStore(), src = source(), now = Date.now(), WRITE = process.argv.includes("--write"), max = Number((process.argv.find((x) => x.startsWith("--max=")) || "").slice(6)) || 2500, ONLY = process.argv.includes("--now")) {
   const out = { v: 1, at: now, leagues: {} }, play = { v: 1, at: now, proven: {}, games: [] }, before = (await store.json(NOW)) || {}, played = (await store.json(PLAY)) || {}; let bad = "";
@@ -29,6 +29,7 @@ export async function run(store = openStore(), src = source(), now = Date.now(),
     console.log("  for the app: " + g.length + " coming games with the absences of both teams, " + g.filter((x) => x.t || x.d).length + " of them get other numbers; proven for the app: " + (["total", "margin"].filter((_k, i) => play.proven[L.key][i]).join(" and ") || "nothing yet") + ".");
     console.log("  tonight: " + O.n + " players listed as out; teams with a new absence worth speaking of " + n + "."); if (r && (r.stop || r.failed > 0.05 * r.asked + 5)) bad = r.stop || "many games were not answered";
   }
+  play.games = marked(play.games, played.games, STEP, now); console.log("Coming games whose absences changed since the last look: " + play.games.filter((x) => x.since === now).length + ".");
   if (WRITE) { await store.save(NOW, out); await store.save(PLAY, play); } console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB)."); if (bad) throw new Error("the source: " + bad); return out;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Who plays tonight: " + ((e && e.stack) || e)); process.exit(1); });

@@ -46,3 +46,9 @@ export function plays(next, teams, other, base, J, now) {
   if (!J) return []; const s = now / 1000, r3 = (x) => Math.round(x * 1000) / 1000, names = (t) => [Number(t), ...(other.get(String(t)) || [])].filter((x, i, l) => l.indexOf(x) === i);
   return (next || []).filter((g) => g[1] > s && g[1] < s + NEAR_S && teams[g[2]] && teams[g[3]]).map((g) => { const [t, d] = worth(J, teams[g[2]], teams[g[3]], base).map(r3); return { id: g[0], start: g[1], at: now, h: names(g[2]), a: names(g[3]), t, d }; });
 }
+/* Design: since when the numbers of a game stand. ref: what the absences were worth then, since: the moment they moved by a step or more from there, so many small moves count together. A saved
+   prediction made before that moment is made once more; one made after it stands, so a game is never repeated for nothing. */
+export function marked(games, before, step, now) {
+  const old = new Map((before || []).map((x) => [x.lg + "|" + x.id, x])), r3 = (x) => Math.round(x * 1000) / 1000;
+  return games.map((g) => { const o = old.get(g.lg + "|" + g.id) || {}, ref = Array.isArray(o.ref) ? o.ref : [0, 0], far = Math.max(Math.abs(r3(g.t - ref[0])), Math.abs(r3(g.d - ref[1]))) >= step; return Object.assign({}, g, far ? { ref: [g.t, g.d], since: now } : { ref, since: Number(o.since) || 0 }); });
+}

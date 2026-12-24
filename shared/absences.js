@@ -4,7 +4,7 @@
    games were played without him. Without the file, with an old one, or for a game that is not in it, the prediction is the one without absences. Nothing of it is shown.
    The same file stands in basketball, ice hockey and American football: shared/absences.js, copied into the page as it is.
    window.ABSENCES_CFG = { base: a function that gives the server's address, path: the engine's own route }
-   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at } or null */
+   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at, since: when they last changed } or null */
 (function () {
   "use strict";
   var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
@@ -30,7 +30,7 @@
       if (!best || off < best.off) best = { off: off, side: side, g: g };
     });
     if (!best || typeof best.g.t !== "number" || typeof best.g.d !== "number" || !isFinite(best.g.t + best.g.d)) return null;
-    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at) };
+    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at), since: Number(best.g.since) || 0 };
   }
   window.engineAbsences = { state: st, pull: pull, ready: ready, find: find };
   if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 5000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
