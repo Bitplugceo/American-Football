@@ -63,7 +63,7 @@ ok(s2.checked === 0, "settled picks are not checked again (" + JSON.stringify(s2
 await post([pk({ eventId: id, marketKey: "ft", side: "OVER", line: 33.5 })]);
 r = await call("/af/picks?since=" + (now - 86400e3));
 ok(r.body.rows.find((x) => x.sig === id + "|ft").status !== "pending", "another line later does not open a settled pick again");
-{ const t2 = now + 5 * 3600e3, at = async (o) => { await post([pk(Object.assign({ eventId: "sr:match:61777", marketKey: "ft", eventDate: t2 }, o))]); return (await call("/af/picks?since=" + (now - 86400e3))).body.rows.find((x) => x.id === "sr:match:61777"); };
+{ const t2 = Date.now() + 5 * 3600e3, at = async (o) => { await post([pk(Object.assign({ eventId: "sr:match:61777", marketKey: "ft", eventDate: t2 }, o))]); return (await call("/af/picks?since=" + (now - 86400e3))).body.rows.find((x) => x.id === "sr:match:61777"); };
   await at({ side: "OVER", line: 50.5, mv: "af-1" }); const same = await at({ side: "UNDER", line: 54.5, mv: "af-1" }), other = await at({ side: "UNDER", line: 54.5, mv: "af-2" });
   ok(same.line === 50.5 && same.side === "OVER", "an open pick of the same formula keeps its first line and side"); ok(other.line === 54.5 && other.side === "UNDER", "a new formula may replace an open pick"); }
 await P.settlePicks(env, now);

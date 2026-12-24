@@ -268,3 +268,83 @@ Where: `tools/shadow-run.js`
 Before: SportyBet's copy of a game took the place of Cloudbet's line while it was at most 45 minutes old.  
 Now: By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.  
 Where: `worker/cb-fallback.js`
+
+**#54 A pick shows one line, the one that is bet on**  
+Before: A handicap on the away team showed two lines ("Beta +3.5 -3.5") in the table, the slip and the booked codes.  
+Now: Slip, booked codes and tables show the line once, from the side that was picked. Basketball already did.  
+Where: `index.html`
+
+**#55 "Parlay legs" decides how many games the slip holds**  
+Before: The number could be set, but the slip always held every game of the table.  
+Now: The slip (book, copy, check) takes that many games from the top of the table. The split and random codes still use all of them. Basketball already did.  
+Where: `index.html`
+
+**#56 "Rank by Kickoff" sorts the table**  
+Before: The setting lit up and was saved, but the order of the table did not change.  
+Now: Kickoff puts the games in the order of their start, Strongest by their chance, and the choice is kept. Basketball already did.  
+Where: `index.html`
+
+**#57 The meeting boxes count to ten**  
+Before: Up to ten meetings are read and used, but the label counted to five.  
+Now: The label of every meeting box counts to ten, as in basketball.  
+Where: `index.html`
+
+**#58 No code of other sports in the notifications**  
+Before: The script held the parts by which basketball and ice hockey send their open picks to the server; here they were switched off for good and could never run.  
+Now: They are gone. This engine's server settles the picks it holds itself and sends the notification.  
+Where: `index.html`
+
+**#59 The lock ranking holds only rules that are used**  
+Before: It had a bonus for markets that beat the closing line, but this engine never gave it a closing line, so the bonus was always zero.  
+Now: The part is gone; the choice of the lock is the same. Basketball and ice hockey do have closing lines there and keep it.  
+Where: `index.html`
+
+**#60 Every setting in the list has an effect**  
+Before: A loading time was written down in the settings and read by nobody.  
+Now: It is gone.  
+Where: `index.html`
+
+**#61 The lock script that is tested is the one that runs**  
+Before: The test of the PIN screen loads a copy of the lock script, and nobody compared the copy with the page. In tennis the two had come apart: the page keeps the refresh button on the PIN screen, the copy did not.  
+Now: The test fails as soon as page and copy differ. Basketball tests its lock in the page itself.  
+Where: `tools/engine-lock.client.js`
+
+**#62 Rule, projection and boxes count the same meetings**  
+Before: In basketball and ice hockey the rule counted fewer meetings than the boxes show; here it was looked at too.  
+Now: All count the same meetings: the newest ten the server hands out, the ones in the boxes. There is no season limit in the page.  
+Where: `index.html`
+
+**#63 The debug log keeps its place and its button keeps its name**  
+Before: The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.  
+Now: The log stays where you scrolled to, and the button always goes back to Copy Log.  
+Where: `index.html`
+
+**#64 Every test runs by itself**  
+Before: Some tests stood in the repository and no job ever started them.  
+Now: Every test is started by a job, and a test looks for one that is forgotten.  
+Where: `tests/owner-rules.test.mjs`
+
+**#65 A pick deleted on one phone is gone on every phone**  
+Before: A deleted pick stayed on the server and on the other phones, and came back.  
+Now: The deletion goes to the server, waits when the phone is offline, and every phone drops the pick. Only a pick made by hand after it is a new one.  
+Where: `worker/picks.js`
+
+**#66 A result typed in by hand reaches the server**  
+Before: A result settled by hand stayed on that phone only.  
+Now: It is sent to the server like any other change, and taken back when it is taken back.  
+Where: `worker/picks.js`
+
+**#67 A bet stands once the game has begun**  
+Before: A later copy could put another line or side on a pick whose game had begun or was settled, and open it again.  
+Now: From the start of the game on, line and side stay; a settled pick keeps its result.  
+Where: `worker/picks.js`
+
+**#68 Whole-number lines in the learners**  
+Before: The pick is played half a point better than a whole-number line, but the learners graded the whole number, so a win counted as a push.  
+Now: The learners grade the line that is played.  
+Where: `worker/learn.js`
+
+**#69 The health view looks at the newest picks**  
+Before: The score of the last 200 picks was taken from any 200 picks.  
+Now: It is taken from the 200 newest.  
+Where: `index.html`

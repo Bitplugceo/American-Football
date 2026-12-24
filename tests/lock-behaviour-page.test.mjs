@@ -3,6 +3,7 @@ import { createRequire } from "module"; const require = createRequire(import.met
 import fs from "node:fs";
 const src = fs.readFileSync(new URL("../tools/engine-lock.client.js", import.meta.url), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x !== undefined ? " — " + JSON.stringify(x) : "")); } };
+{ const own = (t) => t.replace(/^.*LOCKED NOTE #.*\n/gm, "").trim(); ok("the page runs this same script", fs.readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/^.*LOCKED NOTE #.*\n/gm, "").includes(own(src))); }
 const browser = await chromium.launch(), ctx = await browser.newContext(), H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
 let good = "t2", unlocks = [], answer = null, slow = 0, dataCalls = [];
 await ctx.route("**/*", async (r) => {

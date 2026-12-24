@@ -24,7 +24,9 @@ export function cleanPick(p) {
   if (!AF_MARKETS.includes(mk) || !SIDES.includes(side) || !Number.isFinite(line) || !(t > 0) || !/^sr:match:[\w|+=-]{1,80}$/.test(id)) return null;
   if (!/^(nfl|ncaaf)$/.test(lk) || !/^\d{1,12}$/.test(espnId) || !/^\d{1,8}$/.test(hid)) return null;
   const sig = String(p.signature || id + "|" + mk); if (sig.length > 140) return null;
-  return { sig, p: { eventId: id, eventDate: t, marketKey: mk, side, line, lk, espnId, hid, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
+  /* Design: a result typed in by the owner is kept here too, and taken back when it is taken back */
+  const st = String(p.resultStatus || ""), hand = p.manual === true && /^(win|loss|push|void)$/.test(st) ? { status: st, actual: p.actual !== null && p.actual !== "" && Number.isFinite(Number(p.actual)) && st !== "void" ? Number(p.actual) : null, at: Number(p.settledAt) || Date.now() } : null;
+  return { sig, hand, open: st === "pending", p: { eventId: id, eventDate: t, marketKey: mk, side, line, lk, espnId, hid, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
     src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 60), grade: String(p.grade || "").slice(0, 8),
     proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
     prob: Number(p.prob) > 0 && Number(p.prob) < 1 ? Number(p.prob) : null, mid: p.midLine != null && Number.isFinite(Number(p.midLine)) ? Number(p.midLine) : null,
@@ -37,8 +39,26 @@ function movedOf(p, line) {
 }
 const sameBet = (a, b) => a && b && a.eventId === b.eventId && a.marketKey === b.marketKey && a.side === b.side && Number(a.line) === Number(b.line);
 
+/* Design: a pick deleted on one phone is gone on every phone. The row keeps the time of the delete, so neither a copy nor the background run brings it back; only the same pick made
+   later by hand opens it again */
+async function picksDelete(request, env, list) {
+  const user = await userOf(request), byDay = new Map(), now = Date.now(); let n = 0;
+  list.slice(0, 200).forEach((x) => { if (!x || typeof x.sig !== "string" || !x.sig || x.sig.length > 140 || !(Number(x.at) > 0 && Number(x.at) <= now + 60e3) || !(Number(x.eventDate) > 0 && Number(x.eventDate) < now + 60 * DAY)) return; const d = dayOf(Number(x.eventDate)); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(x); });
+  for (const [d, rows] of byDay) { const was = n; await update(env, key(user, d), { rows: {} }, (doc) => { doc.rows = doc.rows || {}; n = was;
+    rows.forEach((x) => { const ex = doc.rows[x.sig], at = Number(x.at); if (ex && (Number(ex.del) >= at || !ex.del && Number(ex.p && ex.p.created) > at)) return; doc.rows[x.sig] = { sig: x.sig, status: "deleted", del: at, actual: null, settled: 0, at: now, p: { eventDate: Number(x.eventDate) } }; n++; });
+    return n > was ? doc : false; }); }
+  return { status: 200, body: { ok: true, deleted: n } };
+}
+/* the result typed in by hand goes to the same bet, or is taken off again */
+function byHand(row, c) {
+  if (!row || row.status === "deleted" || !sameBet(row.p, c.p)) return false;
+  if (c.hand) { if (row.by === "manual" && row.status === c.hand.status && row.actual === c.hand.actual) return false; Object.assign(row, { status: c.hand.status, actual: c.hand.actual, settled: c.hand.at, at: Date.now(), by: "manual" }); return true; }
+  if (row.by === "manual" && c.open) { Object.assign(row, { status: "pending", actual: null, settled: 0, at: Date.now() }); delete row.by; return true; }
+  return false;
+}
 export async function picksPost(request, env) {
   let body = null; try { body = await request.json(); } catch (_e) {}
+  if (Array.isArray(body && body.deleted)) return picksDelete(request, env, body.deleted);
   const raw = Array.isArray(body && body.picks) ? body.picks.slice(0, 200) : null;
   if (!raw) return { status: 400, body: { ok: false, error: "picks_array_required" } };
   const user = await userOf(request), byDay = new Map(); let bad = 0;
@@ -50,14 +70,16 @@ export async function picksPost(request, env) {
       doc.rows = doc.rows || {}; [added, updated, kept] = was;
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
-        if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; added++; }
+        if (ex && ex.status === "deleted") { if (c.p.src === "shadow" || !(Number(c.p.created) > Number(ex.del))) { kept++; return; } doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; return; }
+        if (byHand(ex, c)) { updated++; return; }
+        if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; }
         /* the newest move counts, and only one made before the start; it keeps its name, its birth and who made it */
         else if ((Number(ex.p.moved) || 0) !== (Number(c.p.moved) || 0)) {
           if (ex.status === "pending" && c.p.side === ex.p.side && Number(c.p.moved) > (Number(ex.p.moved) || 0) && c.p.moved < Number(ex.p.eventDate)) { doc.rows[c.sig] = Object.assign(ex, { at: Date.now(), p: Object.assign({}, c.p, { created: ex.p.created, eventDate: ex.p.eventDate, src: ex.p.src || c.p.src }) }); updated++; } else kept++;
         }
         else if (sameBet(ex.p, c.p)) { if (c.p.src === "shadow" && ex.p.src !== "shadow") { ex.p.src = "shadow"; updated++; } }
         /* Design: the pick made first is the one that counts. Another line or side later, from another phone or run with the same formula, does not take its place */
-        else if (ex.status !== "pending" || c.p.mv && ex.p.mv === c.p.mv) { kept++; }
+        else if (ex.status !== "pending" || !(Date.now() < Number(ex.p.eventDate)) || c.p.mv && ex.p.mv === c.p.mv) { kept++; }
         else { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, note: "re-run changed the bet" }; updated++; }
       });
       return doc;
@@ -69,15 +91,15 @@ export async function picksPost(request, env) {
 export async function picksGet(request, url, env) {
   const user = await userOf(request), now = Date.now();
   const since = Math.max(now - 35 * DAY, Number(url.searchParams.get("since")) || now - 30 * DAY);
-  const rows = [];
+  const rows = [], deleted = [];
   /* Design: football is picked up to a week before the game, so the coming ten days are handed out too */
   const days = []; for (let t = since - DAY; t <= now + 10 * DAY; t += DAY) days.push(dayOf(t));
   const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
   for (const doc of docs) {
-    Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
+    Object.values(doc && doc.rows || {}).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
       src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.dq ? { dq: r.p.dq } : {}, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
-  return { status: 200, body: { ok: true, n: rows.length, rows } };
+  return { status: 200, body: { ok: true, n: rows.length, rows, deleted } };
 }
 
 export async function settlePicks(env, now) {
@@ -89,7 +111,7 @@ export async function settlePicks(env, now) {
   for (const user of users) {
     for (let i = 0; i < SETTLE_DAYS; i++) {
       const d = dayOf(now - i * DAY), doc = (await getJson(env, key(user, d), null)).value;
-      const pend = Object.values(doc && doc.rows || {}).filter((r) => r.status === "pending" && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
+      const pend = Object.values(doc && doc.rows || {}).filter((r) => r.status === "pending" && r.p && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
       if (!pend.length) continue;
       const got = new Map();
       for (const r of pend) {

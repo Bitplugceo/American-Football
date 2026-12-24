@@ -6,7 +6,9 @@ import { openStore } from "./r2-store.mjs"; import { PREFIX as LINES } from "../
 export const LEARN = "af/v1/learn/", OWN_KEY = SEASONS + "own.json.gz", LG = { nfl: "NFL", ncaaf: "College" };
 export function betsOf(rows) {
   const out = []; for (const r of rows) {
-    const end = r.status === "win" ? 1 : r.status === "loss" ? 0 : null, f = r.fin, side = r.side === "UNDER" ? -1 : 1, own = f && f.p > 0 && f.p < 1 && (!f.side || f.side === r.side) && !(Math.abs(Number(f.line) - Number(r.line)) > 1e-6) ? f.p / (1 - (Number(f.push) || 0)) : null; if (!(Number(r.at) <= Number(r.t))) continue;
+    /* a whole-number line is graded at the half point the pick gets: a chance at that half line fits as it is; one at the whole number leaves the returned stake out on both sides */
+    const f = r.fin, side = r.side === "UNDER" ? -1 : 1, whole = Number.isInteger(Number(r.line)), atHalf = !!f && whole && Math.abs(Number(f.line) - (Number(r.line) - side * 0.5)) < 1e-6, same = !!f && !(Math.abs(Number(f.line) - Number(r.line)) > 1e-6);
+    const end = whole && !atHalf && r.actual !== null && r.actual !== undefined && Number(r.actual) === Number(r.line) ? null : r.status === "win" ? 1 : r.status === "loss" ? 0 : null, own = f && f.p > 0 && f.p < 1 && (!f.side || f.side === r.side) && (same || atHalf) ? f.p / (1 - (Number(f.push) || 0)) : null; if (!(Number(r.at) <= Number(r.t))) continue;
     /* an old record without a chance still says which side it took */
     const p = own !== null && own < 1 ? own : 0.501; out.push({ g: String(r.id), k: r.mk, lg: LG[r.lk] || r.lk, t: Number(r.t), at: Number(r.at) - 1, p: side > 0 ? p : 1 - p, won: end === null ? null : side > 0 ? end : 1 - end, play: r.play === true, old: own, side, line: r.mk === "hcp" ? 0 - Number(r.line) : Number(r.line),  v: (/^af-(\d+\.[a-z0-9]+)/.exec(r.mv || "") || [])[1] || "before versions" }); }
   return out;

@@ -62,7 +62,7 @@ const base = { mk: "ft", line: 44.5, need: 4, thr: 4, base: 4, proj: 47, lg: "US
   ok(doc["sr:match:61301|ft"].status === "win" && doc["sr:match:61301|ft"].actual === 36, "total 36 under 40.5 wins");
   ok(doc["sr:match:61301|h1"].status === "win" && doc["sr:match:61301|h1"].actual === 23, "1st half 23 over 21.5 wins");
   ok(doc["sr:match:61301|tth"].status === "loss" && doc["sr:match:61301|tth"].actual === 27, "home 27 under 24.5 loses");
-  ok(doc["sr:match:61301|tta"].status === "push" && doc["sr:match:61301|tta"].actual === 9, "away 9 on a 9 line is a push");
+  ok(doc["sr:match:61301|tta"].status === "win" && doc["sr:match:61301|tta"].actual === 9, "under a whole line is played half a point higher: away 9 under 9 is a win, not a push");
   ok(doc["sr:match:61301|hcp"].status === "win" && doc["sr:match:61301|hcp"].actual === 18, "home -3.5 (margin over 3.5) wins by 18");
 }
 

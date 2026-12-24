@@ -4333,11 +4333,11 @@ body.dark-mode .tracker-analytics-section-head {
     <div class="market-history-block">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
         <div>
-          <label id="useFTH2HLabel" for="aFTH2H">H2H Home Points <span class="last5-label-note" data-count-for="aFTH2H" data-required="5">—</span></label>
+          <label id="useFTH2HLabel" for="aFTH2H">H2H Home Points <span class="last5-label-note" data-count-for="aFTH2H" data-required="10">—</span></label>
           <input id="aFTH2H" placeholder="Home team's points in H2H, newest first" aria-label="Home team's points in H2H, newest to oldest, max 10" />
         </div>
         <div>
-          <label id="useFTH2HAllowedLabel" for="bFTH2H">H2H Away Points <span class="last5-label-note" data-count-for="bFTH2H" data-required="5">—</span></label>
+          <label id="useFTH2HAllowedLabel" for="bFTH2H">H2H Away Points <span class="last5-label-note" data-count-for="bFTH2H" data-required="10">—</span></label>
           <input id="bFTH2H" placeholder="Away team's points in H2H, newest first" aria-label="Away team's points in H2H, newest to oldest, max 10" />
         </div>
       </div>
@@ -4346,11 +4346,11 @@ body.dark-mode .tracker-analytics-section-head {
     <div id="h2h1HSection" class="market-history-block" style="margin-top: 6px">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
         <div>
-          <label id="use1HH2HLabel" for="a1HH2H">H2H 1st Half Home <span class="last5-label-note" data-count-for="a1HH2H" data-required="5">—</span></label>
+          <label id="use1HH2HLabel" for="a1HH2H">H2H 1st Half Home <span class="last5-label-note" data-count-for="a1HH2H" data-required="10">—</span></label>
           <input id="a1HH2H" placeholder="Home team's first-half points in H2H" aria-label="Home team's first-half points in H2H, newest to oldest, max 10" />
         </div>
         <div>
-          <label id="use1HH2HAllowedLabel" for="b1HH2H">H2H 1st Half Away <span class="last5-label-note" data-count-for="b1HH2H" data-required="5">—</span></label>
+          <label id="use1HH2HAllowedLabel" for="b1HH2H">H2H 1st Half Away <span class="last5-label-note" data-count-for="b1HH2H" data-required="10">—</span></label>
           <input id="b1HH2H" placeholder="Away team's first-half points in H2H" aria-label="Away team's first-half points in H2H, newest to oldest, max 10" />
         </div>
       </div>
@@ -4708,7 +4708,7 @@ const AF_CONFIG = Object.freeze({
   minOppGames: 3, minLeagueGames: 60,
   lineRange: { ft: [20, 95], h1: [8, 50], tth: [3, 60], tta: [3, 60], hcp: [-45, 45] },
   maxProbSide: 0.85,
-  volatilityMult: 1.6, maxPairPicksPerDay: 5, maxPlayerPicksPerDay: 5, loadBudgetMs: 30000
+  volatilityMult: 1.6, maxPairPicksPerDay: 5, maxPlayerPicksPerDay: 5
 });
 const AF_MARKETS = {
   ft: { id: 225, label: "Total Points" },
@@ -6016,8 +6016,23 @@ function afAckSyncedPicks(sent) {
   if (acked) trackerSave();
   return acked;
 }
+/* deletions the server has not heard of yet: { sig, eventDate, at } */
+const AF_DEL_KEY = "AF_TRACKER_DELETED_OUT_V1";
+function afDelOut(list) {
+  if (list === undefined) { try { const j = JSON.parse(localStorage.getItem(AF_DEL_KEY) || "[]"); return Array.isArray(j) ? j : []; } catch (_e) { return []; } }
+  try { if (list.length) localStorage.setItem(AF_DEL_KEY, JSON.stringify(list.slice(-500))); else localStorage.removeItem(AF_DEL_KEY); } catch (_e) {} return list;
+}
+async function afSendDeleted() {
+  if (AF_TEST_MODE) return; const now = afDelOut().slice(0, 200); if (!now.length) return;
+  const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
+  const r = await fetch(AF_WORKER_URL + "/af/picks", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, key ? { "X-AF-Key": key } : {}), body: JSON.stringify({ deleted: now }) }), j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) throw new Error("the worker answered HTTP " + r.status);
+  const sent = new Set(now.map((x) => x.sig + "|" + x.at)); afDelOut(afDelOut().filter((x) => !sent.has(x.sig + "|" + x.at)));
+}
+function afNoteDeleted(p) { if (!p || !p.signature || !(Number(p.eventDate) > 0)) return; afDelOut(afDelOut().concat({ sig: String(p.signature), eventDate: Number(p.eventDate), at: Date.now() })); afSendDeleted().catch((e) => reportSoftFailure("pick-delete-sync", e)); }
 function syncPicksToWorker() {
   if (AF_TEST_MODE) return;
+  if (afDelOut().length) afSendDeleted().catch((e) => reportSoftFailure("pick-delete-sync", e));
   const picks = g_tracker.picks.filter((p) => !p.synced && p.eventId && AF_MARKETS[p.marketKey] && /^\d+$/.test(String(p.espnId || "")) && /^\d+$/.test(String(p.hid || ""))).slice(0, 100); if (!picks.length) return;
   const sent = picks.map((p) => ({ ref: p, sig: p.signature, fp: afPickFingerprint(p), snap: JSON.parse(JSON.stringify(p)) }));
   const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
@@ -6220,8 +6235,11 @@ async function pullWorkerPicks() {
     const known = g_tracker.picks.some((p) => p.src === "shadow") && Date.now() - Number(localStorage.getItem("AF_PICKS_FULL_AT") || 0) < 7 * 86400000;
     const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Date.now() - (known ? 9 : 30) * 86400000) + "&_=" + Date.now(), { cache: "no-store", headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json(); if (!j || !j.ok) return 0;
     if (!known) { try { localStorage.setItem("AF_PICKS_FULL_AT", String(Date.now())); } catch (_e) {} }
-    const have = new Map(g_tracker.picks.map((p) => [p.signature, p])); let added = 0, upd = 0;
+    let added = 0, upd = 0; const gone = new Map((j.deleted || []).concat(afDelOut()).filter((x) => x && typeof x.sig === "string" && Number(x.at) > 0).map((x) => [x.sig, Number(x.at)]));
+    if (gone.size) { const n = g_tracker.picks.length; g_tracker.picks = g_tracker.picks.filter((p) => !(gone.has(p.signature) && !(Number(p.createdAt) > gone.get(p.signature)))); if (g_tracker.picks.length !== n) upd++; }
+    const have = new Map(g_tracker.picks.map((p) => [p.signature, p]));
     (j.rows || []).forEach((x) => {
+      if (gone.has(x.sig) && !(Number(x.created) > gone.get(x.sig))) return;
       if (!x.src) return; const mk = String(x.mk || ""); if (!AF_MARKETS[mk]) return; const ex = have.get(x.sig);
       /* Design: Your pick and the auto run's same bet stay one row, shown as Auto. */
       if (ex && !ex.src && x.src === "shadow" && ex.side === x.side && Number(ex.line) === Number(x.line)) { ex.src = "shadow"; ex.autoPick = true; upd++; }
@@ -6285,7 +6303,7 @@ const AFDB = (function () {
   function copy(btnEl) {
     const vis = _currentLogLevel !== "ALL" ? _log.filter((e) => e.level === "ERROR" || e.level === "WARN" || e.level === "VERDICT") : _log;
     const text = vis.slice().reverse().map((e) => { let line = "[" + e.ts + "] [" + e.level + "] [" + e.section + "] " + e.msg; if (e.data !== null) { try { line += " | " + JSON.stringify(e.data); } catch (x) { line += " | " + String(e.data); } } return line; }).join("\n\n");
-    copyText(text); if (btnEl) { const o = btnEl.innerHTML; btnEl.innerHTML = "\u2705 COPIED!"; setTimeout(() => { btnEl.innerHTML = o; }, 1500); }
+    copyText(text); if (btnEl) { const o = "📋 Copy Log"; btnEl.innerHTML = "\u2705 COPIED!"; setTimeout(() => { btnEl.innerHTML = o; }, 1500); }
   }
   function _render() {
     const panel = document.getElementById("afdbPanel"); if (!panel) return;
@@ -6299,9 +6317,11 @@ const AFDB = (function () {
     /* LOCKED NOTE #30: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const emptyMsg = _currentLogLevel !== "ALL" ? "No entries at this level." : "No log entries yet. Run a fetch.";
     const filterLabel = `\ud83c\udfaf LEVEL: ${_currentLogLevel}`;
+    const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;
     panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + afUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">\ud83d\udd2c AUTO-FETCH DEBUG BRAIN (AF)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" + 
       '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>\ud83d\udce1 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' +
       (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
+    if (wasAt && panel.children[1]) panel.children[1].scrollTop = wasAt;
   }
   function open() { _isOpen = true; const ov = document.getElementById("afdbOverlay"); if (ov) { ov.style.display = "flex"; _render(); } afUsageRefresh(); }
   function close() { _isOpen = false; const ov = document.getElementById("afdbOverlay"); if (ov) ov.style.display = "none"; }
@@ -6404,7 +6424,7 @@ function healthHtml() {
   const all = afQualified(), lgName = (curLeague() || {}).name || "", inLg = all.filter((p) => p.league === lgName && ["win", "loss"].includes(p.resultStatus)).sort((a, b) => (a.settledAt || 0) - (b.settledAt || 0));
   const errs = g_issues.length, warns = g_engineDebugLog.slice(0, 100).filter((l) => /soft-failure|warn/i.test(l)).length; let bytes = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); bytes += (k.length + String(localStorage.getItem(k)).length) * 2; } } catch (_e) {}
   let mh = null; if (inLg.length >= 10) { const r = _rec(inLg), r10 = _rec(inLg.slice(-10)); mh = { all: r.winPct / 100, rec: r10.winPct / 100, n: inLg.length, drift: (r10.winPct - r.winPct) / 100 }; mh.status = mh.drift < -0.15 ? "degrading" : "stable"; }
-  const probs = all.filter((p) => ["win", "loss"].includes(p.resultStatus) && isFiniteVal(p.prob)).slice(0, 200); const brier = probs.length >= 20 ? mean(probs.map((p) => Math.pow(p.prob - (p.resultStatus === "win" ? 1 : 0), 2))) : NaN;
+  const probs = all.filter((p) => ["win", "loss"].includes(p.resultStatus) && isFiniteVal(p.prob)).sort((a, b) => Number(b.eventDate) - Number(a.eventDate)).slice(0, 200); const brier = probs.length >= 20 ? mean(probs.map((p) => Math.pow(p.prob - (p.resultStatus === "win" ? 1 : 0), 2))) : NaN;
   const overall = mh ? mh.status : errs ? "errors detected" : "nominal", good = mh ? mh.status !== "degrading" : !errs, at = _rec(all);
   const pf = (v) => (isFinite(v) ? (v * 100).toFixed(1) + "%" : "NaN");
   const ms = (n, v, s) => `<div class="tracker-mini-stat"><div class="name">${n}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`;
@@ -6571,7 +6591,7 @@ function openManualSettle(p) {
       p.settledAt = Date.now(); p.manual = true;
     }
     else { const msg = "Manual settle refused: enter both teams' whole-number scores (or one whole-number total; the handicap needs both). Pick left unchanged."; addIssue(msg); const mk = document.getElementById("manualSettleMarket"); if (mk) { mk.textContent = "⚠ " + msg; mk.style.color = "#d92d2a"; } return; }
-    trackerSave(); renderTracker(); close();
+    p.synced = false; trackerSave(); renderTracker(); close(); syncPicksToWorker();
   };
 }
 function trackerText() {
@@ -6680,7 +6700,7 @@ function boot() {
     if (t.dataset.del != null) { delIdx = Number(t.dataset.del); document.getElementById("trackerDeleteConfirmText").textContent = "Delete this tracked pick?"; conf.classList.add("open"); conf.setAttribute("aria-hidden", "false"); }
   });
   document.getElementById("trackerDeleteCancelBtn").addEventListener("click", () => { conf.classList.remove("open"); conf.setAttribute("aria-hidden", "true"); });
-  document.getElementById("trackerDeleteOkBtn").addEventListener("click", () => { if (delIdx >= 0) { const victim = afResolveRenderedPick(delIdx), j = victim ? g_tracker.picks.indexOf(victim) : -1; if (j >= 0) { g_tracker.picks.splice(j, 1); trackerSave(); } renderTracker(); } conf.classList.remove("open"); conf.setAttribute("aria-hidden", "true"); });
+  document.getElementById("trackerDeleteOkBtn").addEventListener("click", () => { if (delIdx >= 0) { const victim = afResolveRenderedPick(delIdx), j = victim ? g_tracker.picks.indexOf(victim) : -1; if (j >= 0) { g_tracker.picks.splice(j, 1); trackerSave(); afNoteDeleted(victim); } renderTracker(); } conf.classList.remove("open"); conf.setAttribute("aria-hidden", "true"); });
   renderTracker();
   setInterval(() => { if (document.hidden) return; pullWorkerPicks().then(() => autoSettle()); pullSavedPredictions(false); }, 5 * 60000); pullWorkerPicks(); pullSavedPredictions(true);
   scheduleLiveClockPoll(0);
@@ -7344,7 +7364,7 @@ function load(srcObj) {
     if (s.formula === undefined && s.cfg.minGrade === "B") s.cfg.minGrade = "C";
      
     s.cfg.ttlH = 0;
-    s.cfg.rankBy = "WIN";
+    s.cfg.rankBy = s.cfg.rankBy === "TIME" ? "TIME" : "WIN";
     delete s.cfg.skipNegEv; delete s.cfg.onlyPriced; delete s.odds;
     if (!s.games || typeof s.games !== "object" || Array.isArray(s.games)) s.games = {};
     s.run = Object.assign({ active: false, discovered: {}, info: {}, available: {} }, s.run && typeof s.run === "object" ? s.run : {});
@@ -7619,31 +7639,12 @@ function selectParlayEx(games, legs, opts) {
   }
 function selectParlay(games, legs, opts) { return selectParlayEx(games, legs, opts).sel; }
 function pickLabel(b, g) {
-    var raw = String(b && b.pick || "").trim(), t = raw, ln = b && b.line;
-    var mk = String(b && b.marketKey || "").toLowerCase();
+    var t = String(b && b.pick || "").trim(), ln = b && b.line;
     if (g) t = t.replace(/\bTEAM A\b/gi, String(g.home || "Team A")).replace(/\bTEAM B\b/gi, String(g.away || "Team B"));
     if (ln == null || !isFinite(Number(ln))) return t;
-    if (mk === "handicap") {
-       
-      var hasSide = !!(b && (b.side === "home" || b.side === "away"));
-      var isB = hasSide ? b.side === "away" : /\bTEAM\s*B\b/i.test(raw);  
-      if (!isB && g && !hasSide) {
-        var home = String(g.home || "").trim().toLowerCase(), away = String(g.away || "").trim().toLowerCase(), low = t.toLowerCase();
-        if (away && low.indexOf(away) >= 0 && (!home || low.indexOf(home) < 0)) isB = true;
-      }
-      var ownedLine = (isB ? -1 : 1) * Number(ln);
-      var fmt = (ownedLine > 0 ? "+" : "") + (Object.is(ownedLine, -0) ? "0" : String(ownedLine));
-      var tokens = [], re = /(?<![\w.])[+-]?\d+(?:\.\d+)?(?![\w.])/g, m;
-      while ((m = re.exec(t)) !== null) if (Math.abs(Math.abs(Number(m[0])) - Math.abs(Number(ln))) < 1e-9) tokens.push({ index: m.index, token: m[0] });
-      if (tokens.length) {
-        var last = tokens[tokens.length - 1], signedToken = Number(last.token);
-        if (Math.abs(signedToken - ownedLine) < 1e-9 && (ownedLine <= 0 || last.token.charAt(0) === "+")) return t;
-        return t.slice(0, last.index) + fmt + t.slice(last.index + last.token.length);
-      }
-      return (t + " " + fmt).trim();
-    }
+    /* a handicap holds the line of the picked side already; the stored one may stand from the other side */
     var nums = t.match(/-?\d+(?:\.\d+)?/g) || [];
-    if (nums.some(function (x) { return Math.abs(Number(x) - Number(ln)) < 1e-9; })) return t;
+    if (nums.some(function (x) { return Math.abs(Math.abs(Number(x)) - Math.abs(Number(ln))) < 1e-9; })) return t;
     return (t + " " + ln).trim();
   }
 function marketLabel(b, g) { return String(b && b.market || (AF_MARKETS[String(b && b.marketKey || "").toLowerCase()] || {}).label || ""); }
@@ -8715,7 +8716,7 @@ function renderAllGames(dk, c) {
       if (al !== bl) return al ? -1 : 1;
       var ap = a.main && fin(a.main.win) ? Number(a.main.win) : -1;
       var bp = b.main && fin(b.main.win) ? Number(b.main.win) : -1;
-      if (ctx.sortTime === true) return (startMs(a.g) || 9e15) - (startMs(b.g) || 9e15) || (bp - ap);
+      if (ctx.sortTime === true || S.cfg.rankBy === "TIME") return (startMs(a.g) || 9e15) - (startMs(b.g) || 9e15) || (bp - ap);
       return (bp - ap) || ((startMs(a.g) || 9e15) - (startMs(b.g) || 9e15));
     });
 
@@ -8815,12 +8816,14 @@ function slipSnapshotKey(sel) {
       return [String(g && g.key || ""), String(g && g.home || ""), String(g && g.away || ""), String(g && g.eventDate || ""), String(b.marketKey || ""), String(b.pick || ""), String(b.line == null ? "" : b.line), String(k.eventId || ""), String(k.marketId || ""), String(k.specifier || ""), String(k.outcomeId || "")];
     }));
   }
+/* the slip holds as many games as "Parlay legs" says, from the top of the table; the split and random codes keep all of them */
+function slipSel() { return (Array.isArray(ctx.tableSel) ? ctx.tableSel : []).slice(0, S.cfg.legs); }
 function renderBook() {
     var bar = $("apBookBar"), out = $("apBookOut"), sum = $("apBookSum"); if (!bar) return;
-    var sel = Array.isArray(ctx.tableSel) ? ctx.tableSel : [];
+    var sel = slipSel();
     var snapshot = makeSlipSnapshot(sel), key = slipSnapshotKey(snapshot);
     if (ctx.bookKey !== key) { ctx.bookKey = key; if (out) out.innerHTML = ""; var so = $("apSplitOut"); if (so) so.innerHTML = ""; }
-    renderMultiTools(sel.length);
+    renderMultiTools((ctx.tableSel || []).length);
     var anyPlay = false;
     try { anyPlay = scopeGames(dayKeyOf(S.cfg.day)).some(function (g) { return g && g.status === "play" && (g.best || (Array.isArray(g.alts) && g.alts.length)); }); } catch (_e) { anyPlay = false; }
     var layout = "restored-two-view-v2|" + (sel.length ? "slip" : "none") + "|" + (anyPlay ? "t" : "-");
@@ -8978,7 +8981,7 @@ function splitIsCorrect(chunks, total, n) {
   }
   return count === total;
 }
-function legLine(g) { var pk = pickLabel(g.best, g), ln = lineOf(g.best, g); return fmtTime(g) + " · " + legName(g) + " — " + marketLabel(g.best, g) + " " + pk + (ln && pk.indexOf(ln) < 0 ? " " + ln : ""); }
+function legLine(g) { return fmtTime(g) + " · " + legName(g) + " — " + marketLabel(g.best, g) + " " + pickLabel(g.best, g); }
 function codeCardHtml(code, accepted, title, sub) {
   var lines = accepted.map(function (v, i) { return (i + 1) + ". " + esc(legLine(v.game)); }).join("<br>");
   return '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(title) + (sub ? " · " + esc(sub) : "") + '</div>'
@@ -8998,7 +9001,7 @@ async function bookSlip(sel, btn, out, expectedKey) {
   if (!out) return;
   var snapshot = Object.freeze((Array.isArray(sel) ? sel : []).slice());
   var snapshotKey = expectedKey || slipSnapshotKey(snapshot);
-  if (slipSnapshotKey(makeSlipSnapshot(ctx.tableSel || [])) !== snapshotKey) {
+  if (slipSnapshotKey(makeSlipSnapshot(slipSel())) !== snapshotKey) {
     out.innerHTML = '<div class="apNote">The displayed slip changed before validation. Review it and tap Book again; nothing was submitted.</div>'; return;
   }
   bindCopyBox(out);
@@ -9012,7 +9015,7 @@ async function bookSlip(sel, btn, out, expectedKey) {
   out.innerHTML = '<div class="apMuted">Checking the match, market and line of each leg…</div>';
   try {
     var accepted = await validateLegs(pf.candidates, skipped);
-    if (slipSnapshotKey(makeSlipSnapshot(ctx.tableSel || [])) !== snapshotKey) {
+    if (slipSnapshotKey(makeSlipSnapshot(slipSel())) !== snapshotKey) {
       out.innerHTML = '<div class="apNote">The displayed slip changed while SportyBet validation was running. Review it and tap Book again; nothing was submitted.</div>';
       return;
     }
@@ -9975,7 +9978,6 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
   var CFG = {
     PRIOR: 400,
     MAX_SHIFT: 0.15,
-    CLV_PRIOR: 20, CLV_MAX: 0.04, CLV_MIN: 5,
     MIN_DISAGREE: 12,
     MARGIN_Z: 0.5,
     WINDOW: 400
@@ -9989,13 +9991,12 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
   function prob(c) { var p = Number(c && c.p); return p > 0 && p < 1 ? p : NaN; }
 
   function newStats() { return { m: Object.create(null), lm: Object.create(null), rows: 0 }; }
-  function slot(map, k) { return map[k] || (map[k] = { n: 0, r: 0, cn: 0, cb: 0 }); }
+  function slot(map, k) { return map[k] || (map[k] = { n: 0, r: 0 }); }
   function addRow(st, r) {
     var y = outcome(r), p = prob(r), mk = key(r.market);
     if (!mk) return;
     var lm = key(r.league) + "|" + mk, a = slot(st.m, mk), b = slot(st.lm, lm);
     if (y !== null && Number.isFinite(p)) { a.n++; a.r += y - p; b.n++; b.r += y - p; st.rows++; }
-    if (y !== null && fin(r.clv) && Number(r.clv) !== 0) { var w = Number(r.clv) > 0 ? 1 : 0; a.cn++; a.cb += w; b.cn++; b.cb += w; }
   }
   function buildStats(rows) { var st = newStats(); (rows || []).forEach(function (r) { if (r) addRow(st, r); }); return st; }
 
@@ -10008,10 +10009,8 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
     var offOther = M && M.n - ln > 0 ? (M.r - lr) / (M.n - ln + CFG.PRIOR) : 0;
     var shift = clamp((lr + CFG.PRIOR * offOther) / (ln + CFG.PRIOR), -CFG.MAX_SHIFT, CFG.MAX_SHIFT);
     var pAdj = clamp(p + shift, 0.01, 0.99);
-    var C = L && L.cn >= CFG.CLV_MIN ? L : M && M.cn >= CFG.CLV_MIN ? M : null;
-    var clv = C ? CFG.CLV_MAX * (2 * C.cb / C.cn - 1) * C.cn / (C.cn + CFG.CLV_PRIOR) : 0;
-    return { p: p, shift: shift, pAdj: pAdj, clv: clv, total: pAdj + clv,
-      leagueResults: L ? L.n : 0, marketResults: M ? M.n : 0, clvResults: C ? C.cn : 0 };
+    return { p: p, shift: shift, pAdj: pAdj, total: pAdj,
+      leagueResults: L ? L.n : 0, marketResults: M ? M.n : 0 };
   }
   function chooseNew(cands, st, opts) {
     var best = -1, bestKey = null, gf = !!(opts && opts.gradeFirst);
@@ -10391,7 +10390,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
 <script id="app-notify-v2">/* Design: Notifications also arrive with the app closed; the bell sits before the gold title of the debug page. */
 (function () {
   "use strict";
-  var P = "af", NAME = "American Football", W = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev", WATCH = false;
+  var P = "af", NAME = "American Football", W = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev";
   var KEY = P.toUpperCase() + "_NOTIFY_V1", SUBKEY = P.toUpperCase() + "_PUSH_SUB_V2";
   function cfg() { try { var o = JSON.parse(localStorage.getItem(KEY) || "null"); return o && typeof o === "object" ? o : { settled: true, ap: true }; } catch (_e) { return { settled: true, ap: true }; } }
   function saveCfg(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (_e) {} }
@@ -10465,58 +10464,9 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       seen = cur;
     } catch (_e) {}
   }
-  function srIdOf(p) {
-    var c = [p.sbEventId, p.srEventId, p.sportyEventId, p.eventId];
-    for (var i = 0; i < c.length; i++) { var m = /^sr:match:(\d{4,12})$/.exec(String(c[i] || "")); if (m) return m[1]; }
-    var id = String(p.eventId || "");
-    if (/^\d{6,10}$/.test(id) && (P === "ih" || /^sportradar/i.test(String(p.competitionId || "")) || /^sportradar$/i.test(String(p.inputSource || "")))) return id;
-    return "";
-  }
-  function koOf(p) { var c = [p.startTimestamp, p.startTime, p.commenceTime, p.eventDate, p.tipoff]; for (var i = 0; i < c.length; i++) { var v = c[i]; var t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(String(v || "")); if (t > 0) return t; } return 0; }
-  function recipe(p) {
-    var mk = String(p.marketKey || "").toLowerCase();
-    if (P === "ih") {
-      var reg = ["p1", "p2", "p3"];
-      if (mk === "ft") return { s: "sum", p: reg };
-      if (mk === "team_a") return { s: "home", p: reg };
-      if (mk === "team_b") return { s: "away", p: reg };
-      if (mk === "p1") return { s: "sum", p: ["p1"] };
-      return null;
-    }
-    var rp = 0; try { rp = typeof getLeagueRegulationPeriods === "function" ? Number(getLeagueRegulationPeriods(p.league)) : 0; } catch (_e) { rp = 0; }
-    var h1 = rp === 4 ? ["p1", "p2"] : rp === 2 ? ["p1"] : null, h2 = rp === 4 ? ["p3", "p4"] : rp === 2 ? ["p2"] : null;
-    var per = /^q([1-4])/.exec(mk), qp = rp === 4 && per ? ["p" + per[1]] : null;
-    var hcap = side === "home" || side === "away";
-    if (mk === "ft" || mk === "ft_total") return { s: "sum", p: "res", noOt: true };
-    if (mk === "team_a") return { s: "home", p: "res", noOt: true };
-    if (mk === "team_b") return { s: "away", p: "res", noOt: true };
-    if (mk === "handicap" && hcap) return { s: "hcap", p: "res", noOt: true };
-    if (mk === "h1") return h1 && { s: "sum", p: h1 };
-    if (mk === "h2") return h2 && { s: "sum", p: h2 };
-    if (mk === "h1_team_a") return h1 && { s: "home", p: h1 };
-    if (mk === "h1_team_b") return h1 && { s: "away", p: h1 };
-    if (mk === "handicap_h1" && hcap) return h1 && { s: "hcap", p: h1 };
-    if (mk === "handicap_h2" && hcap) return h2 && { s: "hcap", p: h2 };
-    if (/^q[1-4]$/.test(mk)) return qp && { s: "sum", p: qp };
-    if (/^q[1-4]_team_a$/.test(mk)) return qp && { s: "home", p: qp };
-    if (/^q[1-4]_team_b$/.test(mk)) return qp && { s: "away", p: qp };
-    return null;
-  }
-  var lastWatch = { h: "", at: 0 };
-  async function sendWatch() {
-    if (!WATCH || !push.on) return;
-    var list = picks().filter(function (p) { return p && !p.lean && statusOf(p) === "pending"; }).map(function (p) {
-      var ev = srIdOf(p), t = koOf(p); if (!ev || !t) return null;
-      return { k: keyOf(p), ev: ev, t: t, pk: pickLabel(p).slice(0, 60), mt: matchLabel(p).slice(0, 80), side: String(p.side || "").toLowerCase(), line: Number(p.line), g: recipe(p) || null };
-    }).filter(Boolean).slice(0, 600);
-    var h = JSON.stringify(list.map(function (x) { return [x.k, x.ev, x.t, x.line]; }));
-    if (h === lastWatch.h && Date.now() - lastWatch.at < 6 * 3600e3) return;
-    var r = await api("watch", { picks: list });
-    if (r && r.ok) lastWatch = { h: h, at: Date.now() };
-  }
-  setInterval(function () { settledWatch(); sendWatch(); }, 30000); setTimeout(function () { settledWatch(); }, 4000);
+  setInterval(settledWatch, 30000); setTimeout(function () { settledWatch(); }, 4000);
   window[P + "ApDone"] = function (body) { show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), P + "-ap-done"); };
-  setTimeout(function () { if (perm() === "granted") ensurePush(false).then(function () { sendWatch(); }); }, 6000);
+  setTimeout(function () { if (perm() === "granted") ensurePush(false); }, 6000);
   function panel() {
     var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); return; }
     var c = cfg(), p = perm(), d = document.createElement("div");
@@ -10539,7 +10489,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       try {
         if (perm() === "default") { try { await Notification.requestPermission(); } catch (_e) {} }
         if (perm() !== "granted") { msg.textContent = perm() === "denied" ? "Notifications are blocked: Settings → Notifications → " + NAME + "." : "Notifications are not available here."; return; }
-        if (!push.on) { msg.textContent = "Turning on…"; await ensurePush(true); sendWatch(); }
+        if (!push.on) { msg.textContent = "Turning on…"; await ensurePush(true); }
         if (push.on) {
           msg.textContent = "Asking the server to send a test…";
           var r = await api("test", {});

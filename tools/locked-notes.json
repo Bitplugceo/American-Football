@@ -598,5 +598,178 @@
   "has": [
    "cb.set(e.eventId, Object.assign({}, c, { markets: c.markets.concat(more) }));"
   ]
+ },
+ {
+  "n": 54,
+  "title": "A pick shows one line, the one that is bet on",
+  "was": "A handicap on the away team showed two lines (\"Beta +3.5 -3.5\") in the table, the slip and the booked codes.",
+  "now": "Slip, booked codes and tables show the line once, from the side that was picked. Basketball already did.",
+  "file": "index.html",
+  "has": [
+   "marketLabel(g.best, g) + \" \" + pickLabel(g.best, g); }"
+  ]
+ },
+ {
+  "n": 55,
+  "title": "\"Parlay legs\" decides how many games the slip holds",
+  "was": "The number could be set, but the slip always held every game of the table.",
+  "now": "The slip (book, copy, check) takes that many games from the top of the table. The split and random codes still use all of them. Basketball already did.",
+  "file": "index.html",
+  "has": [
+   "function slipSel() {",
+   "makeSlipSnapshot(slipSel())"
+  ]
+ },
+ {
+  "n": 56,
+  "title": "\"Rank by Kickoff\" sorts the table",
+  "was": "The setting lit up and was saved, but the order of the table did not change.",
+  "now": "Kickoff puts the games in the order of their start, Strongest by their chance, and the choice is kept. Basketball already did.",
+  "file": "index.html",
+  "has": [
+   "S.cfg.rankBy === \"TIME\") return (startMs"
+  ]
+ },
+ {
+  "n": 57,
+  "title": "The meeting boxes count to ten",
+  "was": "Up to ten meetings are read and used, but the label counted to five.",
+  "now": "The label of every meeting box counts to ten, as in basketball.",
+  "file": "index.html",
+  "has": [
+   "last5-label-note"
+  ],
+  "gone": [
+   "data-required=\"5\""
+  ]
+ },
+ {
+  "n": 58,
+  "title": "No code of other sports in the notifications",
+  "was": "The script held the parts by which basketball and ice hockey send their open picks to the server; here they were switched off for good and could never run.",
+  "now": "They are gone. This engine's server settles the picks it holds itself and sends the notification.",
+  "file": "index.html",
+  "has": [
+   "setInterval(settledWatch, 30000);"
+  ],
+  "gone": [
+   "function recipe(p)",
+   "sendWatch("
+  ]
+ },
+ {
+  "n": 59,
+  "title": "The lock ranking holds only rules that are used",
+  "was": "It had a bonus for markets that beat the closing line, but this engine never gave it a closing line, so the bonus was always zero.",
+  "now": "The part is gone; the choice of the lock is the same. Basketball and ice hockey do have closing lines there and keep it.",
+  "file": "index.html",
+  "has": [
+   "pAdj: pAdj, total: pAdj,"
+  ],
+  "gone": [
+   "CLV_PRIOR"
+  ]
+ },
+ {
+  "n": 60,
+  "title": "Every setting in the list has an effect",
+  "was": "A loading time was written down in the settings and read by nobody.",
+  "now": "It is gone.",
+  "file": "index.html",
+  "gone": [
+   "loadBudgetMs"
+  ]
+ },
+ {
+  "n": 61,
+  "title": "The lock script that is tested is the one that runs",
+  "was": "The test of the PIN screen loads a copy of the lock script, and nobody compared the copy with the page. In tennis the two had come apart: the page keeps the refresh button on the PIN screen, the copy did not.",
+  "now": "The test fails as soon as page and copy differ. Basketball tests its lock in the page itself.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "engineLockOverlay"
+  ]
+ },
+ {
+  "n": 62,
+  "title": "Rule, projection and boxes count the same meetings",
+  "was": "In basketball and ice hockey the rule counted fewer meetings than the boxes show; here it was looked at too.",
+  "now": "All count the same meetings: the newest ten the server hands out, the ones in the boxes. There is no season limit in the page.",
+  "file": "index.html",
+  "has": [
+   "return rows.slice(0, AF_CONFIG.h2hMax);",
+   "setVal(\"aFTH2H\", d.h2h.map((x) => x.home).join(\",\"))"
+  ]
+ },
+ {
+  "n": 63,
+  "title": "The debug log keeps its place and its button keeps its name",
+  "was": "The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.",
+  "now": "The log stays where you scrolled to, and the button always goes back to Copy Log.",
+  "file": "index.html",
+  "has": [
+   "📋 Copy Log",
+   "const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;"
+  ]
+ },
+ {
+  "n": 64,
+  "title": "Every test runs by itself",
+  "was": "Some tests stood in the repository and no job ever started them.",
+  "now": "Every test is started by a job, and a test looks for one that is forgotten.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "every test runs by itself; not in a workflow: "
+  ]
+ },
+ {
+  "n": 65,
+  "title": "A pick deleted on one phone is gone on every phone",
+  "was": "A deleted pick stayed on the server and on the other phones, and came back.",
+  "now": "The deletion goes to the server, waits when the phone is offline, and every phone drops the pick. Only a pick made by hand after it is a new one.",
+  "file": "worker/picks.js",
+  "has": [
+   "async function picksDelete(request, env, list)"
+  ]
+ },
+ {
+  "n": 66,
+  "title": "A result typed in by hand reaches the server",
+  "was": "A result settled by hand stayed on that phone only.",
+  "now": "It is sent to the server like any other change, and taken back when it is taken back.",
+  "file": "worker/picks.js",
+  "has": [
+   "function byHand(row, c)"
+  ]
+ },
+ {
+  "n": 67,
+  "title": "A bet stands once the game has begun",
+  "was": "A later copy could put another line or side on a pick whose game had begun or was settled, and open it again.",
+  "now": "From the start of the game on, line and side stay; a settled pick keeps its result.",
+  "file": "worker/picks.js",
+  "has": [
+   "!(Date.now() < Number(ex.p.eventDate))"
+  ]
+ },
+ {
+  "n": 68,
+  "title": "Whole-number lines in the learners",
+  "was": "The pick is played half a point better than a whole-number line, but the learners graded the whole number, so a win counted as a push.",
+  "now": "The learners grade the line that is played.",
+  "file": "worker/learn.js",
+  "has": [
+   "export function playedLine(side, line)"
+  ]
+ },
+ {
+  "n": 69,
+  "title": "The health view looks at the newest picks",
+  "was": "The score of the last 200 picks was taken from any 200 picks.",
+  "now": "It is taken from the 200 newest.",
+  "file": "index.html",
+  "has": [
+   "Number(b.eventDate) - Number(a.eventDate)"
+  ]
  }
 ]

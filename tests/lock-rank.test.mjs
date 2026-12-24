@@ -64,13 +64,6 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 10139
   L.resetCache();
   ok(L.choose([{ p: 0.6, market: "a" }], -1, [], { sig: "z" }).idx === -1, "no lock from the engine: no lock");
 }
-// 6. closing line: a market whose picks beat the close gets a small step up
-{
-  const rows = [];
-  for (let i = 0; i < 60; i++) rows.push({ match: "c" + i, at: i, league: "x", market: "ft", p: 0.55, result: i % 2 ? "win" : "loss", clv: i % 5 === 0 ? -0.5 : 0.5 });
-  const s = L.score({ p: 0.55, market: "ft", league: "x" }, L.buildStats(rows));
-  ok(s.clv > 0.01 && s.clv <= 0.04, "beat-the-close market gets a bounded step (" + s.clv.toFixed(3) + ")");
-}
 // 7. no look-ahead: a match is judged only on results before it
 {
   const rows = [

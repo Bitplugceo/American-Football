@@ -63,6 +63,8 @@ export async function savedPredictions(env, now) {
   return { ok: true, at: now, n: rows.length, rows };
 }
 
+/* Design: a whole-number line is played with the half point in the pick's favour (OVER 44 as 43.5, UNDER 44 as 44.5), so it is graded there; else only wins would be left out as returned stakes */
+export function playedLine(side, line) { const n = Number(line); return line !== null && Number.isInteger(n) ? n + (side === "OVER" ? -0.5 : 0.5) : line; }
 export async function settleLearn(env, now) {
   now = now || Date.now();
   const out = { checked: 0, settled: 0, void: 0, waiting: 0 }, finalOf = finalsLookup(env);
@@ -73,7 +75,7 @@ export async function settleLearn(env, now) {
     const got = new Map();
     for (const [k, r] of pend) {
       out.checked++;
-      const v = verdict({ marketKey: r.mk, side: r.side, line: r.line, hid: r.hid }, await finalOf(r.lk, r.espnId));
+      const v = verdict({ marketKey: r.mk, side: r.side, line: playedLine(r.side, r.line), hid: r.hid }, await finalOf(r.lk, r.espnId));
       if (v) got.set(k, v); else { out.waiting++; if (now - Number(r.t) > LEARN_VOID_AFTER_MS) got.set(k, { status: "void", actual: null, why: "no ESPN final within 7 days" }); }
     }
     if (!got.size) continue;
