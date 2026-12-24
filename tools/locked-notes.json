@@ -141,7 +141,7 @@
   "has": [
    "shownGames.length + (shownGames.length === 1 ? \" game\" : \" games\")",
    "(shownGames.length - S.shown) + (shownGames.length - S.shown === 1 ? \" game\" : \" games\") + \" left)",
-   "${r.wins} ${r.wins === 1 ? \"win\" : \"wins\"} • ${r.losses} ${r.losses === 1 ? \"loss\" : \"losses\"}"
+   "n(c.wins, \"win\", \"wins\") + n(c.losses, \"loss\", \"losses\")"
   ]
  },
  {
@@ -531,7 +531,7 @@
   "has": [
    "function afCountNow(p, r) {",
    "function afSettleLive(p, r) {",
-   "function afFinalizeEarly(p, actual, by) {",
+   "function afFinalizeEarly(p, actual, by, score) {",
    "if (afSettleLive(p, r)) settled = true;",
    "var GAP = 60000"
   ]
@@ -1062,6 +1062,60 @@
   "file": "tools/run-end.js",
   "has": [
    "function runFault(r)"
+  ]
+ },
+ {
+  "n": 99,
+  "title": "The five engines write their tables with the same words",
+  "was": "Each engine had its own code for the cells of the output table, Tracked Picks, the report and the box behind a prediction. Only the headings and colours were shared, so a handicap, a score, an edge or an empty table looked different in each.",
+  "now": "shared/table-view.js writes them once for all five, with basketball as the model: an edge with its sign and one decimal, a handicap with the name of the team and its own signed line, the side it is played on in Projection, the same lines in the same order in the box, W, L and P by hand, the same widths, a chosen filter that can be read. Personal to American football: the names of its markets.",
+  "file": "shared/table-view.js",
+  "has": [
+   "function hcpPick(side, home, away, line)",
+   "function why(x) {",
+   "function toggle(el, box) {"
+  ]
+ },
+ {
+  "n": 100,
+  "title": "A settled pick shows the score of the game",
+  "was": "Under WIN or LOSS stood only a number or \"Team by 7\". The score was not saved.",
+  "now": "Under WIN or LOSS stands the score, \"110 - 98\", home side first, in every engine. The phone and the worker save it with the result; a first-half pick gets the score of the half. A pick settled before 24 December 2026 has no saved score and shows the number or the margin as before.",
+  "file": "worker/settle.js",
+  "has": [
+   "export function scoreOf(mk, f"
+  ]
+ },
+ {
+  "n": 101,
+  "title": "A stake given back is counted apart",
+  "was": "A game that was called off stood as PUSH among the ties, or was in no count at all.",
+  "now": "It says VOID, has its own number in the line above the table, and is no win, no loss and no tie in any count.",
+  "file": "shared/table-view.js",
+  "has": [
+   "function isVoid(p) {",
+   "(c.voids ? n(c.voids, \"void\", \"voids\") : \"\")"
+  ]
+ },
+ {
+  "n": 102,
+  "title": "Ten hours in Tracked Picks, open or settled",
+  "was": "How long a pick stood in the table differed: ice hockey and tennis kept open ones without end, the others for ten hours after the start.",
+  "now": "In all five a pick stands there until ten hours after the start of its game. An open one that has left the table is counted above it as \"awaiting final score\", is still settled by itself, and is in the report. Nothing is deleted by this.",
+  "file": "index.html",
+  "has": [
+   "now - eventMs >= AF_TRACKER_ARCHIVE_AGE_MS"
+  ]
+ },
+ {
+  "n": 103,
+  "title": "Report, learning page and logs in one form",
+  "was": "The tiles, the order of the cards, the team table, the boxes of the learning page and the clock in the logs differed from engine to engine.",
+  "now": "The same tiles, the same order (confidence, edge, markets, leagues, teams or players one by one, then the log of settled matches), every box of the learning page closed until it is tapped, two cards in the logs with a 12-hour clock, nothing wider than the phone. A card that only one engine has the numbers for stays in that engine.",
+  "file": "tests/same-look-page.test.mjs",
+  "has": [
+   "report: the common cards in one order",
+   "learning page: every box is closed until it is tapped"
   ]
  }
 ]

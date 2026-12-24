@@ -23,6 +23,7 @@ const t0 = fin[0].t, now = t0 + 5 * 3600e3;
 env.TT_BUCKET.m.set("af/v1/espn/nfl/finals.json", { body: JSON.stringify(fin), etag: "f" });
 /* SportyBet may list the game the other way round from ESPN: hid says which ESPN team is SportyBet's home team */
 ok(S.actualOf("tth", fin[0], "30") === 27 && S.actualOf("tth", fin[0], "23") === 9 && S.actualOf("hcp", fin[0], "23") === -18 && S.actualOf("ft", fin[0], "23") === 36, "actuals follow SportyBet's home team");
+ok(S.verdict({ marketKey: "ft", side: "OVER", line: 30.5, hid: "30" }, fin[0]).score === "27 - 9" && S.verdict({ marketKey: "hcp", side: "UNDER", line: 3.5, hid: "23" }, fin[0]).score === "9 - 27" && /^\d+ - \d+$/.test(S.verdict({ marketKey: "h1", side: "OVER", line: 0.5, hid: "30" }, fin[0]).score), "the score is saved with the result, SportyBet's home team first; a first-half pick gets the score of the half");
 ok(S.actualOf("tth", fin[0], "999") === null, "a home team that is not in the game: no actual (never guessed)");
 ok(S.verdict({ marketKey: "hcp", side: "UNDER", line: 3.5, hid: "23" }, fin[0]).status === "win", "Steelers listed home: away (Jaguars) covers -> UNDER the home margin wins");
 ok(S.verdict({ marketKey: "ft", side: "OVER", line: 36, hid: "30" }, Object.assign({}, fin[0], { void: true })).status === "void", "postponed / cancelled: void");

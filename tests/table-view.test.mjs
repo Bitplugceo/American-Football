@@ -1,0 +1,20 @@
+/* shared/table-view.js, the words in the cells of every table: the same in all five engines (owner's order of 24 Dec 2026). */
+import { createRequire } from "module"; import fs from "fs"; const V = createRequire(import.meta.url)("../shared/table-view.js");
+let pass = 0, fail = 0; const eq = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  FAIL " + n + " got " + JSON.stringify(a) + " want " + JSON.stringify(b)); } };
+eq("numbers", [V.num(224.46), V.num(-0.01), V.num(null), V.num("")], ["224.5", "0.0", "NaN", "NaN"]);
+eq("edge with its sign", [V.edge(6.94), V.edge(-3.3), V.edge(0), V.edge(-0.01), V.edge(null)], ["+6.9", "-3.3", "0.0", "0.0", "NaN"]);
+eq("edge just under what is needed: two decimals", [V.edge(2.46, 2.5), V.edge(2.5, 2.5), V.edge(3.1, 2.5)], ["+2.46", "+2.5", "+3.1"]);
+eq("handicap line", [V.hcp(-5.5), V.hcp("5.50"), V.hcp(0), V.hcp(null)], ["-5.5", "+5.5", "0", ""]);
+eq("handicap pick, line from the home side", [V.hcpPick("home", "Bears", "Hawks", -5.5), V.hcpPick("AWAY", "Bears", "Hawks", -5.5), V.hcpPick("TEAM_B", "Bears", "Hawks", 1.5), V.hcpPick("A", "Ann", "Bea", -3.5)], ["Bears -5.5", "Hawks +5.5", "Hawks -1.5", "Ann -3.5"]);
+eq("side and margin", [V.side(true), V.side(false, true), V.margin(7.24, "Bears", "Hawks"), V.margin(-2, "Bears", "Hawks"), V.margin(0.01, "Bears", "Hawks")], ["HOME", "(AWAY)", "Bears by 7.2", "Hawks by 2.0", "level"]);
+eq("score, also as older versions saved it", ["110-98", "3:1", "Team A covers (110-98; Team A margin 12, line -5.5)", "Push (100-98; Team A margin 2, line -2)", "110-98 (OT)", "", "VOID", "221"].map(V.score), ["110 - 98", "3 - 1", "110 - 98", "100 - 98", "110 - 98", "", "", "221"]);
+eq("a stake given back is VOID, a tie on the line is PUSH", [V.word({ resultStatus: "push", actualScore: "VOID" }), V.word({ resultStatus: "void" }), V.word({ resultStatus: "push", actualScore: "221" }), V.word({}), V.word({ resultStatus: "win" })], ["VOID", "VOID", "PUSH", "PENDING", "WIN"]);
+eq("score under the word is safe text", [V.scoreHtml(""), /&lt;b&gt;/.test(V.scoreHtml("<b>")) && !/<b>/.test(V.scoreHtml("<b>"))], ["", true]);
+eq("the line above the table", [V.counts({ live: 1, pending: 2, wins: 1, losses: 2 }), V.counts({ live: 0, pending: 0, wins: 2, losses: 1, pushes: 1, voids: 2, waiting: 3 })], ["1 live • 2 pending • 1 win • 2 losses", "0 live • 0 pending • 2 wins • 1 loss • 1 push • 2 voids • 3 awaiting final score"]);
+eq("ten hours in the table", [V.onPage(1e12, 1e12 + 9.9 * 36e5), V.onPage(1e12, 1e12 + 10 * 36e5), V.onPage(1e12, 1e12 - 36e5), V.onPage(0, 1e12)], [true, false, true, true]);
+eq("nothing to show", [V.empty(0), V.empty(3, "auto"), /tap 📊/.test(V.empty(3, "all"))], ["No tracked picks saved yet.", "No picks of this kind. Tap All to see the others.", true]);
+eq("why: a pick", V.why({ lockWhy: "Lock.", grade: "A", chance: 0.61, h2h: { hits: 6, used: 6, need: 4, result: "PASS" }, form: { text: "Team A 8/10", status: "PASS" }, projection: "231.4", line: "224.5", edge: "+6.9", unit: " pts", required: "edge 4.0 pts" }), ["Lock.", "Grade: A · win chance 61.0%", "H2H check: 6/6 same-market meetings (needed 4) — PASS", "Form check: last ten games, Team A 8/10 — passed", "Projection 231.4 vs line 224.5 · edge +6.9 pts", "Required: edge 4.0 pts"]);
+eq("why: no play", V.why({ noPlay: "NO PLAY — Edge too small. More words here.", h2h: "GAP" }), ["Grade: NO PLAY — Edge too small", "H2H check: the list of past meetings did not load completely, no pick", "Required: —"]);
+const cut = (s) => s.slice(s.indexOf("/* === TABLE-VIEW BEGIN === */"), s.indexOf("/* === TABLE-VIEW END === */")), src = fs.readFileSync(new URL("../shared/table-view.js", import.meta.url), "utf8"), page = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), plain = (s) => cut(s).replace(/[ \t]*\/\* LOCKED NOTE #\d+:[^\n]*\n/g, "");
+eq("the page holds the shared file", plain(src).length > 5000 && plain(src) === plain(page), true);
+console.log((fail ? "FAIL" : "PASS") + " table view: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

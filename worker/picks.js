@@ -52,8 +52,8 @@ async function picksDelete(request, env, list) {
 /* the result typed in by hand goes to the same bet, or is taken off again */
 function byHand(row, c) {
   if (!row || row.status === "deleted" || !sameBet(row.p, c.p)) return false;
-  if (c.hand) { if (row.by === "manual" && row.status === c.hand.status && row.actual === c.hand.actual) return false; Object.assign(row, { status: c.hand.status, actual: c.hand.actual, settled: c.hand.at, at: Date.now(), by: "manual" }); return true; }
-  if (row.by === "manual" && c.open) { Object.assign(row, { status: "pending", actual: null, settled: 0, at: Date.now() }); delete row.by; return true; }
+  if (c.hand) { if (row.by === "manual" && row.status === c.hand.status && row.actual === c.hand.actual) return false; Object.assign(row, { status: c.hand.status, actual: c.hand.actual, settled: c.hand.at, at: Date.now(), by: "manual" }); delete row.score; return true; }
+  if (row.by === "manual" && c.open) { Object.assign(row, { status: "pending", actual: null, settled: 0, at: Date.now() }); delete row.by; delete row.score; return true; }
   return false;
 }
 export async function picksPost(request, env) {
@@ -100,7 +100,7 @@ export async function picksGet(request, url, env) {
   const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
   const newest = newestOf(docs);
   for (const doc of docs) {
-    Object.entries(doc && doc.rows || {}).filter(([sig, r]) => newest.get(sig) === r).map((x) => x[1]).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
+    Object.entries(doc && doc.rows || {}).filter(([sig, r]) => newest.get(sig) === r).map((x) => x[1]).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, score: r.score, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
       src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.dq ? { dq: r.p.dq } : {}, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
   return { status: 200, body: { ok: true, n: rows.length, rows, deleted } };
@@ -135,7 +135,7 @@ export async function settlePicks(env, now) {
       let told = [], voids = 0;
       const kept = await update(env, key(user, d), { rows: {} }, (cur) => {
         let n = 0; told = []; voids = 0;
-        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending" || r.p.off === true) return; r.status = v.status; r.actual = v.actual; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
+        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending" || r.p.off === true) return; r.status = v.status; r.actual = v.actual; if (v.score) r.score = v.score; else delete r.score; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
         return n ? cur : false;
       });
       if (kept) { out.notify.push(...told); out.void += voids; out.settled += told.length - voids; }

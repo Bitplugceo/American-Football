@@ -16,6 +16,12 @@ export function actualOf(mk, f, hid) {
   if (mk === "hcp") return hs - as;
   return null;
 }
+/* the score of the part a market is about, home side of the pick first: "24 - 17" */
+/* LOCKED NOTE #100: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+export function scoreOf(mk, f, hid) {
+  const isH = String(f.h && f.h.id) === String(hid), part = mk === "h1" ? f.q.slice(0, 2) : null, sum = (i) => part.reduce((n, x) => n + Number(x[i]), 0), h = part ? sum(0) : Number(f.hs), a = part ? sum(1) : Number(f.as);
+  return Number.isInteger(h) && Number.isInteger(a) ? (isH ? h + " - " + a : a + " - " + h) : undefined;
+}
 export function verdict(p, f) {
   if (!f) return null;
   if (f.void) return { status: "void", actual: null, why: "postponed or cancelled" };
@@ -23,7 +29,7 @@ export function verdict(p, f) {
   /* LOCKED NOTE #15: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (actual == null || p.line == null || p.line === "" || !Number.isFinite(Number(p.line)) || !SIDES.includes(p.side)) return null;
   const line = Number(p.line);
-  return { status: actual === line ? "push" : (actual > line) === (p.side === "OVER") ? "win" : "loss", actual };
+  return { status: actual === line ? "push" : (actual > line) === (p.side === "OVER") ? "win" : "loss", actual, score: scoreOf(p.marketKey, f, p.hid) };
 }
 export function finalsLookup(env) {
   const memo = {};
