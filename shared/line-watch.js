@@ -17,7 +17,8 @@
   /* x = { side, first: line of the pick, open: the line it was published with (when it has moved since), now: the bookmaker's line now or null, step: from here a move counts, big: from here a move against us is a warning,
        ref: { line, edge } the newest number of the engine: how far it stands on the side of the pick at that line (negative = other side), need: the edge that is asked for,
        room: the same as edge - need, when the engine decides by chance (see roomOf),
-       plays: the newest check still plays this side at its own line (true / false / null = not checked) }
+       plays: the newest check still plays this side at its own line (true / false / null = not checked),
+       cap: the hardest line at which the one rule (60% of the meetings and of the last ten games) still holds for this side, or null; rule: false when it does not hold on the line of now }
      Returns { state, moved, limit, now }: state is
        "same"   nothing worth telling, "ok" the line went our way and may still be taken, "late" it went too far: only the first line, up to the limit,
        "better" it moved against us a little: easier now, "hold" it moved against us a lot: somebody knows something, no new bet, "off" the newest check does not play it any more */
@@ -26,16 +27,18 @@
     var now = num(x.now), step = num(x.step) || 0.5, big = num(x.big) || step * 4, ref = x.ref || {}, rl = num(ref.line), re = num(ref.edge), need = num(x.need), room = num(x.room), limit = null, open = num(x.open); if (open === null) open = first;
     if (room === null && re !== null && need !== null && need > 0) room = re - need;
     if (rl !== null && room !== null) limit = noWhole(half(rl + h * room, h), h);
+    if (limit !== null && num(x.cap) !== null && h * (limit - x.cap) > EPS) limit = Number(x.cap);
     var moved = now === null ? 0 : h * (now - first), state = "same";
     /* a big fall is counted from the first line, however small the steps were */
     if (now !== null && h * (open - now) + EPS >= big) state = "hold";
     else if (now === null || Math.abs(moved) < EPS) state = x.plays === false ? "off" : "same";
     else if (moved > 0) state = x.plays === true || x.plays !== false && limit !== null && h * (now - limit) <= EPS ? (moved + EPS >= step ? "ok" : "same") : moved + EPS >= step ? "late" : "same";
     else state = x.plays === false ? "off" : -moved + EPS >= step ? "better" : "same";
+    if (x.rule === false && state !== "hold") state = "off";
     /* the line of the pick itself was good when it was published; the limit is never told as worse than that */
     var top = limit; if (limit !== null && h * (limit - first) < 0) limit = first;
     if (state === "hold" || state === "off") limit = null;
-    return { state: state, moved: moved, limit: limit, top: top, plays: x.plays === undefined ? null : x.plays, now: now, first: first, side: String(x.side).toLowerCase() };
+    return { state: state, moved: moved, limit: limit, top: top, rule: x.rule !== false, plays: x.plays === undefined ? null : x.plays, now: now, first: first, side: String(x.side).toLowerCase() };
   }
   /* may a new bet be made on it? */
   function open(w) { return !w || (w.state !== "hold" && w.state !== "off"); }
@@ -50,6 +53,7 @@
     var s = stand(w), way = "from " + say(first) + " to " + say(s.line), moved = Math.abs(s.line - first) > EPS;
     if (s.play) return moved ? "The line moved " + way + " and is still playable" : "";
     if (w.state === "hold") return "The line moved " + way + ", a big move against the pick: NO PLAY now";
+    if (w.rule === false && moved) return "The line moved " + way + ", and the meetings and the last ten games do not back it there: NO PLAY now";
     return moved ? "The line moved " + way + " and is not playable any more: NO PLAY now" : "The newest check does not play it any more: NO PLAY now";
   }
   /* the pick that counts for a game and market: the one made first among those still open. list: [{ at, … }] */
@@ -67,7 +71,7 @@
        move(p, x): writes x into the pick, drop(list): takes picks out (false when it kept them), save(): keeps the picks and draws them again, quiet(): true in the background run, which moves nothing }
        all(): every pick for the record too, when picks() holds only a part (may be left out)
      x = { play, line, at, first: the line to keep as the first one, edge, chance, grade, m: the answer it comes from }; without play only at and line count.
-     An answer is { at, line, side, plays, edge + need (points, edge above zero = OVER or home side) or chance + need + sd, win, grade }. */
+     An answer is { at, line, side, plays, reach (see shared/one-rule.js, in home lines; null = not counted, left out = the rule is not asked, as in Normal), edge + need (points, edge above zero = OVER or home side) or chance + need + sd, win, grade }. */
   function page(c) {
     var bare = function (v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); }, low = function (v) { return String(v == null ? "" : v).toLowerCase(); };
     function openOf(ids) { var want = {}; (ids || []).map(bare).forEach(function (i) { if (i) want[i] = 1; }); return (c.picks() || []).filter(function (p) { return p && c.open(p) && c.ids(p).map(bare).some(function (i) { return want[i]; }); }); }
@@ -117,7 +121,10 @@
       if (!n && isOff(p) && num(c.shown(p)) !== null) n = { at: seen, line: num(c.shown(p)), plays: false };
       var st = c.steps(mk, p), ok = n && num(n.line) !== null, e = n && n.ref || n, m = ok && e && (num(e.edge) !== null || num(e.chance) !== null) ? e : c.self(p) || {}, room = null;
       if (num(m.chance) !== null) room = roomOf(low(m.side) === side ? m.chance : 1 - m.chance, m.need, m.sd); else if (num(m.edge) !== null && m.need > 0) room = (side === "over" || side === "home" ? 1 : -1) * m.edge - m.need;
-      var w = judge({ side: side, first: first, open: opened(p), now: ok ? n.line : null, step: st[0], big: st[1], room: room, ref: { line: m.line }, plays: ok && n.plays !== null ? n.plays === true && low(n.side) === side : null });
+      /* the 60% on the line of now: counted by the engine on its own line; on any other line the saved reach says it, and a harder line that nobody has counted is not played */
+      var cap = Array.isArray(m.reach) ? num(m.reach[h > 0 ? 0 : 1]) : null, by = ok && num(m.line) !== null ? h * (n.line - m.line) : 0;
+      var holds = m.reach === undefined || Math.abs(by) < EPS || (cap !== null ? h * (n.line - cap) <= EPS : by < 0 && m.plays !== false);
+      var w = judge({ side: side, first: first, open: opened(p), now: ok ? n.line : null, step: st[0], big: st[1], room: room, cap: cap, rule: holds, ref: { line: m.line }, plays: ok && n.plays !== null ? n.plays === true && low(n.side) === side : null });
       if (w) { w.m = m; w.at = ok ? n.at || 0 : 0; } return w;
     }
     /* the numbers of the pick on another line, from the answer m */

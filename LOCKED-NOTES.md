@@ -198,3 +198,8 @@ Where: `index.html`
 Before: "Forget all predictions" does not empty the table. The table was emptied and filled again in the same moment with what the background run had ready, so the button seemed to do nothing.  
 Now: The table is empty after the tap and stays empty, also after closing the window, a reload or a change of the mode. It fills again only when Predict is tapped or leagues are chosen. The tracker is not touched.  
 Where: `index.html`
+
+**#40 The 60% are counted again whenever the line moves**  
+Before: The 60% of the meetings and of the last ten games were counted only on the line of the prediction. When the line moved, the pick or the booked leg went to the new line without asking whether the 60% still hold there.  
+Now: Every prediction keeps how far its line may move before the 60% break, for both sides, and it is saved with it. On every move the pick is checked at once: past that line it is NO PLAY, and it comes back when the line does. A leg is booked on another line only while the 60% hold there. A harder line that nobody has counted is not played. In Normal nothing is stopped by it.  
+Where: `index.html`

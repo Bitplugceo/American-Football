@@ -29,6 +29,14 @@
   }
   /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; anything but FAIL, or fewer than two that decide, says nothing */
   function agree(met, frm) { met = met || {}; return String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
+  /* Design (owner's order of 24 Dec 2026): the 60% are counted again whenever the line moves. So every prediction keeps how far its line may go: reach = [up, down]. up: the highest line at which the
+     side stands that a higher line makes harder (OVER; the away side of a handicap), down: the lowest line for the other side. ok(line, up) is the engine's own check, true when the rule holds.
+     Lines with a half only, 60 steps to each side; beyond them the last one looked at is told, and a side that never stands gets a line nobody offers. */
+  function reach(line, ok) {
+    var mid = Math.floor(num(line)) + 0.5; if (!isFinite(mid)) return null;
+    var last = function (h) { if (!ok(mid - 60 * h, h > 0)) return mid - 61 * h; if (ok(mid + 60 * h, h > 0)) return mid + 60 * h; var a = -60, b = 60; while (b - a > 1) { var c = Math.floor((a + b) / 2); if (ok(mid + c * h, h > 0)) a = c; else b = c; } return mid + a * h; };
+    return [last(1), last(-1)];
+  }
   function hard() { return mode === "hard"; }
   function paint() {
     var b = typeof document !== "undefined" && document.getElementById("engineMode"); if (!b) return;
@@ -41,6 +49,6 @@
     document.addEventListener("click", function (e) { if (e.target && e.target.id === "engineMode") setMode(hard() ? "normal" : "hard"); });
     document.addEventListener("DOMContentLoaded", paint);
   }
-  root.engineRule = Object.freeze({ id: ID, MEETINGS: MEETINGS, FORM: FORM, MIN: MIN, need: need, count: count, form: form, agree: agree, hard: hard, mode: function () { return mode; }, setMode: setMode, paint: paint, tag: function () { return hard() ? ID : ID + "-n"; } });
+  root.engineRule = Object.freeze({ id: ID, MEETINGS: MEETINGS, FORM: FORM, MIN: MIN, need: need, count: count, form: form, agree: agree, reach: reach, hard: hard, mode: function () { return mode; }, setMode: setMode, paint: paint, tag: function () { return hard() ? ID : ID + "-n"; } });
 })(typeof window !== "undefined" ? window : globalThis);
 /* === ONE-RULE END === */

@@ -444,5 +444,19 @@
   "gone": [
    "What the background run has ready comes back at once"
   ]
+ },
+ {
+  "n": 40,
+  "title": "The 60% are counted again whenever the line moves",
+  "was": "The 60% of the meetings and of the last ten games were counted only on the line of the prediction. When the line moved, the pick or the booked leg went to the new line without asking whether the 60% still hold there.",
+  "now": "Every prediction keeps how far its line may move before the 60% break, for both sides, and it is saved with it. On every move the pick is checked at once: past that line it is NO PLAY, and it comes back when the line does. A leg is booked on another line only while the 60% hold there. A harder line that nobody has counted is not played. In Normal nothing is stopped by it.",
+  "file": "index.html",
+  "has": [
+   "p.reach = engineRule.reach(p.line,",
+   "reach: p.reach || null, why:",
+   "reach: engineRule.hard() ? p.reach || null : undefined",
+   "if (x.rule === false && state !== \"hold\") state = \"off\";",
+   "if (h && b.reach !== undefined &&"
+  ]
  }
 ]

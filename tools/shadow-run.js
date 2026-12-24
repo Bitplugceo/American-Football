@@ -8,6 +8,8 @@ const HORIZON_H = Number(process.env.SHADOW_HORIZON_H) || 48, MIN_LEAD_MIN = 10;
 const untilOf = (now) => Math.min(now + HORIZON_H * 3600e3, (Math.floor((now + 36e5) / 864e5) + 2) * 864e5 - 36e5);
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 
+/* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another such fix this time is set to the moment of that fix. */
+const FIXED_AT_MS = Date.UTC(2026, 11, 24, 0, 45);
 function serve() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
@@ -56,10 +58,11 @@ function serve() {
       const todo = slate.list.slice(0, left); left -= todo.length;
       leaguesSeen.push({ day, league: slate.league, fixtures: slate.n, due: slate.list.length, ran: todo.length, error: slate.error || null });
       for (const f of todo) {
-        const r = await page.evaluate(async ({ i, id }) => {
+        const r = await page.evaluate(async ({ i, id, fixedAt }) => {
           const fs = document.getElementById("fixtureSelect");
           if (!AppState.fixtures[i] || String(AppState.fixtures[i].eventId) !== String(id)) return { skipped: "fixture list changed" };
-          { const f = AppState.fixtures[i], v = f.verifiedEvent; if (v && v.ev && afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague())) return { already: true }; }
+          { const f = AppState.fixtures[i], v = f.verifiedEvent, m = afSavedMap(), ids = [f.eventId, f.bookEventId, f.sourceEventId].map((x) => String(x || "")).filter(Boolean);
+            const old = Date.now() >= fixedAt && Object.keys(m).some((k) => ids.includes(k.split("|")[0]) && Number(m[k].at) < fixedAt); if (!old && v && v.ev && afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague())) return { already: true }; }
           fs.value = String(i); await onFixtureSelect();
           if (!AppState.fixture || String(AppState.fixture.eventId) !== String(id)) return { skipped: "fixture not selected" };
           const odds = AppState.odds || {};
@@ -68,7 +71,7 @@ function serve() {
           try { runEngine(); } catch (e) { return { error: String(e && e.message || e) }; }
           const rows = [...document.querySelectorAll("#results tr")].slice(1).map((tr) => [...tr.cells].map((c) => c.textContent.trim().replace(/\s+/g, " ")).slice(0, 5).join(" | "));
           return { lines: AF_ACTIVE_MARKETS.filter((k) => odds[k]).length, rows, tracked: g_tracker.picks.length - before };
-        }, { i: f.i, id: f.eventId }).catch((e) => ({ error: String(e && e.message || e) }));
+        }, { i: f.i, id: f.eventId, fixedAt: FIXED_AT_MS }).catch((e) => ({ error: String(e && e.message || e) }));
         if (r.already) { already++; left++; continue; }
         out.push(Object.assign({ match: f.home + " v " + f.away, league: slate.league, id: f.eventId }, r));
         console.log(JSON.stringify(out[out.length - 1]).slice(0, 400));
