@@ -521,14 +521,27 @@
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again";
+  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
+    LIMIT = 50, FULL = "one code holds at most " + LIMIT + " games. Use Split into codes; nothing was sent";
   /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
   function refused(js, status) {
     if (!js || js.ok === true) return false; if (js.error === "no_sportybet_id") return true;
     if (js.bizCode == null || Number(js.bizCode) === 19411 || Number(js.bizCode) === 10000 || status === 429) return false;
     return !/^(rate_limited|auth_required|stake_limit)$/.test(String(js.reason || ""));
   }
-  function no(message, js, status) { var e = new Error(message); e.refused = refused(js, status); return e; }
+  function no(message, js, status) { var e = new Error(say(js, status) || message); e.refused = refused(js, status); return e; }
+  /* the server's reason in plain words, the same in every engine: who stopped the booking and when it goes on */
+  function say(js, status) {
+    if (!js || js.ok === true) return ""; var e = String(js.error || ""), r = String(js.reason || ""), s = Number(js.retryAfter), at = Number(js.retryAt) || Date.parse(js.retryAt) || (s > 0 ? Date.now() + s * 1e3 : 0);
+    var when = at > Date.now() ? " after " + new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : " in a minute";
+    if (e === "locked") return "PIN required: unlock the engine, then book again";
+    if (/_must_be_1_to_/.test(e)) return FULL;
+    if (/^(gate_)?cap$/.test(r) || /request ceiling/.test(String(js.detail || js.message || ""))) return "the engine's own daily limit for SportyBet is reached; booking works again after midnight UTC. Nothing was sent";
+    if (/^(gate_)?busy$/.test(r)) return "many SportyBet requests are waiting; try again" + when + ". Nothing was sent";
+    return e === "rate_limited" ? "SportyBet asked us to slow down; try again" + when + ". No code was made" : "";
+  }
+  /* the page stopped waiting: the server may have made the code all the same */
+  function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
   function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
   function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
   /* === the line has moved === */
@@ -587,10 +600,11 @@
     var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     if (!legs.length) throw new Error("SportyBet does not take any of these selections now");
+    if (legs.length > LIMIT) throw new Error(FULL + " (this slip has " + legs.length + ")");
     var ask = async function (part) {
       tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
       try { var r = await o.send(part); r = r && r.code ? r : { code: r }; best = { code: String(r.code), legs: part, dropped: r.dropped || [] }; return true; }
-      catch (e) { if (!e || e.refused !== true) throw e; first = first || e; return false; }
+      catch (e) { if (!e || e.refused !== true) throw noAnswer(e); first = first || e; return false; }
     };
     if (!await ask(legs)) {
       var not = function (l) { return function (v) { return l.indexOf(v) < 0; }; }, sure = legs.filter(function (v) { return !!(o.sure && o.sure(v)); }), found = [], good = [], late = false;
@@ -623,7 +637,7 @@
     var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
     return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
-  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, MAX: MAX, forget: function () { bad.clear(); } };
+  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
 });
 /* === SLIP-BOOK END === */
 </script>
@@ -1348,7 +1362,7 @@ body {
   text-transform: uppercase;
 }
 
-.header-icon-btn, .theme-toggle {
+.header-icon-btn{
   background: none !important;
   border: none !important;
   box-shadow: none !important;
@@ -1705,14 +1719,6 @@ button:disabled {
   color: #fff !important;
 }
 
-.autocomplete-list div.group-label {
-  color: var(--muted) !important;
-  font-size: 10px;
-  padding: 4px 8px;
-  cursor: default;
-  background: var(--panel-soft) !important;
-  pointer-events: none;
-}
 
 .autocomplete-list strong {
   color: inherit;
@@ -1720,29 +1726,9 @@ button:disabled {
   text-decoration: underline;
 }
 
-.injury-box {
-  background: var(--panel-soft);
-  border: 1px solid var(--panel-border);
-  padding: 6px;
-  margin-top: 6px;
-  font-size: 10px;
-  line-height: 1.8;
-  display: none !important;
-}
 
-.injury-box .inj-title {
-  color: var(--injury-title);
-  font-weight: bold;
-  margin-bottom: 2px;
-}
 
-.inj-out {
-  color: #d92d2a;
-}
 
-.inj-dtd {
-  color: #d98a00;
-}
 
 #fetchStatus {
   font-size: 10px;
@@ -1781,7 +1767,7 @@ body.af-last10-alert .wrapper{
   border-radius:6px;
 }
 #last10SeriesAlert.visible{display:block;}
-.last10-short-field{border:2px solid #d92d2a !important;background:#ffe8e8 !important;}
+
 
 .autofill-indicator {
   font-size: 10px;
@@ -1886,17 +1872,7 @@ td {
   font-weight: 800 !important;
 }
 
-.pred-home {
-  background: #3a9c35 !important;
-  color: #fff !important;
-  font-weight: 800 !important;
-}
 
-.pred-away {
-  background: #c91920 !important;
-  color: #fff !important;
-  font-weight: 800 !important;
-}
 
 .pred-noplay {
   background: transparent !important;
@@ -1912,37 +1888,10 @@ td.pred-noplay {
   color: var(--muted) !important;
   font-weight: 700 !important;
 }
-small.error-note {
-  color: #c91920 !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  display: block;
-  margin-top: 3px;
-}
 
-small.warn-note {
-  color: #d98a00 !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  display: block;
-  margin-top: 3px;
-}
 
-small.info-note {
-  color: #2f8f4a !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  display: block;
-  margin-top: 3px;
-}
 
-small.muted-note {
-  color: var(--muted) !important;
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  display: block;
-  margin-top: 3px;
-}
+
 
 .conf-a {
   background: #2f8f4a !important;
@@ -2117,11 +2066,7 @@ small.muted-note {
   line-height: 1.35;
   font-weight: 600;
 }
-.why-pick-note {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-}
+
 
 .track-pending {
   background: #eceff3 !important;
@@ -2216,13 +2161,6 @@ body.dark-mode .conf-none { background: #0f0f0f !important; color: #9a9a9a !impo
   justify-items: center;
 }
 
-.tracker-manual-settle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
 
 .tracker-manual-btn {
   background: #eceff3 !important;
@@ -2300,42 +2238,10 @@ body.dark-mode .tracker-manual-btn {
   min-width: 72px;
 }
 
-.tracker-manual-hint {
-  font-size: 9px;
-  line-height: 1.2;
-  color: var(--tracker-subtext);
-  font-weight: 800;
-  text-transform: uppercase;
-}
 
-.tracker-debug-panel {
-  display: none;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--panel-border);
-  background: var(--tracker-summary-bg);
-}
 
-.tracker-debug-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-}
 
-.tracker-debug-title {
-  color: var(--tracker-strong);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
 
-.tracker-debug-meta {
-  color: var(--tracker-subtext);
-  font-size: 10px;
-  font-weight: 700;
-}
 
 .tracker-debug-log {
   margin: 0;
@@ -2357,20 +2263,7 @@ body.dark-mode .tracker-manual-btn {
   word-break: break-word;
 }
 
-.report-debug-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
 
-.report-debug-empty {
-  border: 1px solid var(--table-border);
-  background: var(--panel);
-  color: var(--tracker-subtext);
-  padding: 10px 12px;
-  font-size: 11px;
-  font-weight: 700;
-}
 
 .debug-ok {
   border-left: 3px solid #2f8f4a !important;
@@ -2382,12 +2275,6 @@ body.dark-mode .tracker-manual-btn {
   background: rgba(217, 138, 0, 0.08) !important;
 }
 
-.debug-error {
-  border-left: 4px solid #ff0000 !important;
-  background: #fff0f0 !important;
-  color: #d10000 !important;
-  font-weight: 900 !important;
-}
 .debug-critical {
   border: 2px solid #ff0000 !important;
   border-left: 10px solid #ff0000 !important;
@@ -2415,10 +2302,6 @@ body.dark-mode .debug-warn {
   background: rgba(217, 138, 0, 0.14) !important;
 }
 
-body.dark-mode .debug-error {
-  color: #ff5c61 !important;
-  background: rgba(201, 25, 32, 0.18) !important;
-}
 
 @keyframes engineAlertPulse {
   from {
@@ -2476,12 +2359,6 @@ body.dark-mode.engine-alert {
 body.dark-mode.engine-alert .section {
   background: #220b0d !important;
   border-color: #ff3a41 !important;
-}
-
-@media (min-width: 720px) {
-  .report-debug-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 .tracker-modal {
@@ -2618,19 +2495,8 @@ body.dark-mode.engine-alert .section {
   opacity: 0.88;
 }
 
-.tracker-insights-btn.state-good:not(.active) {
-  color: #49d45f !important;
-  text-shadow: 0 0 10px rgba(73, 212, 95, 0.28);
-}
 
-.tracker-insights-btn.state-error:not(.active) {
-  color: #ff3b30 !important;
-  text-shadow: 0 0 10px rgba(255, 59, 48, 0.3);
-}
 
-.tracker-insights-btn.state-idle:not(.active) {
-  color: var(--tracker-head-text) !important;
-}
 
 #trackerResultsBtn { font-size: 15px !important; line-height: 1 !important; }
 .tracker-insights-btn.active {
@@ -2648,9 +2514,6 @@ body.dark-mode.engine-alert .section {
   font-weight: 800;
 }
 
-.tracker-market-summary {
-  display: none !important;
-}
 
 .tracker-analytics-title {
   margin-bottom: 4px;
@@ -2660,227 +2523,34 @@ body.dark-mode.engine-alert .section {
   letter-spacing: 0.2px;
 }
 
-.tracker-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
 
-.tracker-market-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 9px 11px;
-  background: linear-gradient(180deg, #ffffff 0%, #f6f7f9 100%);
-  border: 1px solid #d9dee5;
-  color: var(--tracker-strong);
-  font-size: 10px;
-  font-weight: 800;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
-}
 
-body.dark-mode .tracker-market-chip {
-  background: linear-gradient(180deg, #171717 0%, #121212 100%);
-  border-color: #2f3338;
-}
 
-.tracker-market-chip.good {
-  background: linear-gradient(
-    180deg,
-    rgba(47, 143, 74, 0.16) 0%,
-    rgba(47, 143, 74, 0.08) 100%
-  );
-  border-color: rgba(47, 143, 74, 0.38);
-  color: #1e6e39;
-}
 
-.tracker-market-chip.warn {
-  background: linear-gradient(
-    180deg,
-    rgba(217, 138, 0, 0.16) 0%,
-    rgba(217, 138, 0, 0.08) 100%
-  );
-  border-color: rgba(217, 138, 0, 0.36);
-  color: #9a6200;
-}
 
-.tracker-market-chip.neutral {
-  background: linear-gradient(
-    180deg,
-    rgba(58, 64, 76, 0.07) 0%,
-    rgba(58, 64, 76, 0.03) 100%
-  );
-}
 
-body.dark-mode .tracker-market-chip.good {
-  color: #8fe29b;
-  background: linear-gradient(
-    180deg,
-    rgba(47, 143, 74, 0.25) 0%,
-    rgba(47, 143, 74, 0.14) 100%
-  );
-  border-color: rgba(143, 226, 155, 0.24);
-}
 
-body.dark-mode .tracker-market-chip.warn {
-  color: #ffcf73;
-  background: linear-gradient(
-    180deg,
-    rgba(217, 138, 0, 0.22) 0%,
-    rgba(217, 138, 0, 0.12) 100%
-  );
-  border-color: rgba(255, 207, 115, 0.22);
-}
 
-.tracker-report-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
-}
 
-.tracker-report-card {
-  border: 1px solid #d9dee5;
-  border-top: 3px solid #d91f26;
-  background: linear-gradient(180deg, #ffffff 0%, #f7f8fa 100%);
-  padding: 12px;
-  min-width: 0;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-}
 
-body.dark-mode .tracker-report-card {
-  border-color: #2f3338;
-  border-top-color: #d91f26;
-  background: linear-gradient(180deg, #171717 0%, #121212 100%);
-  box-shadow: none;
-}
 
-.tracker-report-card.hero {
-  background: linear-gradient(135deg, #15963f 0%, #0f6f30 100%);
-  border-color: #0f6f30;
-  border-top-color: #0f6f30;
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(15, 111, 48, 0.22);
-}
 
-.tracker-report-label {
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.7px;
-  text-transform: uppercase;
-  opacity: 0.82;
-  margin-bottom: 6px;
-}
 
-.tracker-report-card.hero .tracker-report-label {
-  color: rgba(255, 255, 255, 0.82);
-}
 
-.tracker-report-value {
-  font-size: 16px;
-  line-height: 1.08;
-  font-weight: 900;
-  color: inherit;
-}
 
-.tracker-report-sub {
-  margin-top: 4px;
-  font-size: 10px;
-  line-height: 1.25;
-  font-weight: 700;
-  color: inherit;
-  opacity: 0.96;
-}
 
-.tracker-report-section {
-  margin-top: 12px;
-  border: 1px solid #d9dee5;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfbfc 100%);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.025);
-}
 
-body.dark-mode .tracker-report-section {
-  border-color: #2f3338;
-  background: linear-gradient(180deg, #171717 0%, #121212 100%);
-  box-shadow: none;
-}
 
-.tracker-report-section-head {
-  padding: 10px 12px;
-  border-bottom: 1px solid #d9dee5;
-  background: linear-gradient(90deg, #3a404c 0%, #2f3440 100%);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
 
-body.dark-mode .tracker-report-section-head {
-  border-bottom-color: #2f3338;
-  background: linear-gradient(90deg, #111 0%, #1a1a1a 100%);
-}
 
-.tracker-report-section-body {
-  padding: 10px;
-}
 
-.tracker-report-list {
-  display: grid;
-  gap: 5px;
-}
 
-.tracker-report-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.45;
-  font-weight: 700;
-  color: var(--tracker-strong);
-}
 
-.tracker-report-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  background: #17903f;
-  flex: 0 0 8px;
-}
 
-.tracker-report-dot.warn {
-  background: #d98a00;
-}
 
-.tracker-report-dot.neutral {
-  background: #3a404c;
-}
 
-body.dark-mode .tracker-report-dot.neutral {
-  background: #555555;
-}
 
-.tracker-recommendation {
-  padding: 14px;
-  background: linear-gradient(180deg, #ffffff 0%, #f7f8fa 100%);
-  border: 1px solid #d9dee5;
-  color: var(--tracker-strong);
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 700;
-}
 
-body.dark-mode .tracker-recommendation {
-  background: linear-gradient(180deg, #171717 0%, #121212 100%);
-  border-color: #2f3338;
-}
-
-@media (max-width: 560px) {
-  .tracker-report-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 .tracker-empty {
   padding: 18px 16px;
@@ -2901,11 +2571,6 @@ body.dark-mode .tracker-analytics-panel {
   font-weight: 700;
 }
 
-.tracker-report-inline-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
 
 .tracker-report-table-wrap {
   margin: 0;
@@ -2962,36 +2627,14 @@ body.dark-mode .tracker-analytics-panel {
   font-weight: 700;
 }
 
-.tracker-report-mini-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
 
-.tracker-report-badge-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-}
 
-.tracker-report-empty-row {
-  color: var(--tracker-subtext);
-}
 
 .tracker-report-table th,
 .tracker-report-table td,
 .tracker-analytics-table th,
-.tracker-analytics-table td,
-.tracker-rate-table th,
-.tracker-rate-table td {
+.tracker-analytics-table td{
   max-width: none;
-}
-
-@media (min-width: 700px) {
-  .tracker-report-mini-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 .tracker-analytics-shell {
@@ -3030,26 +2673,9 @@ body.dark-mode .tracker-analytics-panel {
   line-height: 1.3;
   font-weight: 700;
 }
-.tracker-analytics-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.tracker-analytics-tab {
-  border: 1px solid var(--table-border);
-  background: var(--panel);
-  color: var(--tracker-strong);
-  padding: 6px 8px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-}
-.tracker-analytics-tab.active {
-  background: var(--tracker-head-bg);
-  color: var(--tracker-head-text);
-  border-color: var(--tracker-head-bg);
-}
+
+
+
 .tracker-kpi-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3163,159 +2789,30 @@ body.dark-mode .tracker-analytics-card-head {
   font-size: 10px;
   font-weight: 700;
 }
-.tracker-bar-chart {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  align-items: end;
-  min-height: 132px;
-  padding-top: 8px;
-}
-.tracker-bar-col {
-  display: grid;
-  gap: 5px;
-}
-.tracker-bar-stage {
-  height: 92px;
-  border: 1px solid var(--table-border);
-  background:
-    linear-gradient(
-      to top,
-      transparent 24%,
-      rgba(0, 0, 0, 0.04) 24%,
-      rgba(0, 0, 0, 0.04) 25%,
-      transparent 25%,
-      transparent 49%,
-      rgba(0, 0, 0, 0.04) 49%,
-      rgba(0, 0, 0, 0.04) 50%,
-      transparent 50%,
-      transparent 74%,
-      rgba(0, 0, 0, 0.04) 74%,
-      rgba(0, 0, 0, 0.04) 75%,
-      transparent 75%
-    ),
-    var(--panel-soft);
-  display: flex;
-  align-items: flex-end;
-  padding: 6px;
-}
-body.dark-mode .tracker-bar-stage {
-  background:
-    linear-gradient(
-      to top,
-      transparent 24%,
-      rgba(255, 255, 255, 0.05) 24%,
-      rgba(255, 255, 255, 0.05) 25%,
-      transparent 25%,
-      transparent 49%,
-      rgba(255, 255, 255, 0.05) 49%,
-      rgba(255, 255, 255, 0.05) 50%,
-      transparent 50%,
-      transparent 74%,
-      rgba(255, 255, 255, 0.05) 74%,
-      rgba(255, 255, 255, 0.05) 75%,
-      transparent 75%
-    ),
-    var(--panel-soft);
-}
-.tracker-bar-fill {
-  width: 100%;
-  background: linear-gradient(180deg, #4ea9ff 0%, #2976d6 100%);
-  min-height: 6px;
-}
-.tracker-bar-fill.warn {
-  background: linear-gradient(180deg, #f0ad2f 0%, #d98a00 100%);
-}
-.tracker-bar-fill.good {
-  background: linear-gradient(180deg, #31be5e 0%, #17973f 100%);
-}
-.tracker-bar-fill.soft {
-  background: linear-gradient(180deg, #75a8f8 0%, #4b80d6 100%);
-}
-.tracker-bar-label {
-  color: var(--tracker-strong);
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-}
-.tracker-bar-value {
-  color: var(--tracker-strong);
-  font-size: 16px;
-  font-weight: 900;
-  line-height: 1;
-}
-.tracker-bar-meta {
-  color: var(--tracker-subtext);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.tracker-progress-card {
-  display: grid;
-  gap: 8px;
-}
-.tracker-progress-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tracker-progress-value {
-  color: var(--tracker-strong);
-  font-size: 24px;
-  font-weight: 900;
-  line-height: 1;
-}
-.tracker-progress-sub {
-  color: var(--tracker-subtext);
-  font-size: 12px;
-  font-weight: 700;
-}
-.tracker-progress-track {
-  height: 8px;
-  border: 1px solid var(--table-border);
-  background: var(--panel-soft);
-}
-.tracker-progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #31be5e 0%, #17973f 100%);
-}
-.tracker-insight-list {
-  display: grid;
-  gap: 8px;
-}
-.tracker-insight-row {
-  display: grid;
-  grid-template-columns: 10px 1fr;
-  gap: 10px;
-  align-items: start;
-}
-.tracker-insight-dot {
-  width: 10px;
-  height: 8px;
-  margin-top: 4px;
-  background: #31be5e;
-}
-.tracker-insight-dot.warn {
-  background: #d98a00;
-}
-.tracker-insight-dot.neutral {
-  background: #4b5568;
-}
-.tracker-insight-text strong {
-  display: block;
-  color: var(--tracker-strong);
-  font-size: 12px;
-  font-weight: 900;
-  margin-bottom: 2px;
-}
-.tracker-insight-text span {
-  color: var(--tracker-subtext);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .tracker-analytics-table {
   width: 100%;
   border-collapse: collapse;
@@ -3404,67 +2901,15 @@ body.dark-mode .tracker-bar-stage {
   }
 }
 
-.tracker-review-list {
-  display: grid;
-  gap: 10px;
-}
-.tracker-review-row {
-  border: 1px solid var(--table-border);
-  background: var(--panel-soft);
-  padding: 10px;
-  display: grid;
-  gap: 6px;
-}
-.tracker-review-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.tracker-review-area {
-  color: var(--tracker-strong);
-  font-size: 12px;
-  font-weight: 900;
-}
-.tracker-review-status {
-  border: 1px solid var(--table-border);
-  background: var(--panel);
-  color: var(--tracker-strong);
-  padding: 4px 7px;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-.tracker-review-status.confirmed {
-  border-color: #17973f;
-  color: #17973f;
-}
-.tracker-review-status.candidate {
-  border-color: #d98a00;
-  color: #d98a00;
-}
-.tracker-review-status.watching {
-  border-color: #4b5568;
-  color: #4b5568;
-}
-.tracker-review-text {
-  color: var(--tracker-strong);
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.4;
-  overflow-wrap: break-word;
-  word-break: break-word;
-}
-.tracker-review-action {
-  color: var(--tracker-subtext);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.4;
-  overflow-wrap: break-word;
-  word-break: break-word;
-  overflow: hidden;
-}
+
+
+
+
+
+
+
+
+
 
 .tracker-line-list {
   display: grid;
@@ -3499,11 +2944,7 @@ body.dark-mode .tracker-bar-stage {
   height: 100%;
   background: linear-gradient(90deg, #4ea9ff 0%, #2976d6 100%);
 }
-.tracker-table-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
+
 .tracker-empty-note {
   color: var(--tracker-subtext);
   font-size: 12px;
@@ -3516,9 +2957,7 @@ body.dark-mode .tracker-bar-stage {
   .tracker-analytics-grid.two {
     grid-template-columns: 1.2fr 1fr;
   }
-  .tracker-table-grid.two {
-    grid-template-columns: 1.2fr 1fr;
-  }
+
 }
 
 .tracker-panel.analytics-view #trackerSummary,
@@ -3660,45 +3099,16 @@ body.dark-mode .tracker-analytics-section-head {
 .tracker-analytics-section-body {
   padding: 10px;
 }
-.tracker-rate-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
-  font-size: 10px;
-  line-height: 1.2;
-}
-.tracker-rate-table th,
-.tracker-rate-table td {
-  border: 1px solid var(--table-border);
-  padding: 5px 4px;
-  text-align: left;
-  vertical-align: middle;
-  white-space: normal;
-  overflow-wrap: break-word;
-  word-break: normal;
-  hyphens: auto;
-}
-.tracker-rate-table th {
-  background: var(--table-head);
-  color: #fff;
-  font-weight: 800;
-}
-.tracker-rate-table td {
-  background: var(--panel);
-  color: var(--text);
-  font-weight: 700;
-}
-.tracker-rate-table td.center,
-.tracker-rate-table th.center {
-  text-align: center;
-}
+
+
+
+
+
 
 .tracker-report-table td.num,
 .tracker-report-table th.num,
 .tracker-report-table td.rate,
-.tracker-report-table th.rate,
-.tracker-rate-table td.center,
-.tracker-rate-table th.center {
+.tracker-report-table th.rate{
   white-space: nowrap;
   width: 1%;
 }
@@ -3711,61 +3121,17 @@ body.dark-mode .tracker-analytics-section-head {
   width: auto;
 }
 
-.param-registry-list {
-  display: grid;
-  gap: 8px;
-}
-.param-registry-card {
-  border: 1px solid var(--table-border);
-  background: var(--panel-soft);
-  padding: 10px;
-  display: grid;
-  gap: 8px;
-}
-.param-registry-name {
-  color: var(--tracker-strong);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.2px;
-  word-break: break-word;
-}
-.param-registry-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.param-registry-stat {
-  border: 1px solid var(--table-border);
-  background: var(--panel);
-  padding: 6px 7px;
-  display: grid;
-  gap: 2px;
-}
-.param-registry-stat strong {
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-.param-registry-stat span {
-  color: var(--tracker-strong);
-  font-size: 12px;
-  font-weight: 900;
-  line-height: 1.2;
-  word-break: break-word;
-}
-.param-registry-desc {
-  color: var(--tracker-subtext);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.35;
-}
+
+
+
+
+
+
+
 
 @media (max-width: 560px) {
   .tracker-report-table,
-  .tracker-analytics-table,
-  .tracker-rate-table {
+  .tracker-analytics-table{
     font-size: 7.5px;
     line-height: 1.1;
   }
@@ -3773,9 +3139,7 @@ body.dark-mode .tracker-analytics-section-head {
   .tracker-report-table th,
   .tracker-report-table td,
   .tracker-analytics-table th,
-  .tracker-analytics-table td,
-  .tracker-rate-table th,
-  .tracker-rate-table td {
+  .tracker-analytics-table td{
     padding: 3px 2px;
   }
 
@@ -3809,84 +3173,23 @@ body.dark-mode .tracker-analytics-section-head {
   }
 
 }
-.tracker-horizontal-bars {
-  display: grid;
-  gap: 8px;
-}
-.tracker-hbar-row {
-  display: grid;
-  gap: 4px;
-}
-.tracker-hbar-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tracker-hbar-name {
-  color: var(--tracker-strong);
-  font-size: 11px;
-  font-weight: 800;
-}
-.tracker-hbar-value {
-  color: var(--tracker-subtext);
-  font-size: 10px;
-  font-weight: 800;
-}
-.tracker-hbar-track {
-  height: 8px;
-  border: 1px solid var(--table-border);
-  background: var(--panel-soft);
-}
-.tracker-hbar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #4ea9ff 0%, #2976d6 100%);
-}
-.tracker-hbar-fill.good {
-  background: linear-gradient(90deg, #31be5e 0%, #17973f 100%);
-}
-.tracker-hbar-fill.warn {
-  background: linear-gradient(90deg, #f0ad2f 0%, #d98a00 100%);
-}
-.tracker-two-col {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-.tracker-insight-list {
-  display: grid;
-  gap: 8px;
-}
-.tracker-insight-item {
-  display: grid;
-  grid-template-columns: 8px 1fr;
-  gap: 8px;
-  align-items: start;
-}
-.tracker-insight-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  background: #31be5e;
-}
-.tracker-insight-dot.warn {
-  background: #d98a00;
-}
-.tracker-insight-dot.neutral {
-  background: #4b5568;
-}
-.tracker-insight-title {
-  color: var(--tracker-strong);
-  font-size: 11px;
-  font-weight: 800;
-  margin-bottom: 2px;
-}
-.tracker-insight-text {
-  color: var(--tracker-subtext);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .tracker-empty-note {
   color: var(--tracker-subtext);
   font-size: 10px;
@@ -3896,9 +3199,7 @@ body.dark-mode .tracker-analytics-section-head {
   .tracker-summary-strip {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .tracker-two-col {
-    grid-template-columns: 1fr 1fr;
-  }
+
 }
 
 .tracker-hidden {
@@ -3969,25 +3270,7 @@ body.dark-mode .tracker-analytics-section-head {
   font-weight: 900;
 }
 
-.lock-celebration {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 10000;
-  overflow: hidden;
-}
-.lock-celebration .particle {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  background: radial-gradient(circle, #ffd700, #ff8c00);
-  border-radius: 50%;
-  opacity: 0;
-  animation: burst 1.5s ease-out forwards;
-}
+
 @keyframes burst {
   0% {
     opacity: 1;
@@ -4745,11 +4028,11 @@ let g_engineDebugLog = [];
 const g_fetchLog = [];
 const g_trackerLog = [];
 function trackerDebug(msg, data) { try { g_trackerLog.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + msg + (data ? " | " + JSON.stringify(data).slice(0, 600) : "")); if (g_trackerLog.length > 40) g_trackerLog.length = 40; } catch (_e) {} }
-function engineDebug(msg, data) { try { if (typeof AFDB !== "undefined") AFDB.log(/fail|crash|error/i.test(msg) ? "ERROR" : /soft-failure|miss/i.test(msg) ? "WARN" : /^Fixture|fetch/i.test(msg) ? "FETCH" : "ENGINE", "ENGINE", msg, data); } catch (_e) {} try { g_engineDebugLog.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + msg + (data ? " | " + JSON.stringify(data).slice(0, 600) : "")); if (g_engineDebugLog.length > 400) g_engineDebugLog.length = 400; } catch (_e) {} }
+function engineDebug(msg, data) { try { if (typeof AFDB !== "undefined") AFDB.log(/soft-failure/i.test(msg) ? "WARN" : /fail|crash|error|breakdown|unhandled/i.test(msg) ? "ERROR" : /miss/i.test(msg) ? "WARN" : /^Fixture|fetch/i.test(msg) ? "FETCH" : "ENGINE", "ENGINE", msg, data); } catch (_e) {} try { g_engineDebugLog.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + msg + (data ? " | " + JSON.stringify(data).slice(0, 600) : "")); if (g_engineDebugLog.length > 400) g_engineDebugLog.length = 400; } catch (_e) {} }
 function withErrorBoundary(fn, tag) { return async function () { try { return await fn.apply(this, arguments); } catch (e) { engineDebug(tag + " crashed", { error: String(e && e.message || e) }); addIssue(tag + " failed: " + (e && e.message || e)); return undefined; } }; }
 function reportSoftFailure(tag, err) { engineDebug("soft-failure " + tag, { error: String(err && err.message || err) }); }
 const g_issues = [];
-function addIssue(s) { try { if (typeof AFDB !== "undefined") AFDB.log("ERROR", "ISSUE", String(s).replace(/<[^>]*>/g, "").slice(0, 300)); } catch (_e) {} s = String(s).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").slice(0, 300); if (g_issues[0] && g_issues[0].endsWith(s)) return; setEngineAlert(true); g_issues.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + s); if (g_issues.length > 60) g_issues.length = 60; }
+function addIssue(s) { try { if (typeof AFDB !== "undefined") AFDB.log("ERROR", "ISSUE", String(s).replace(/<[^>]*>/g, "").slice(0, 300)); } catch (_e) {} s = String(s).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").slice(0, 300); setEngineAlert(true); if (g_issues[0] && g_issues[0].endsWith(s)) return; g_issues.unshift("[" + new Date().toLocaleTimeString([], { hour12: false }) + "] " + s); if (g_issues.length > 60) g_issues.length = 60; }
 function setEngineAlert(on) { try { document.body.classList.toggle("engine-alert", !!on); const b = document.getElementById("headerErrorBtn"); if (b) { b.classList.toggle("active", !!on); b.style.display = ""; b.style.opacity = on ? "1" : ""; b.style.pointerEvents = on ? "auto" : ""; b.style.visibility = on ? "visible" : "hidden"; } } catch (_e) {} }
 function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
@@ -6412,7 +5695,7 @@ function reportHtml() {
       <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;"><div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);"><div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div><div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div></div><div class="tracker-analytics-card-body"><div class="table-wrap tracker-report-table-wrap"><table class="tracker-analytics-table tracker-gods-eye-table"><colgroup><col class="ge-col-matchup"><col class="ge-col-pick"><col class="ge-col-result"><col class="ge-col-context"></colgroup><thead><tr><th>Matchup & Market</th><th>Pick</th><th>Result</th><th>Context</th></tr></thead><tbody>${ge || '<tr><td colspan="4" class="note">No settled picks yet. The Eye is waiting.</td></tr>'}</tbody></table></div></div></div>`;
   return `<div class="tracker-analytics-shell"><div class="tracker-analytics-topbar"><div class="tracker-analytics-heading"><div class="tracker-analytics-kicker">Engine report</div><div class="tracker-analytics-title">Tracked results and learning</div><div class="tracker-analytics-subtitle">Pick record, feedback, and post-checkpoint suggestions live here.</div></div></div>${body}</div>`;
 }
-function _sevClass(line) { const s = String(line); return /fail|error|crash|refused|blocked|❌/i.test(s) ? "debug-critical" : /warn|soft-failure|miss|⚠/i.test(s) ? "debug-warn" : /ok|success|filled|loaded| 200 /i.test(s) ? "debug-ok" : ""; }
+function _sevClass(line) { const s = String(line); return /soft-failure/i.test(s) ? "debug-warn" : /fail|error|crash|breakdown|unhandled|refused|blocked|❌/i.test(s) ? "debug-critical" : /warn|soft-failure|miss|⚠/i.test(s) ? "debug-warn" : /ok|success|filled|loaded| 200 /i.test(s) ? "debug-ok" : ""; }
 function debugHtml() {
   const engineLines = g_engineDebugLog.slice(0, 150).map((l) => `<li class="${_sevClass(l)}">${escapeHtml(l)}</li>`).join("");
   const netLines = g_trackerLog.concat(g_fetchLog.map((l) => "[" + l.replace(/^(\S+) /, "$1] "))).slice(0, 150).map((l) => `<li class="${_sevClass(l)}">${escapeHtml(l)}</li>`).join("");
@@ -6551,7 +5834,7 @@ function renderTracker() {
     if (st === "pending") {
       const zombie = Date.now() - p.eventDate > 36 * 3600000, pId = "settle-" + i;
       sh = `<div class="tracker-disp-toggle" data-pid="${pId}" style="font-weight:900; font-size:10px; cursor:pointer; text-decoration:underline dotted #ccc; ${zombie ? "color:#ff9800;" : ""}" title="${zombie ? "Match stale - manual check needed" : isLive ? "Live match — click to settle" : "Click to settle"}">${isLive ? afLiveBlockHtml(p) : zombie ? "STALE" : "PENDING"}</div>
-        <div id="act-${pId}" style="display:none; flex-direction:column; align-items:center; gap:2px; margin-top:-2px;"><div style="font-size:8px; font-weight:900; opacity:0.6; margin-bottom:1px; color:var(--text);">SETTLE</div>${(p.marketKey === "ft" || p.marketKey === "h1" ? ["win", "loss", "push"] : ["win", "loss"]).map((k) => `<button class="tracker-manual-btn tracker-settle-btn" data-manual-settle="${k}" data-idx="${i}" style="padding:0 !important; width:28px !important; min-width:28px !important; height:16px !important; min-height:16px !important; font-size:9px !important; line-height:16px !important;">${k[0].toUpperCase()}</button>`).join("")}<div class="tracker-custom-settle-btn" data-idx="${i}" style="font-size:8px; text-decoration:underline; cursor:pointer; margin-top:2px; font-weight:800; opacity:0.7;">CUSTOM</div></div>`;
+        <div id="act-${pId}" style="display:none; flex-direction:column; align-items:center; gap:2px; margin-top:-2px;"><div style="font-size:8px; font-weight:900; opacity:0.6; margin-bottom:1px; color:var(--text);">SETTLE</div>${(p.marketKey === "ft" || p.marketKey === "h1" ? ["win", "loss", "push"] : ["win", "loss"]).map((k) => `<button class="tracker-manual-btn tracker-settle-btn" data-manual-settle="${k}" data-idx="${i}" style="padding:0 !important; width:28px !important; min-width:28px !important; height:16px !important; min-height:16px !important; font-size:9px !important; line-height:16px !important;">${k[0].toUpperCase()}</button>`).join("")}<div class="tracker-custom-settle-btn" data-idx="${i}" style="font-size:8px; text-decoration:underline; cursor:pointer; margin-top:8px; padding:8px 6px; font-weight:800; opacity:0.7;">CUSTOM</div></div>`;
     } else {
       sh = `<div class="tracker-settled-edit-btn" data-idx="${i}" style="cursor:pointer;" title="Click to edit or revert">${st.toUpperCase()}</div>` + ((isFiniteVal(p.actual) || (typeof p.actual === "string" && p.actual)) ? `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${typeof p.actual === "number" ? p.actual + " pts" : escapeHtml(String(p.actual))}</div>` : p.awaitFinal === true && p.soFar ? `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${escapeHtml(String(p.soFar))}</div>` : "");
     }
@@ -6877,6 +6160,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 }
  
 #apDayMenu.open{display:block}
+/* the bar with the day menu lies above the status row that sticks below it */
+#apToolbar.v4-stick{z-index:21!important}
  
 #apDayMenu button{
   display:block;width:100%;margin:0;padding:11px 14px;border:0;
@@ -6950,8 +6235,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 }
  
 .apSeg button.on{background:#e41827;border-color:#e41827;color:#fff}
- 
-.apHint{font-size:10px;color:#777;margin:2px 0 8px;line-height:1.35}
+
 
  
  
@@ -7016,21 +6300,12 @@ body.dark-mode #apAllTbl td,
 html.dark-mode #apAllTbl td{
   background:#161616;color:#f2f2f2;border-color:#2a2a2a;
 }
- 
- 
-#apAllTbl .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
- 
-#apAllTbl td.apSt-play{background:#1f9d55!important;color:#fff!important;font-weight:900}
- 
-#apAllTbl td.apSt-noplay{opacity:.7}
- 
-#apAllTbl td.apSt-pending{background:#eceff3;color:#2a2f38;font-weight:800}
- 
-body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pending{
-  background:#2a2a2a;color:#ddd;
-}
- 
-#apAllTbl td.apSt-err{background:#c62828!important;color:#fff!important}
+
+
+
+
+
+
 
  
 .apEmpty{
@@ -7041,10 +6316,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
   margin:8px 12px;padding:10px 12px;border-radius:8px;font-size:12px;
   background:rgba(228,24,39,.08);border:1px solid rgba(228,24,39,.28);line-height:1.4;
 }
- 
-.apSum{
-  padding:10px 12px 4px;font-size:13px;font-weight:800;
-}
+
  
 .apMuted{font-size:11px;opacity:.65}
  
@@ -7120,11 +6392,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
  
 #apPill.show{display:block}
 
- 
- 
-.apEdgePos{color:#1f9d55;font-weight:800;font-size:9px}
- 
-.apEdgeNeg{color:#c62828;font-weight:800;font-size:9px}
+
  
 #apChips{display:none}  
  
@@ -7140,9 +6408,9 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
 #apBookBar{gap:6px}
 #apBookBar #apBook{flex:1 1 auto}
 #apBookBar #apCopySlip{flex:0 0 34%;width:auto;background:#2b2f3a;border-color:#2b2f3a;color:#fff;padding:12px 6px;font-size:13px}
-#apAllTbl tr.apBench td{opacity:.62}
+
 #apAllTbl .apTop td:first-child{box-shadow:inset 3px 0 0 #1f9d55}
-#apAllTbl .apWarn{color:#b45309}
+
 .apSectionTitle .apTool{padding:4px 10px;font-size:11px;margin-left:6px}
  
 #apBookBar .apTool{line-height:1.15}
@@ -8393,7 +7661,7 @@ async function afPredictCore(f, opts) {
   if (res.why && !res.model && /last 10 incomplete|no rating of both teams/i.test(res.why)) r.nodata = true;
   if (!afRatings.fresh()) return noplayAll("The team ratings of today have not been loaded yet; this game is tried again.", "RATINGS_NOT_LOADED", true);
   const legs = res.rows.map((p) => {
-    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, h2hEvidence: p.h2hEvidence || null, formEvidence: p.formEvidence || null, reach: p.reach || null };
+    const base = { mk: p.marketKey, marketKey: p.marketKey, line: p.line, proj: p.proj, edge: p.edge, pSide: p.pSide, h2hEvidence: p.h2hEvidence || null, formEvidence: p.formEvidence || null, reach: p.reach || null, dq: p.dq || undefined };
     if (p.pick === "NO PLAY") return Object.assign(base, { pick: "NO PLAY", no: p.reason || "NO PLAY" });
     if (guardInfo[p.marketKey]) return Object.assign(base, { pick: "NO PLAY", no: guardInfo[p.marketKey] });
     const leg = Object.assign(base, { pick: p.pick, side: p.side, pPush: p.pPush || 0, pAdj: p.pAdj, grade: p.grade, book: p.book || null, reason: p.reason || "" });
@@ -8959,8 +8227,7 @@ async function postBook(accepted) {
     var code = js && js.ok && js.data && js.data.shareCode;
     if (res.ok && code) { postBook.dropped = Array.isArray(js.dropped) ? js.dropped : []; return String(code); }
     refused = root.SlipBook.refused(js, res.status);
-    lastErr = js && js.error === "rate_limited" ? "SportyBet queue busy or paused; nothing was sent" + (js.retryAt ? ". Try again after " + new Date(js.retryAt).toLocaleTimeString() : "") + (js.message ? " (" + js.message + ")" : "")
-      : (js && (js.message || js.reason || js.error)) || ("worker answered " + res.status);
+    lastErr = root.SlipBook.say(js, res.status) || (js && (js.message || js.reason || js.error)) || ("worker answered " + res.status);
   } catch (e) { lastErr = e && e.message ? e.message : String(e); }
   var err = new Error(lastErr || "booking failed"); err.refused = refused; throw err;
 }
@@ -8998,6 +8265,13 @@ function bindCopyBox(el) {
   });
 }
 async function bookSlip(sel, btn, out, expectedKey) {
+/* the running booking is remembered here, not in its button: the button is made anew when the list changes */
+if (!out) return;
+if (ctx.bookBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
+ctx.bookBusy = true;
+try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; }
+}
+async function bookSlipNow(sel, btn, out, expectedKey) {
   if (!out) return;
   var snapshot = Object.freeze((Array.isArray(sel) ? sel : []).slice());
   var snapshotKey = expectedKey || slipSnapshotKey(snapshot);
@@ -9685,7 +8959,7 @@ MatchOpen.start({
   of: function (o) { var f = AppState.fixtures[Number(o.value)] || {}; return { ids: [f.eventId, f.bookEventId, f.sourceEventId], home: f.home, away: f.away }; },
   run: function () { $("runBtn").click(); }
 });
-root.TTAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); }, _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume } };
+root.TTAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); }, _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe, bookSlip: bookSlip, snapKey: function () { return slipSnapshotKey(makeSlipSnapshot(slipSel())); } }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume } };
   root.TTAP = root.TTAutoParlay;
 if (typeof document !== "undefined" && document.addEventListener) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init(); }
 })(typeof window !== "undefined" ? window : globalThis);
@@ -9754,7 +9028,7 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 #afLearnGlance .bbg-t b{font-size:20px;font-weight:900}
 #afLearnGlance .bbg-t i{font-style:normal;font-size:11px;color:#99a8ba}
 #afLearnGlance .bbg-n{margin-top:10px;font-size:12px;color:#99a8ba;line-height:1.4}
-.af-learn .bbal-card button{background:#1b2939;color:#eaf0f8;border:1px solid #39485d;padding:7px 12px;font-size:12px;font-weight:800;margin:0;width:auto;cursor:pointer}
+
 .bbom{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surface2:#151f2e;--stroke:#2a3749;--cyan:#55d6ff;--green:#4bdd9a;--amber:#ffc66d;--red:#ff6d7a;color:var(--ink);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;gap:12px;margin:0 0 12px;background:transparent;box-sizing:border-box;min-width:0}
 .bbom *{box-sizing:border-box;border-radius:0!important}
 .bbom .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#111a28,#172638 55%,#111723);color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);padding:16px 38px 16px 16px;box-shadow:none;min-width:0}
@@ -9775,7 +9049,7 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 .bbom .k:nth-child(1),.bbom .k:nth-child(3){border-top-color:var(--cyan)}
 .bbom .k:nth-child(2){border-top-color:var(--green)}
 .bbom .k:nth-child(4){border-top-color:var(--amber)}
-.bbom .k .k-label{display:block;padding-right:24px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;line-height:1.4;font-weight:850}
+
 .bbom .k b{display:block;margin-top:4px;color:var(--ink);font-size:22px;line-height:1.25;overflow-wrap:anywhere}
 .bbom .k:nth-child(1) b,.bbom .k:nth-child(3) b{color:var(--cyan)}
 .bbom .k:nth-child(2) b{color:var(--green)}
@@ -9800,11 +9074,11 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 .bbom .tag.OFF,.bbom .tag.KEEP,.bbom .tag.GATHERING,.bbom .tag.INFO,.bbom .tag.LOW{background:#192536;color:#b7c6d8;border-color:#39485d}
 .bbom .tag.HIGH{background:#351c25;color:#ffabb1;border-color:#7a3541}
 .bbom .tag.MED{background:#3a3020;color:#ffd38f;border-color:#66502d}
-.bbom details.bbom-details{position:relative;min-width:0;background:var(--surface);border:1px solid var(--stroke);border-top:2px solid #314256;padding:10px 12px 12px;color:var(--ink);overflow:hidden}
-.bbom details.bbom-details[open]{border-top-color:var(--cyan)}
-.bbom details.bbom-details summary{cursor:pointer;color:var(--ink);font-weight:850;padding:6px 28px 6px 0;list-style:none}
-.bbom details.bbom-details summary::-webkit-details-marker{display:none}
-.bbom details.bbom-details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#b7f0ff;background:#080e16;border:1px solid #34445a;padding:8px}
+
+
+
+
+
 #trackerAnalyticsPanel, #trackerAnalyticsPanel .tracker-analytics-shell, #trackerAnalyticsPanel .tracker-analytics-card, #trackerAnalyticsPanel .tracker-analytics-card-body { min-width: 0; max-width: 100%; }
 #trackerAnalyticsPanel .tracker-report-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .af-learn-legacy .tracker-analytics-shell{background:transparent;padding:0}
@@ -10147,21 +9421,23 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
   function save(pos) { try { localStorage.setItem(KEY, JSON.stringify({ x: pos.x, y: pos.y })); } catch (_e) {} }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function refreshToNewest(btn) {
-    btn.disabled = true; btn.classList.add("fabSpin");
+    btn.disabled = true; btn.classList.add("fabSpin"); var got = true;
     try {
       var sw = navigator.serviceWorker, ctl = sw && sw.controller;
       if (ctl) {
         await Promise.race([new Promise(function (res) {
-          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); res(); } };
+          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); got = e.data.ok !== false; res(); } };
           sw.addEventListener("message", on);
           try { ctl.postMessage({ type: "APP_REFRESH" }); } catch (_p) { res(); }
         }), wait(20000)]);
       } else {
-        try { await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); } catch (_f) {}
+        try { await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); } catch (_f) { got = false; }
       }
       var reg = sw && sw.getRegistration ? await sw.getRegistration() : null;
       if (reg) { try { await Promise.race([reg.update(), wait(5000)]); } catch (_u) {} var w = reg.waiting || reg.installing; if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (_s) {} await wait(1500); } }
     } catch (_e) {}
+    /* Design: without a connection nothing was fetched, and that is said instead of loading the old copy again without a word */
+    if (!got) { btn.disabled = false; btn.classList.remove("fabSpin"); alert("No connection: the newest version could not be fetched. You stay on the saved version."); return; }
     location.reload();
   }
   function install() {
@@ -10239,7 +9515,7 @@ html.v4-flow #v4TopStrip{display:block}
 </style>
 <script id="tracker-fullscreen-v4-js">(function () {
   "use strict";
-  var doc = document, root = doc.documentElement, stack = [], savedY = 0, busy = false, queued = false, strip = null, mo = null, pending = [], cur = { ov: null, sc: null }, zOf = new WeakMap();
+  var doc = document, root = doc.documentElement, stack = [], savedY = 0, busy = false, queued = false, strip = null, mo = null, pending = [], cur = { ov: null, sc: null }, zOf = new WeakMap(), yOf = new WeakMap();
   var MARKS = ["v4-park", "v4-anc", "v4-flow-on", "v4-chain", "v4-scroller", "v4-stick", "v4-pad", "v4-fix"];
   var NAMED = '[id$="Modal"],[id$="Overlay"],[id$="Sheet"],[id$="Lab"],[id$="Page"],[class*="modal"],[class*="overlay"]';
   function cs(el) { try { return getComputedStyle(el); } catch (_e) { return null; } }
@@ -10352,13 +9628,13 @@ html.v4-flow #v4TopStrip{display:block}
       var named = doc.querySelectorAll(NAMED); for (var n = 0; n < named.length; n++) consider(named[n]);
       pending.forEach(consider); pending = [];
       if (found.length) {
-        if (!stack.length) savedY = lockedY();
+        if (!stack.length) savedY = lockedY(); else yOf.set(stack[stack.length - 1], window.scrollY || 0);
         found.forEach(function (el) { zOf.set(el, parseInt((cs(el) || {}).zIndex, 10) || 0); stack.push(el); });
         stack = stack.map(function (el, i) { return { el: el, i: i }; }).sort(function (a, b) { return ((zOf.get(a.el) || 0) - (zOf.get(b.el) || 0)) || (a.i - b.i); }).map(function (o) { return o.el; });
       }
       apply();
       var topNow = stack[stack.length - 1];
-      if (topNow && topNow !== top0) window.scrollTo(0, 0);
+      if (topNow && topNow !== top0) { window.scrollTo(0, yOf.get(topNow) || 0); yOf.delete(topNow); }
       if (!topNow && before) { var y = savedY; window.scrollTo(0, y); [80, 300, 700].forEach(function (ms) { setTimeout(function () { if (!stack.length && y > 2 && (window.scrollY || 0) < 2) window.scrollTo(0, y); }, ms); }); }
     } catch (_e) {}
     if (mo) mo.takeRecords();

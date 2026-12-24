@@ -348,3 +348,83 @@ Where: `worker/learn.js`
 Before: The score of the last 200 picks was taken from any 200 picks.  
 Now: It is taken from the 200 newest.  
 Where: `index.html`
+
+**#70 One wording for a booking that stops**  
+Before: A daily limit of the engine itself and a full queue were told as SportyBet's fault or as a raw code, and a late answer as a text of the browser.  
+Now: The reason is told in plain words from one shared place, the same in every engine; a late answer says that the code is not known.  
+Where: `shared/slip-book.js`
+
+**#71 One code holds at most 50 games**  
+Before: A slip of more than 50 games failed with a raw code after all games had been checked.  
+Now: The page says so before anything is sent and names Split into codes.  
+Where: `shared/slip-book.js`
+
+**#72 One booking at a time**  
+Before: The Book button was made anew when the list changed, so a second tap could book the same slip twice.  
+Now: The running booking is remembered, not the button.  
+Where: `index.html`
+
+**#73 The refresh button tells the truth**  
+Before: Without a connection it loaded the old copy again without a word.  
+Now: It stays on the page and says that the newest version could not be fetched.  
+Where: `index.html`
+
+**#74 Every window keeps its place**  
+Before: After a window over another one was closed, the one below jumped to the top.  
+Now: Each window comes back at the place where it was left.  
+Where: `index.html`
+
+**#75 Tomorrow can be tapped**  
+Before: The day menu of Auto Parlay lay behind the status line.  
+Now: The bar with the menu lies above it.  
+Where: `index.html`
+
+**#76 CUSTOM has room**  
+Before: CUSTOM stood so close under the button above it that a tap pressed that one.  
+Now: There is room around it.  
+Where: `index.html`
+
+**#77 No style that nothing uses**  
+Before: Styles of parts that are gone were loaded by every phone.  
+Now: They are deleted, and a test looks for new ones.  
+Where: `tests/windows-page.test.mjs`
+
+**#78 No test can fail unseen**  
+Before: Tests joined with && in the middle of a script could fail while the run stayed green.  
+Now: Every test stands on a line of its own, and a test looks for joined ones.  
+Where: `tests/owner-rules.test.mjs`
+
+**#79 The hourly backup run comes when it is needed**  
+Before: When GitHub answered its question with an error, the backup run stayed away.  
+Now: No answer counts as nobody running, and it works.  
+Where: `.github/workflows/clock.yml`
+
+**#80 The log and the red button tell crashes from small failures**  
+Before: The same error a second time did not switch the red button on, crashes had no mark and small failures were marked as errors.  
+Now: Every failed run is red, crashes are errors, small failures are warnings.  
+Where: `index.html`
+
+**#81 The slip gets everything it needs to know of a pick**  
+Before: A new pick reached Auto Parlay without its data quality, in tennis also without the own number and the limit of the 60% rule.  
+Now: They go along with every pick.  
+Where: `index.html`
+
+**#82 The line history keeps every game**  
+Before: A tournament with a slash in its name was taken for doubles, and lines after a new Cloudbet number were thrown away.  
+Now: Only a slash in the names of the players means doubles, and the history goes on under the new number.  
+Where: `tools/lines-core.mjs`
+
+**#83 A pick keeps its newest line when the game changes its day**  
+Before: Both copies were handed out and settled.  
+Now: The newest move counts, for the phones and for settling.  
+Where: `worker/picks.js`
+
+**#84 A background run that stays locked says so**  
+Before: Without an unlock the run waited up to 90 minutes, did nothing and ended green.  
+Now: It stops at once with a red sign.  
+Where: `tools/shadow-run.js`
+
+**#85 A dry run sends nothing**  
+Before: The page saved and sent picks by itself during a dry run.  
+Now: Nothing that is sent leaves the page.  
+Where: `tools/shadow-run.js`

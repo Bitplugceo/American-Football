@@ -13,7 +13,7 @@ S.forget(); r = await play([1, 2, 3, 4].map((i) => leg(i, true)).concat([5, 6].m
 S.forget(); r = await play(many(3), [1, 2, 3]); ok("nothing is taken: SportyBet's own words, and every game named", /no market there/.test(r.error) && r.out.length === 3, r);
 S.forget(); r = await play(many(1), [1]); ok("a slip of one", /no market/.test(r.error) && r.asked === 1 && r.out.length === 1, r);
 S.forget(); r = await play(many(8), [8], { stop: 3 }); ok("SportyBet asks for a pause in the middle: what was taken is booked, the rest is named", r.code === "C2" && r.legs.length === 4 && r.out.length === 4 && r.asked === 3, r);
-S.forget(); r = await play(many(8), [], { stop: 1 }); ok("a pause at the first question is told, nothing is searched", r.error === "pause" && r.asked === 1, r);
+S.forget(); r = await play(many(8), [], { stop: 1 }); ok("a pause at the first question is told, nothing is searched", /slow down/.test(r.error) && r.asked === 1, r);
 S.forget(); r = await play(many(3), [], { dropped: [{ eventId: "sr:match:2" }] }); ok("a game without a SportyBet number is not counted as booked", r.ids.join() === "1,3" && /game 2 .*no number/.test(r.out.join()), r);
 ok("what counts as a refusal", S.refused({ ok: false, bizCode: 1, reason: "upstream_rejected" }, 422) && !S.refused({ ok: false, error: "gate_unavailable" }, 503) && !S.refused(null, 500) && !S.refused({ ok: false, error: "locked" }, 401) && S.refused({ ok: false, error: "no_sportybet_id" }, 422));
 /* the line has moved: the game is booked on the bookmaker's line of now */
@@ -36,4 +36,12 @@ S.forget(); r = await slip(6, [2], [162.5]); ok("the second line is tried when t
 S.forget(); r = await slip(6, [2], []); ok("no line is taken: that game alone stays out", r.legs.length === 5 && r.out.length === 1 && /^H2/.test(r.out[0]), r);
 S.forget(); r = await slip(1, [1], [163.5]); ok("a slip of one with a moved line", r.legs && r.legs.length === 1 && r.taken[0] === "H1:163.5", r);
 S.forget(); r = await slip(30, [1, 2, 3, 4, 5, 6, 7, 8], [163.5]); ok("many moved lines: never more questions than allowed, every game booked or named", r.asked <= S.MAX && r.legs.length + r.out.length === 30, [r.asked, r.legs.length, r.out.length]);
+/* one code holds at most 50 games; the reason of a stop in plain words, the same in every engine; an answer that never came */
+S.forget(); r = await play(many(50), []); ok("50 games are one code", r.asked === 1 && r.legs.length === 50, r.asked);
+S.forget(); r = await play(many(51), []); ok("51 games: nothing is sent, and the way out is named", r.asked === 0 && /at most 50 games.*Split into codes.*51/.test(r.error), r);
+const words = [[{ error: "rate_limited", reason: "gate_cap" }, /own daily limit.*midnight UTC/], [{ error: "rate_limited", reason: "cooldown", detail: "daily SportyBet request ceiling (400) reached" }, /own daily limit/], [{ error: "rate_limited", reason: "gate_busy", retryAt: Date.now() + 9e4 }, /requests are waiting; try again after \d/], [{ error: "rate_limited", reason: "busy", retryAfter: 5 }, /requests are waiting/],
+  [{ error: "rate_limited", reason: "gate_paused", retryAt: Date.now() + 9e5 }, /asked us to slow down; try again after/], [{ error: "rate_limited", reason: "upstream_19411", bizCode: 19411 }, /asked us to slow down/], [{ error: "locked" }, /^PIN required/], [{ error: "selections_must_be_1_to_50" }, /at most 50 games/], [{ error: "invalid event data", bizCode: 19000 }, /^$/], [null, /^$/]];
+words.forEach(([js, re]) => ok("words for " + JSON.stringify(js), re.test(S.say(js, 429)), S.say(js, 429)));
+ok("the plain words are the error", /own daily limit/.test(S.no("rate_limited", { error: "rate_limited", reason: "gate_cap" }, 429).message) && S.no("no market there", { error: "x", bizCode: 1 }, 422).message === "no market there");
+for (const e of [Object.assign(new Error("signal is aborted without reason"), { name: "AbortError" }), new Error("Line feed request timed out (45s) - check your connection")]) { S.forget(); const got = await S.run(many(2), { name: (v) => "game " + v.i, send: async () => { throw e; } }).catch((x) => x.message); ok("no answer in time says that the code is not known", /did not answer in time.*not known whether/.test(got), got); }
 console.log("slip with a refused game: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

@@ -7,14 +7,27 @@
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again";
+  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
+    LIMIT = 50, FULL = "one code holds at most " + LIMIT + " games. Use Split into codes; nothing was sent";
   /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
   function refused(js, status) {
     if (!js || js.ok === true) return false; if (js.error === "no_sportybet_id") return true;
     if (js.bizCode == null || Number(js.bizCode) === 19411 || Number(js.bizCode) === 10000 || status === 429) return false;
     return !/^(rate_limited|auth_required|stake_limit)$/.test(String(js.reason || ""));
   }
-  function no(message, js, status) { var e = new Error(message); e.refused = refused(js, status); return e; }
+  function no(message, js, status) { var e = new Error(say(js, status) || message); e.refused = refused(js, status); return e; }
+  /* the server's reason in plain words, the same in every engine: who stopped the booking and when it goes on */
+  function say(js, status) {
+    if (!js || js.ok === true) return ""; var e = String(js.error || ""), r = String(js.reason || ""), s = Number(js.retryAfter), at = Number(js.retryAt) || Date.parse(js.retryAt) || (s > 0 ? Date.now() + s * 1e3 : 0);
+    var when = at > Date.now() ? " after " + new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : " in a minute";
+    if (e === "locked") return "PIN required: unlock the engine, then book again";
+    if (/_must_be_1_to_/.test(e)) return FULL;
+    if (/^(gate_)?cap$/.test(r) || /request ceiling/.test(String(js.detail || js.message || ""))) return "the engine's own daily limit for SportyBet is reached; booking works again after midnight UTC. Nothing was sent";
+    if (/^(gate_)?busy$/.test(r)) return "many SportyBet requests are waiting; try again" + when + ". Nothing was sent";
+    return e === "rate_limited" ? "SportyBet asked us to slow down; try again" + when + ". No code was made" : "";
+  }
+  /* the page stopped waiting: the server may have made the code all the same */
+  function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
   function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
   function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
   /* === the line has moved === */
@@ -73,10 +86,11 @@
     var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     if (!legs.length) throw new Error("SportyBet does not take any of these selections now");
+    if (legs.length > LIMIT) throw new Error(FULL + " (this slip has " + legs.length + ")");
     var ask = async function (part) {
       tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
       try { var r = await o.send(part); r = r && r.code ? r : { code: r }; best = { code: String(r.code), legs: part, dropped: r.dropped || [] }; return true; }
-      catch (e) { if (!e || e.refused !== true) throw e; first = first || e; return false; }
+      catch (e) { if (!e || e.refused !== true) throw noAnswer(e); first = first || e; return false; }
     };
     if (!await ask(legs)) {
       var not = function (l) { return function (v) { return l.indexOf(v) < 0; }; }, sure = legs.filter(function (v) { return !!(o.sure && o.sure(v)); }), found = [], good = [], late = false;
@@ -109,6 +123,6 @@
     var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
     return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
-  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, MAX: MAX, forget: function () { bad.clear(); } };
+  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
 });
 /* === SLIP-BOOK END === */

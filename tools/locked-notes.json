@@ -771,5 +771,166 @@
   "has": [
    "Number(b.eventDate) - Number(a.eventDate)"
   ]
+ },
+ {
+  "n": 70,
+  "title": "One wording for a booking that stops",
+  "was": "A daily limit of the engine itself and a full queue were told as SportyBet's fault or as a raw code, and a late answer as a text of the browser.",
+  "now": "The reason is told in plain words from one shared place, the same in every engine; a late answer says that the code is not known.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "function say(js, status)",
+   "function noAnswer(e)"
+  ]
+ },
+ {
+  "n": 71,
+  "title": "One code holds at most 50 games",
+  "was": "A slip of more than 50 games failed with a raw code after all games had been checked.",
+  "now": "The page says so before anything is sent and names Split into codes.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "if (legs.length > LIMIT)"
+  ]
+ },
+ {
+  "n": 72,
+  "title": "One booking at a time",
+  "was": "The Book button was made anew when the list changed, so a second tap could book the same slip twice.",
+  "now": "The running booking is remembered, not the button.",
+  "file": "index.html",
+  "has": [
+   "if (ctx.bookBusy)"
+  ]
+ },
+ {
+  "n": 73,
+  "title": "The refresh button tells the truth",
+  "was": "Without a connection it loaded the old copy again without a word.",
+  "now": "It stays on the page and says that the newest version could not be fetched.",
+  "file": "index.html",
+  "has": [
+   "if (!got) { btn.disabled = false;"
+  ]
+ },
+ {
+  "n": 74,
+  "title": "Every window keeps its place",
+  "was": "After a window over another one was closed, the one below jumped to the top.",
+  "now": "Each window comes back at the place where it was left.",
+  "file": "index.html",
+  "has": [
+   "yOf = new WeakMap()"
+  ]
+ },
+ {
+  "n": 75,
+  "title": "Tomorrow can be tapped",
+  "was": "The day menu of Auto Parlay lay behind the status line.",
+  "now": "The bar with the menu lies above it.",
+  "file": "index.html",
+  "has": [
+   "#apToolbar.v4-stick{z-index:21!important}"
+  ]
+ },
+ {
+  "n": 76,
+  "title": "CUSTOM has room",
+  "was": "CUSTOM stood so close under the button above it that a tap pressed that one.",
+  "now": "There is room around it.",
+  "file": "index.html",
+  "has": [
+   "cursor:pointer; margin-top:8px; padding:8px 6px;"
+  ]
+ },
+ {
+  "n": 77,
+  "title": "No style that nothing uses",
+  "was": "Styles of parts that are gone were loaded by every phone.",
+  "now": "They are deleted, and a test looks for new ones.",
+  "file": "tests/windows-page.test.mjs",
+  "has": [
+   "no style that nothing uses"
+  ]
+ },
+ {
+  "n": 78,
+  "title": "No test can fail unseen",
+  "was": "Tests joined with && in the middle of a script could fail while the run stayed green.",
+  "now": "Every test stands on a line of its own, and a test looks for joined ones.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "no line of a workflow joins tests with &&"
+  ]
+ },
+ {
+  "n": 79,
+  "title": "The hourly backup run comes when it is needed",
+  "was": "When GitHub answered its question with an error, the backup run stayed away.",
+  "now": "No answer counts as nobody running, and it works.",
+  "file": ".github/workflows/clock.yml",
+  "has": [
+   "| length') || N=0"
+  ]
+ },
+ {
+  "n": 80,
+  "title": "The log and the red button tell crashes from small failures",
+  "was": "The same error a second time did not switch the red button on, crashes had no mark and small failures were marked as errors.",
+  "now": "Every failed run is red, crashes are errors, small failures are warnings.",
+  "file": "index.html",
+  "has": [
+   "setEngineAlert(true); if (g_issues[0]",
+   "breakdown|unhandled"
+  ]
+ },
+ {
+  "n": 81,
+  "title": "The slip gets everything it needs to know of a pick",
+  "was": "A new pick reached Auto Parlay without its data quality, in tennis also without the own number and the limit of the 60% rule.",
+  "now": "They go along with every pick.",
+  "file": "index.html",
+  "has": ["reach: p.reach || null, dq: p.dq || undefined };"]
+ },
+ {
+  "n": 82,
+  "title": "The line history keeps every game",
+  "was": "A tournament with a slash in its name was taken for doubles, and lines after a new Cloudbet number were thrown away.",
+  "now": "Only a slash in the names of the players means doubles, and the history goes on under the new number.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "const blocked = (league, h, a)",
+   "function goOn(a, b)"
+  ]
+ },
+ {
+  "n": 83,
+  "title": "A pick keeps its newest line when the game changes its day",
+  "was": "Both copies were handed out and settled.",
+  "now": "The newest move counts, for the phones and for settling.",
+  "file": "worker/picks.js",
+  "has": [
+   "export const newerPick"
+  ]
+ },
+ {
+  "n": 84,
+  "title": "A background run that stays locked says so",
+  "was": "Without an unlock the run waited up to 90 minutes, did nothing and ended green.",
+  "now": "It stops at once with a red sign.",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "The worker is locked for this run"
+  ]
+ },
+ {
+  "n": 85,
+  "title": "A dry run sends nothing",
+  "was": "The page saved and sent picks by itself during a dry run.",
+  "now": "Nothing that is sent leaves the page.",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "a dry run only reads"
+  ]
  }
 ]

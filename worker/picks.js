@@ -88,6 +88,9 @@ export async function picksPost(request, env) {
   if (byDay.size) await update(env, "picks/users.json", { users: {} }, (u) => { u.users = u.users || {}; u.users[user] = Date.now(); return u; });
   return { status: 200, body: { ok: true, added, updated, kept, refused: bad } };
 }
+/* Design: a game moved to another day leaves its pick in two files. A result counts first, then a deletion, then the newest move, then the time of storing */
+export const newerPick = (a, b) => ((Number(a.settled) > 0) - (Number(b.settled) > 0) || (Number(a.del) > 0) - (Number(b.del) > 0) || (Number(a.p && a.p.moved) || 0) - (Number(b.p && b.p.moved) || 0) || (Number(a.at) || 0) - (Number(b.at) || 0)) >= 0;
+const newestOf = (docs) => { const out = new Map(); docs.forEach((doc) => Object.entries(doc && doc.rows || {}).forEach(([sig, r]) => { const ex = out.get(sig); if (!ex || newerPick(r, ex)) out.set(sig, r); })); return out; };
 export async function picksGet(request, url, env) {
   const user = await userOf(request), now = Date.now();
   const since = Math.max(now - 35 * DAY, Number(url.searchParams.get("since")) || now - 30 * DAY);
@@ -95,8 +98,9 @@ export async function picksGet(request, url, env) {
   /* Design: football is picked up to a week before the game, so the coming ten days are handed out too */
   const days = []; for (let t = since - DAY; t <= now + 10 * DAY; t += DAY) days.push(dayOf(t));
   const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
+  const newest = newestOf(docs);
   for (const doc of docs) {
-    Object.values(doc && doc.rows || {}).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
+    Object.entries(doc && doc.rows || {}).filter(([sig, r]) => newest.get(sig) === r).map((x) => x[1]).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
       src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.dq ? { dq: r.p.dq } : {}, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
   return { status: 200, body: { ok: true, n: rows.length, rows, deleted } };
@@ -109,9 +113,14 @@ export async function settlePicks(env, now) {
   const out = { users: users.length, checked: 0, settled: 0, void: 0, waiting: 0, notify: [] };
   const finalOf = finalsLookup(env);
   for (const user of users) {
+    /* the coming days are read only when a day behind holds something open: a game moved forward has its newer copy there */
+    const days = Array.from({ length: SETTLE_DAYS }, (_, i) => dayOf(now - i * DAY)), docs = []; for (const d of days) docs.push((await getJson(env, key(user, d), null)).value);
+    const late = (r) => r.status === "pending" && r.p && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS, some = docs.some((doc) => Object.values(doc && doc.rows || {}).some(late));
+    const ahead = []; if (some) for (let i = 1; i <= 7; i++) ahead.push((await getJson(env, key(user, dayOf(now + i * DAY)), null)).value);
+    const newest = newestOf(docs.concat(ahead));
     for (let i = 0; i < SETTLE_DAYS; i++) {
-      const d = dayOf(now - i * DAY), doc = (await getJson(env, key(user, d), null)).value;
-      const pend = Object.values(doc && doc.rows || {}).filter((r) => r.status === "pending" && r.p && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
+      const d = days[i], doc = docs[i];
+      const pend = Object.entries(doc && doc.rows || {}).filter(([sig, r]) => newest.get(sig) === r).map((x) => x[1]).filter((r) => r.status === "pending" && r.p && r.p.off !== true && Number(r.p.eventDate) < now - SETTLE_AFTER_MS);
       if (!pend.length) continue;
       const got = new Map();
       for (const r of pend) {

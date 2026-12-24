@@ -23,6 +23,8 @@ function serve() {
 (async () => {
   const srv = await serve(); const port = srv.address().port;
   const browser = await chromium.launch(); const page = await browser.newPage();
+  /* a dry run only reads: the page saves by itself, so nothing that is sent leaves this machine */
+  if (DRY) await page.route(/workers\.dev/, (r) => (r.request().method() === "POST" ? r.abort() : r.fallback()));
   const errors = []; page.on("pageerror", (e) => errors.push(String(e && e.message || e)));
   const wk = { n: 0, by: {} }; let sportyDirect = 0;
   page.on("request", (q) => {
@@ -36,6 +38,8 @@ function serve() {
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
   let cacheHits = 0;
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
+  /* Design: a page that stays locked answers nothing: every request would wait for the PIN and the run would end green without a game. It stops at once with a red sign */
+  if (await page.evaluate(() => { const L = window.__engineLock; return !!L && L.mode() !== "legacy" && !L.token(); })) { console.log("::error::The worker is locked for this run, so no game can be predicted."); await browser.close(); srv.close(); process.exit(1); }
 
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);

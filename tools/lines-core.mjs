@@ -6,6 +6,15 @@
      mv: every move [time, main line, its chance, line where the bookmaker sees 50%, 0 open 1 closed 2 without a price]
      s: when the bookmaker looked at the game, in minutes, each as the difference to the one before */
 import * as S from "../worker/lines-sport.js"; import * as N from "./lines-names.mjs";
+/* a slash in the name of a competition ("Europe/Africa") does not mean doubles, only one in the names of the players does */
+const blocked = (league, h, a) => S.BLOCKED.test(league.join(" ").replace(/\//g, " ") + " " + h + " " + a);
+/* a new Cloudbet number for the same game: the later record goes on where the earlier one ended */
+const firstLook = (b) => ((b.s || [])[0] || 0) * 60e3;
+function goOn(a, b) {
+  const m = Object.assign({}, a.m), end = (a.s || []).reduce((x, y) => x + y, 0);
+  for (const k of Object.keys(b.m || {})) { const x = m[k], y = b.m[k]; m[k] = x ? { p: x.p || y.p, o: x.p || !y.p ? x.o || y.o : y.o, c: y.p || !x.p ? y.c || x.c : x.c, mv: x.mv.concat(y.mv) } : y; }
+  return Object.assign({}, a, b, { m, rev: b.rev, first: a.first || b.first, last: b.last || a.last, n: (a.n || 0) + (b.n || 0), s: (a.s || []).concat(b.s[0] - end, b.s.slice(1)) });
+}
 export const MAIN = 1, CLOSED = 2, NO_PRICE = 4; /* no price: the bookmaker shows the line but takes no bet on it yet */
 const HOUR = 3600e3; export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -33,7 +42,7 @@ export function packSporty(body, page, at) {
   const d = body && body.data, tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []), g = [];
   for (const t of tours) for (const e of t.events || []) {
     const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {}, league = String(tour.name || t.name || ""), country = String(c.name || t.categoryName || ""), start = Number(e.estimateStartTime), id = number(e.eventId), h = String(e.homeTeamName || ""), a = String(e.awayTeamName || "");
-    if (!id || !(start > at) || Number(e.status) !== 0 || S.BLOCKED.test([country, league, h, a].join(" "))) continue;
+    if (!id || !(start > at) || Number(e.status) !== 0 || blocked([country, league], h, a)) continue;
     const m = sportyMarkets(e.markets); if (!Object.keys(m).length) continue;
     g.push({ i: id, t: start, h, a, hi: number(e.homeTeamId), ai: number(e.awayTeamId), l: league, li: number(tour.id || t.id), c: country, m });
   }
@@ -45,7 +54,7 @@ export function packCloudbet(answer, at) {
   const g = [], prefix = S.CLOUDBET + ".";
   for (const c of (answer && answer.competitions) || []) for (const e of (c && c.events) || []) {
     const name = (x) => String((x && x.name) || "").trim(), start = Date.parse(e.cutoffTime || e.startTime), h = name(e.home), a = name(e.away), m = {};
-    if (!(e.id > 0) || !h || !a || !(start > at) || S.BLOCKED.test([c.name, c.key, h, a].join(" "))) continue;
+    if (!(e.id > 0) || !h || !a || !(start > at) || blocked([c.name, c.key], h, a)) continue;
     for (const full of Object.keys(e.markets || {})) {
       const rule = S.CLOUD[full.startsWith(prefix) ? full.slice(prefix.length) : full]; if (!rule) continue;
       for (const [sub, box] of Object.entries((e.markets[full] && e.markets[full].submarkets) || {})) {
@@ -72,7 +81,7 @@ export function packCloudbet(answer, at) {
 export function packScores(js, day, at) {
   const g = [], data = js && js.doc && js.doc[0] && js.doc[0].data, cats = (data && data.sport && data.sport.realcategories) || [], team = (x) => { x = x || {}; return [String(x.name || ""), String(x.mediumname || ""), String(x.nickname || ""), String(x.abbr || "")]; }, pair = (x) => (x && whole(x.home) && whole(x.away) ? [Number(x.home), Number(x.away)] : undefined);
   for (const c of cats) for (const t of c.tournaments || []) for (const m of t.matches || []) {
-    if (!m || !m._id || !m.teams || !m.teams.home || !m.teams.away || S.BLOCKED.test([c.name, t.name, m.teams.home.name, m.teams.away.name].join(" "))) continue;
+    if (!m || !m._id || !m.teams || !m.teams.home || !m.teams.away || blocked([c.name, t.name], m.teams.home.name, m.teams.away.name)) continue;
     const p = m.periods || {}, per = []; for (let i = 1; i <= 9; i++) { const x = pair(p["p" + i]); if (!x) break; per.push(x); }
     g.push({ i: Number(m._id), t: Number(m._dt && m._dt.uts) * 1000 || 0, h: team(m.teams.home), a: team(m.teams.away), hi: number(m.teams.home.uid), ai: number(m.teams.away.uid), l: String(t.name || ""), li: t._utid != null ? Number(t._utid) : null,
       si: t.seasonid != null ? Number(t.seasonid) : m._seasonid != null ? Number(m._seasonid) : null, c: String(c.name || ""), w: /women|femen|femin|damen|ladies|\bw\b/i.test([c.name, t.name].join(" ")) ? 1 : undefined,
@@ -160,7 +169,7 @@ export function joinCloudbet(st, known = {}) {
     if (!own.startsWith("cb")) continue;
     const g = games[own], num = String(known[own.slice(2)] || ""), sure = num && st.at.has(num) ? num : "", pool = sure ? list(st.at.get(sure)).filter((x) => x.id === sure) : [dayOf(g.t - 6 * HOUR), day, dayOf(g.t + 6 * HOUR)].filter((d, k, a) => a.indexOf(d) === k).flatMap(list);
     const hit = N.findGame(pool, g, !!sure); if (!hit) { open++; missing.push(N.nearest ? Object.assign({ near: N.nearest(pool, g) }, g) : g); continue; }
-    const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb; if (!to.cb || (to.cb.n || 0) < (book.n || 0)) to.cb = book;
+    const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb; if (to.cb && firstLook(book) > (to.cb.seen || 0)) to.cb = goOn(to.cb, book); else if (!to.cb || (to.cb.n || 0) < (book.n || 0)) to.cb = book;
     st.alias.set(own, id); st.changed.add(st.at.get(id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
   }
   return { joined, open, missing };
