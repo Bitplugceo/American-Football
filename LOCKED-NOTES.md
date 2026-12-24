@@ -203,3 +203,33 @@ Where: `index.html`
 Before: The 60% of the meetings and of the last ten games were counted only on the line of the prediction. When the line moved, the pick or the booked leg went to the new line without asking whether the 60% still hold there.  
 Now: Every prediction keeps how far its line may move before the 60% break, for both sides, and it is saved with it. On every move the pick is checked at once: past that line it is NO PLAY, and it comes back when the line does. A leg is booked on another line only while the 60% hold there. A harder line that nobody has counted is not played. In Normal nothing is stopped by it.  
 Where: `index.html`
+
+**#41 A complete, correct PIN unlocks by itself**  
+Before: After the PIN was typed, the Unlock button always had to be pressed.  
+Now: The page unlocks by itself as soon as the complete, correct PIN is typed. The Unlock button is still there and works as before. A device learns only how LONG the PIN is, never the PIN, so the first unlock on a device is by the button. After two wrong tries by itself the length is forgotten and the button is asked for again.  
+Where: `index.html`
+
+**#42 The home page and the log are the same as in the other engines**  
+Before: The home page had a Today and Tomorrow bar above the league and other titles, and the log had buttons that no other engine has.  
+Now: The page starts with the league, like the other engines, and the match list appears once a league is chosen. The titles are "Team A - Overall" and "Team B - Overall" until a match is chosen. The log has the same buttons as the others.  
+Where: `index.html`
+
+**#43 The DQ badge in Tracked Picks and in Auto Parlay**  
+Before: This engine had no DQ badge at all.  
+Now: Every pick carries DQ H, M or L in Tracked Picks and in every Auto Parlay row, main and backup, with the same rule in all four engines (shared/data-quality.js): how many recent games of both sides there were to look at, and whether they met before. It is saved with the prediction.  
+Where: `index.html`
+
+**#44 A tap on the match name opens its full prediction page**  
+Before: The match name in Auto Parlay and in Tracked Picks was plain text; to see the full prediction, the league and the match had to be looked up by hand.  
+Now: A tap on the match name opens the match on the home page and predicts it, with the output table and everything (shared/match-open.js, the same in all four engines). A running Auto Parlay is paused first and says so. A match that has started, or is not in the list any more, is told in plain words.  
+Where: `index.html`
+
+**#45 Edge Lab, backup, restore, CSV and the full Learning page**  
+Before: Basketball and ice hockey had an Edge Lab, a backup with a way back, a CSV and a Learning page to download; this engine had none of them, and its Learning page did not say what is live now.  
+Now: The same Edge Lab is here (shared/edge-lab.js): closing lines, records, calibration, automatic pause, line moves, data quality and tools. The Learning page has "What is live now", backup and restore, engine health, settlement coverage and a download. Restoring only adds, it erases nothing, and a file of another engine is refused.  
+Where: `index.html`
+
+**#46 The rule "a fix for one is a fix for all" stands in the repository**  
+Before: The owner's rule stood nowhere in the repository, so every new model had to be told again.  
+Now: CLAUDE.md and AGENTS.md (the same text) are read first by every model: a fix for one engine is a fix for all four, unless it is personal to that engine alone; what is locked stays locked; how work is finished.  
+Where: `CLAUDE.md`

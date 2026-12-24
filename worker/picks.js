@@ -1,4 +1,5 @@
 import { getJson, update, list } from "./store.js";
+import { cleanDq } from "./learn.js";
 import { verdict, finalsLookup, AF_MARKETS, MARKET_IDS, SIDES } from "./settle.js";
 import { pushItemOf } from "./push.js";
 
@@ -27,7 +28,7 @@ export function cleanPick(p) {
     src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 60), grade: String(p.grade || "").slice(0, 8),
     proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
     prob: Number(p.prob) > 0 && Number(p.prob) < 1 ? Number(p.prob) : null, mid: p.midLine != null && Number.isFinite(Number(p.midLine)) ? Number(p.midLine) : null,
-    mv: String(p.mv || "").slice(0, 40), created: Number(p.createdAt) > 0 ? Number(p.createdAt) : Date.now(), ...movedOf(p, line) } };
+    mv: String(p.mv || "").slice(0, 40), created: Number(p.createdAt) > 0 ? Number(p.createdAt) : Date.now(), ...(cleanDq(p.dq) ? { dq: cleanDq(p.dq) } : {}), ...movedOf(p, line) } };
 }
 /* Design: a pick moves with the bookmaker's line until the game starts, or is NO PLAY. open: the first line, off: NO PLAY now, offLine: the line it was taken off at */
 function movedOf(p, line) {
@@ -74,7 +75,7 @@ export async function picksGet(request, url, env) {
   const docs = []; for (let i = 0; i < days.length; i += 12) docs.push(...await Promise.all(days.slice(i, i + 12).map((d) => getJson(env, key(user, d), null).then((x) => x.value))));
   for (const doc of docs) {
     Object.values(doc && doc.rows || {}).forEach((r) => { if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
-      src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
+      src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.dq ? { dq: r.p.dq } : {}, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
   return { status: 200, body: { ok: true, n: rows.length, rows } };
 }

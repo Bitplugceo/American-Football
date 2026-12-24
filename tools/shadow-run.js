@@ -9,7 +9,7 @@ const untilOf = (now) => Math.min(now + HORIZON_H * 3600e3, (Math.floor((now + 3
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another such fix this time is set to the moment of that fix. */
-const FIXED_AT_MS = Date.UTC(2026, 11, 24, 0, 12);
+const FIXED_AT_MS = Date.UTC(2026, 11, 24, 1, 5);
 function serve() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {

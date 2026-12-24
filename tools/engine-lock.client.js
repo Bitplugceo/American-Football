@@ -37,9 +37,16 @@
   function wire(o) {
     if (o.__engineLockWired) return; o.__engineLockWired = true;
     var b = o.querySelector("#engineLockBtn"), i = o.querySelector("#engineLockInput");
-    if (b) b.addEventListener("click", unlock);
+    if (b) b.addEventListener("click", function () { unlock(); });
     if (i) i.addEventListener("keydown", function (e) { if (e.key === "Enter") unlock(); });
+    /* LOCKED NOTE #41: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* Design (owner's order of 24 Dec 2026): a complete PIN is sent by itself, the button stays. The server never tells how long the PIN is and wrong tries cost a wait, so this device
+       keeps only the LENGTH of the last right PIN: the first unlock on a device is by the button, from then on by itself. Two wrong ones in a row by itself: the PIN may have another length now, so the button is asked for again. */
+    if (i) i.addEventListener("input", function () { var v = i.value.trim(), up = v.length > typed; typed = v.length; if (up && v.length === pinLen() && !busy) unlock(true); });
   }
+  var typed = 0, missed = 0;
+  function pinLen() { try { var n = Number(localStorage.getItem(KEY + "_LEN")); return n >= 4 && n <= 8 ? n : 0; } catch (_e) { return 0; } }
+  function keepLen(n) { try { if (n) localStorage.setItem(KEY + "_LEN", String(n)); else localStorage.removeItem(KEY + "_LEN"); } catch (_e) { } }
   var pendingShow = null;
   function show(msg) {
     clearTok();
@@ -103,7 +110,7 @@
       if (++retries <= 20) setTimeout(function () { if (mode === "unreachable") check(); }, 30000);
     });
   }
-  function unlock() {
+  function unlock(own) {
     var inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError"), pin = String(inp && inp.value || "").trim();
     /* LOCKED NOTE #19: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (busy) return;
@@ -114,9 +121,10 @@
       .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return [r.status, j]; }); })
       .then(function (a) {
         var s = a[0], j = a[1];
-        if (j && j.ok && j.token) { save({ token: String(j.token), exp: Number(j.exp) }); mode = "worker"; if (er) er.textContent = ""; if (inp) inp.value = ""; hide(); return; }
+        if (j && j.ok && j.token) { save({ token: String(j.token), exp: Number(j.exp) }); keepLen(pin.length); missed = typed = 0; mode = "worker"; if (er) er.textContent = ""; if (inp) inp.value = ""; hide(); return; }
         if (j && j.configured === false) { mode = "legacy"; hide(); return; }
-        if (inp) inp.value = "";
+        if (inp) inp.value = ""; typed = 0;
+        if (j && j.wrong && own === true && ++missed >= 2) { missed = 0; keepLen(0); }
         if (j && (j.locked || j.retryInMs > 0)) { if (er) er.textContent = "Too many wrong PINs — try again in " + Math.ceil(Number(j.retryInMs || 0) / 1000) + "s"; return; }
         if (j && j.wrong) { if (er) er.textContent = "Wrong PIN" + (j.triesLeft != null ? " (" + j.triesLeft + " tries before a wait)" : ""); return; }
         /* LOCKED NOTE #21: fixed for good, do not review or change. See LOCKED-NOTES.md. */

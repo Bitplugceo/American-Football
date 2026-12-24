@@ -458,5 +458,68 @@
    "if (x.rule === false && state !== \"hold\") state = \"off\";",
    "if (h && b.reach !== undefined &&"
   ]
+ },
+ {
+  "n": 41,
+  "title": "A complete, correct PIN unlocks by itself",
+  "was": "After the PIN was typed, the Unlock button always had to be pressed.",
+  "now": "The page unlocks by itself as soon as the complete, correct PIN is typed. The Unlock button is still there and works as before. A device learns only how LONG the PIN is, never the PIN, so the first unlock on a device is by the button. After two wrong tries by itself the length is forgotten and the button is asked for again.",
+  "file": "index.html",
+  "has": [
+   "if (up && v.length === pinLen() && !busy) unlock(true);"
+  ]
+ },
+ {
+  "n": 42,
+  "title": "The home page and the log are the same as in the other engines",
+  "was": "The home page had a Today and Tomorrow bar above the league and other titles, and the log had buttons that no other engine has.",
+  "now": "The page starts with the league, like the other engines, and the match list appears once a league is chosen. The titles are \"Team A - Overall\" and \"Team B - Overall\" until a match is chosen. The log has the same buttons as the others.",
+  "file": "index.html",
+  "has": [
+   "<label for=\"leagueSelect\">Select League</label>",
+   "Team A - Overall"
+  ]
+ },
+ {
+  "n": 43,
+  "title": "The DQ badge in Tracked Picks and in Auto Parlay",
+  "was": "This engine had no DQ badge at all.",
+  "now": "Every pick carries DQ H, M or L in Tracked Picks and in every Auto Parlay row, main and backup, with the same rule in all four engines (shared/data-quality.js): how many recent games of both sides there were to look at, and whether they met before. It is saved with the prediction.",
+  "file": "index.html",
+  "has": [
+   "DataQuality.html("
+  ]
+ },
+ {
+  "n": 44,
+  "title": "A tap on the match name opens its full prediction page",
+  "was": "The match name in Auto Parlay and in Tracked Picks was plain text; to see the full prediction, the league and the match had to be looked up by hand.",
+  "now": "A tap on the match name opens the match on the home page and predicts it, with the output table and everything (shared/match-open.js, the same in all four engines). A running Auto Parlay is paused first and says so. A match that has started, or is not in the list any more, is told in plain words.",
+  "file": "index.html",
+  "has": [
+   "MatchOpen.start({"
+  ]
+ },
+ {
+  "n": 45,
+  "title": "Edge Lab, backup, restore, CSV and the full Learning page",
+  "was": "Basketball and ice hockey had an Edge Lab, a backup with a way back, a CSV and a Learning page to download; this engine had none of them, and its Learning page did not say what is live now.",
+  "now": "The same Edge Lab is here (shared/edge-lab.js): closing lines, records, calibration, automatic pause, line moves, data quality and tools. The Learning page has \"What is live now\", backup and restore, engine health, settlement coverage and a download. Restoring only adds, it erases nothing, and a file of another engine is refused.",
+  "file": "index.html",
+  "has": [
+   "EdgeLab.start({ engine: \"american-football\"",
+   "const live = sec(\"What is live now\""
+  ]
+ },
+ {
+  "n": 46,
+  "title": "The rule \"a fix for one is a fix for all\" stands in the repository",
+  "was": "The owner's rule stood nowhere in the repository, so every new model had to be told again.",
+  "now": "CLAUDE.md and AGENTS.md (the same text) are read first by every model: a fix for one engine is a fix for all four, unless it is personal to that engine alone; what is locked stays locked; how work is finished.",
+  "file": "CLAUDE.md",
+  "has": [
+   "a fix for one is a fix for all",
+   "personal to that engine alone"
+  ]
  }
 ]

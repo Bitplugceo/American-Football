@@ -34,7 +34,7 @@ jobs:
       - name: Line history (both bookmakers, final scores, clock)
         run: node tests/lines.test.mjs
       - name: Past seasons and the backtest
-        run: node tests/season-store.test.mjs && node tests/settings.test.mjs && node tests/meetings-rule.test.mjs && node tests/reach.test.mjs && node tests/past-lines.test.mjs && node tests/honest.test.mjs && node tests/room.test.mjs && node tests/brain-open.test.mjs && node tests/brain-watch.test.mjs && node tests/slip-book.test.mjs && node tests/players.test.mjs && node tests/own.test.mjs && node tests/money.test.mjs
+        run: node tests/season-store.test.mjs && node tests/settings.test.mjs && node tests/meetings-rule.test.mjs && node tests/reach.test.mjs && node tests/past-lines.test.mjs && node tests/honest.test.mjs && node tests/room.test.mjs && node tests/brain-open.test.mjs && node tests/brain-watch.test.mjs && node tests/slip-book.test.mjs && node tests/players.test.mjs && node tests/own.test.mjs && node tests/money.test.mjs && node tests/owner-rules.test.mjs && node tests/locked-notes.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
@@ -53,5 +53,6 @@ jobs:
           node tests/buffer-line.test.mjs
           node tests/results-view.test.mjs
           node tests/early-settle-page.test.mjs && node tests/one-pick-page.test.mjs && node tests/meetings-all-page.test.mjs && node tests/raid-page.test.mjs && node tests/lock-ended-page.test.mjs && node tests/ratings-page.test.mjs
+          node tests/pin-own-page.test.mjs && node tests/match-open-page.test.mjs && node tests/edge-lab-page.test.mjs
       - name: A full phone storage costs nothing (and the page tests once more on a full phone)
         run: node tests/full-phone-page.test.mjs

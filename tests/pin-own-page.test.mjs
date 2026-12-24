@@ -1,0 +1,22 @@
+/* A complete and right PIN opens the engine by itself; the Unlock button stays (owner's order of 24 Dec 2026). The real page, a made-up server. The same test in all four engines. */
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
+const { chromium } = createRequire(import.meta.url)("playwright"), html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), "utf8");
+const KEY = (/LOCK_TOKEN_KEY = "([^"]+)"/.exec(html) || /ENGINE_LOCK_CFG = \{[^}]*key: "([^"]+)"/.exec(html))[1]; let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
+const srv = http.createServer((q, r) => { r.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); r.end(html); }); await new Promise((f) => srv.listen(0, "127.0.0.1", f)); const home = "http://127.0.0.1:" + srv.address().port + "/";
+const browser = await chromium.launch(), page = await browser.newPage(), H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }; let right = "135790", tries = [];
+await page.route("**/*", (r) => { const u = r.request().url(); if (u.startsWith(home)) return r.continue(); const j = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: H, body: JSON.stringify(o) });
+  if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: H }); if (u.includes("/lock/v1/check")) return j({ ok: true, configured: true, valid: /token=new/.test(u) });
+  if (u.includes("/lock/v1/unlock")) { const pin = JSON.parse(r.request().postData()).pin; tries.push(pin); return pin === right ? j({ ok: true, configured: true, token: "new", exp: Date.now() + 36e5 * 5 }) : j({ ok: false, configured: true, wrong: true, triesLeft: 3 }, 403); } return j({ ok: false }, 503); });
+const shown = () => page.evaluate(() => { const o = document.getElementById("engineLockOverlay"); return !!o && !o.classList.contains("hidden") && getComputedStyle(o).display !== "none"; });
+const lock = async () => { await page.evaluate((k) => localStorage.removeItem(k), KEY); await page.goto(home); await page.waitForTimeout(2500); tries = []; }, type = async (t) => { await page.type("#engineLockInput", t, { delay: 15 }); await page.waitForTimeout(500); };
+await page.goto(home); await lock(); ok("the PIN screen is up, with its button", (await shown()) && (await page.isVisible("#engineLockBtn")));
+await type(right); ok("the first time on a phone the length is not known: nothing is sent by itself", tries.length === 0 && (await shown()), tries);
+await page.click("#engineLockBtn"); await page.waitForTimeout(500); ok("the button opens it", tries.join() === right && !(await shown()), tries);
+ok("only the length is kept, never the PIN", await page.evaluate((a) => localStorage.getItem(a[0] + "_LEN") === "6" && !JSON.stringify(Object.assign({}, localStorage)).includes(a[1]), [KEY, right]));
+await lock(); await type("13579"); ok("not complete: nothing is sent", tries.length === 0, tries); await type("0"); ok("complete and right: it opens by itself, with one try", tries.join() === right && !(await shown()), tries);
+await lock(); await type("999999"); ok("complete and wrong: one try, the field is empty again", tries.length === 1 && (await shown()) && (await page.inputValue("#engineLockInput")) === "", tries);
+await type("1234567"); ok("a seventh digit sends nothing more", tries.length === 2, tries); await page.fill("#engineLockInput", ""); await type(right); ok("two wrong ones by itself: from now on the button is asked for again", tries.length === 2, tries);
+await page.click("#engineLockBtn"); await page.waitForTimeout(500); ok("and the button still opens it", !(await shown()));
+await lock(); await type("1357900"); await page.waitForTimeout(100); await page.evaluate(() => 0); ok("a longer entry was sent at the known length only", tries.length <= 1, tries);
+right = "2468"; await lock(); await page.fill("#engineLockInput", "2468"); await page.click("#engineLockBtn"); await page.waitForTimeout(500); ok("a PIN that was changed to four digits", !(await shown())); await lock(); await type("2468"); ok("opens by itself the next time", tries.join() === "2468" && !(await shown()), tries);
+await browser.close(); srv.close(); console.log("PIN by itself: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
