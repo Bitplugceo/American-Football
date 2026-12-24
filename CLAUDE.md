@@ -9,9 +9,9 @@ There are five engines, and they are one product:
 | Engine | Repository |
 |---|---|
 | Basketball | `Bitplugceo/TheBetCeo-Basketball` |
-| Ice hockey | `Bitplugceo/TheBetCeo-Ice-Hockey-` |
-| American football | `Bitplugceo/American-Football` |
-| Tennis | `Bitplugceo/Tennis` |
+| Ice hockey | `Bitplugceo/TheBetCeo-Ice-Hockey` |
+| American football | `Bitplugceo/TheBetCeo-American-Football` |
+| Tennis | `Bitplugceo/TheBetCeo-Tennis` |
 | Baseball | `Bitplugceo/TheBetCeo-Baseball` |
 
 This repository is **American football**.

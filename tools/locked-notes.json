@@ -557,5 +557,16 @@
    "Bitplugceo/TheBetCeo-Baseball",
    "There are five engines"
   ]
+ },
+ {
+  "n": 50,
+  "title": "The repository has a new name",
+  "was": "The repository was renamed, and GitHub sends no visitor on from the old page address. The server's second way to the app still read the old address, so an app on the home screen under the old name could get no new version.",
+  "now": "The server reads the new address, and the old one only while the new one does not have the file. So an app that was put on the home screen under the old name still gets its new versions. Basketball and baseball kept their names and do not need this.",
+  "file": "worker/af-worker.js",
+  "has": [
+   "appMirrorRoute(request, _mu, \"/TheBetCeo-American-Football/\", \"/American-Football/\")",
+   "if (r.status === 404 && before) r = await get(before);"
+  ]
  }
 ]

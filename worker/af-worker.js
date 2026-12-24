@@ -10,7 +10,7 @@ import { espnCron } from "./espn.js";
 import { linesTick, linesPage } from "./lines.js";
 import { pushRoute, pushSettled } from "./push.js";
 import { learnPost, settleLearn, tuneThresholds, thresholdsGet, savedPredictions, leagueTrustPass, leagueTrustGet } from "./learn.js";
-const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/American-Football/", watch: false };
+const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/TheBetCeo-American-Football/", watch: false };
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "af-worker-v1.0.0";
@@ -19,7 +19,7 @@ const json = (body, status) => new Response(JSON.stringify(body), { status: stat
 
 export default {
   async fetch(request, env, ctx) {
-    { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/American-Football/"); }
+    { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-American-Football/", "/American-Football/"); }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       { const u0 = new URL(request.url); const lr = await TT_LOCK.route(request, env, u0); if (lr) return lr;
@@ -73,7 +73,10 @@ async function ratingsRoute(request, env) {
 /* Design: The page is also served by this worker, so the Home Screen app updates without a VPN. */
 const APP_MIRROR_ORIGIN = "https://bitplugceo.github.io";
 const APP_MIRROR_TYPES = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json", webmanifest: "application/manifest+json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", svg: "image/svg+xml", css: "text/css; charset=utf-8" };
-async function appMirrorRoute(request, url, repoPath) {
+/* LOCKED NOTE #50: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: GitHub sends no visitor on from the page address of a renamed repository. An app that was put on the home screen under the old name gets its new versions here, from the new
+   address; before is the old one, asked only while the new one does not have the file. */
+async function appMirrorRoute(request, url, repoPath, before) {
   if (!url.pathname.startsWith("/app-mirror/")) return null;
   const H = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store", "X-App-Mirror": "1" };
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: Object.assign({ "Access-Control-Allow-Methods": "GET", "Access-Control-Allow-Headers": "*" }, H) });
@@ -84,7 +87,8 @@ async function appMirrorRoute(request, url, repoPath) {
   const ext = (/\.([a-z0-9]+)$/i.exec(file) || [])[1] || "";
   if (!APP_MIRROR_TYPES[ext.toLowerCase()]) return new Response("not served", { status: 404, headers: H });
   let r;
-  try { r = await fetch(APP_MIRROR_ORIGIN + repoPath + file, { cf: { cacheTtl: 20, cacheEverything: true } }); }
+  const get = (from) => fetch(APP_MIRROR_ORIGIN + from + file, { cf: { cacheTtl: 20, cacheEverything: true } });
+  try { r = await get(repoPath); if (r.status === 404 && before) r = await get(before); }
   catch (_e) { return new Response("github unreachable", { status: 502, headers: H }); }
   if (!r.ok) return new Response("github " + r.status, { status: r.status === 404 ? 404 : 502, headers: H });
   const tag = String(r.headers.get("ETag") || "").replace(/^W\//, "");

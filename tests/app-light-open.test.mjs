@@ -31,4 +31,9 @@ const route = new Function(types + "\n" + body.replace(/^async function appMirro
 const a = await ask(""), b = await ask("?have=" + encodeURIComponent('"abc"')), c = await ask("?have=old"); globalThis.fetch = real;
 ok("the server names its version", a.status === 200 && a.headers.get("X-App-Tag") === '"abc"' && /X-App-Tag/.test(a.headers.get("Access-Control-Expose-Headers") || ""), a.status + " " + a.headers.get("X-App-Tag"));
 ok("the server sends nothing when the phone already has it", b.status === 204, String(b.status)); ok("an old copy gets the new page", c.status === 200 && await c.text() === "page");
+/* the repository was renamed: the new address first, the old one only while the new one does not have the file */
+{ const seen = []; let has = "/New/"; globalThis.fetch = async (u) => { seen.push(new URL(u).pathname); return new URL(u).pathname.startsWith(has) ? new Response("page", { status: 200 }) : new Response("no", { status: 404 }); };
+  const go = async () => { seen.length = 0; const u = new URL("https://w.test/app-mirror/index.html"), r = await route(new Request(u), u, "/New/", "/Old/"); return r.status + " " + seen.join(); };
+  const x = await go(); has = "/Old/"; const y = await go(); has = "/none/"; const z = await go(); globalThis.fetch = real;
+  ok("renamed: the new address first, then the old one", x === "200 /New/index.html" && y === "200 /New/index.html,/Old/index.html" && z === "404 /New/index.html,/Old/index.html", [x, y, z].join(" | ")); ok("the server asks the new address of this engine", w.includes('_mu, "/TheBetCeo-American-Football/", "/American-Football/")')); }
 console.log(`app light open tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
