@@ -4936,6 +4936,12 @@ function afLeaguePauseGate(L, dec) {
   if (!why || !dec || !dec.p || dec.gated || dec.p.pick === "NO PLAY") return dec;
   return { p: Object.assign({}, dec.p, { pick: "NO PLAY", grade: "NaN", reason: why, blockedPick: dec.p.pick }), hh: dec.hh, gated: true, paused: why };
 }
+/* LOCKED NOTE #266: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the Config lab of basketball and ice hockey; the server counts it with the league records (worker/config-lab.js). It only shows. */
+function configLabHtml(list) {
+  const E = escapeHtml, pct = (x) => Math.round(Number(x) * 1000) / 10 + "%";
+  return (Array.isArray(list) ? list : []).filter((c) => c && typeof c === "object").map((c) => '<div class="row"><span>' + E(String(c.key)) + '<br><span class="muted">best ' + E(String(c.best)) + " " + pct(c.bestRate) + " (n" + Number(c.bestN) + ") vs " + E(String(c.worst)) + " " + pct(c.worstRate) + " (n" + Number(c.worstN) + ')</span></span><span class="tag ' + (c.proven ? "PROVEN" : "GATHERING") + '">' + (c.proven ? "PROPOSE" : "UNPROVEN") + "</span></div>").join("") || '<div class="muted">Needs history recorded under at least two different values of the same setting, 30+ results each.</div>';
+}
 function leagueTrustHtml() {
   const T = g_afTrust, E = escapeHtml;
   if (!T || !T.leagues) return '<div class="tracker-empty-note">League trust not loaded yet. The worker checks every league hourly.</div>';
@@ -5842,12 +5848,13 @@ function configPageHtml() {
   const numbers = sec("League numbers and minimum edges", `<div class="af-learn-legacy">${configHtml()}</div>`);
   const learnLog = sec("Learner change log", `<div class="af-learn-legacy">${changeLogHtml()}</div>`);
   const trustSec = sec("League trust (consistent, inconsistent, paused)", `<div class="af-learn-legacy">${leagueTrustHtml()}</div>`);
+  const cfgLab = sec("Config lab (natural experiments)", configLabHtml(g_afTrust && g_afTrust.config));
   const T = g_afThresh || {}, lv = (T.thresholds && T.thresholds.leagues) || {}, learned = Object.keys(lv).flatMap((l) => Object.keys(lv[l] && typeof lv[l] === "object" ? lv[l] : {}).filter((m) => lv[l][m] && typeof lv[l][m] === "object").map((m) => row(E(l) + " · " + (AF_MK_NAME[String(m)] || E(m)), "minimum edge ±" + E(String(lv[l][m].v))))), held = Object.keys((g_afTrust && g_afTrust.leagues) || {}).filter((l) => g_afTrust.leagues[l].state === "paused");
   const live = sec("What is live now", row("Rule of the engine", engineRule.hard() ? "Hard: the meetings and the last ten games must back a pick with 60%" : "Normal: both are only shown") + row("Model", E(AF_MODEL_VERSION)) + (learned.join("") || row("Learned minimum edges", "none yet, the starting values play")) + row("Leagues on hold", held.length ? E(held.join(", ")) : "none") + `<div class="muted">Nothing waits for you. A learned value goes live by itself once it has won on older and on unseen games.</div>`);
   const wins = all.filter((p) => p.resultStatus === "win" || p.resultStatus === "loss"), lab = sec("Edge Lab (line value, records, calibration, data quality)", row("Settled picks", at.settled) + row("With a DQ badge", all.filter((p) => afDqOf(p)).length) + row("With a win chance", wins.filter((p) => isFiniteVal(p.prob)).length) + `<button type="button" class="alt" data-el="open">Open full Edge Lab</button>`);
   const errs = g_issues.length, health = sec("Engine health (live diagnostics)", row("Status", errs ? errs + " error(s) noted" : "nominal") + row("24/7 worker", E(worker)) + row("Save failures in a row", Number(window.__afSaveFailures) || 0) + row("Picks open / settled", pend.length + " / " + at.settled) + `<button type="button" class="alt" onclick="setTrackerModalView('health')">Open full Engine Health view</button>`);
   const safe = sec("Data safety (backup &amp; restore)", row("Picks on this device", all.length) + `<div class="muted">The backup file brings your tracked picks back on any phone. Restoring adds to what is there; it erases nothing.</div><button type="button" class="alt" data-el="backup">Back up now</button><button type="button" class="alt" data-el="restore">Restore backup</button><button type="button" class="alt" data-el="csv">Picks (CSV)</button>`);
-  return `<div class="tracker-analytics-shell af-learn">${glance}<div class="bbom">${hero}${live}${safe}${lab}${health}${store}${trustSec}${learnLog}${numbers}${settle}</div></div>`;
+  return `<div class="tracker-analytics-shell af-learn">${glance}<div class="bbom">${hero}${live}${safe}${lab}${health}${store}${trustSec}${cfgLab}${learnLog}${numbers}${settle}</div></div>`;
 }
 /* LOCKED NOTE #45: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: the Edge Lab, backup, restore and CSV of basketball, by the owner's order of 24 Dec 2026 (shared/edge-lab.js) */

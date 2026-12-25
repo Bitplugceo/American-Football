@@ -2,6 +2,7 @@
 import { getJson, putJson, update, list, del } from "./store.js";
 import { verdict, finalsLookup, AF_MARKETS, MARKET_IDS } from "./settle.js";
 import { evaluateLeagues, LEAGUE_TRUST_RULES } from "./league-trust.js";
+import { configLab, ruleName } from "./config-lab.js";
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 /* Design: 120 settled games per league and market, never pooled across leagues; every setting is tried and the winner
@@ -185,6 +186,9 @@ export async function thresholdsGet(env) {
   return { ok: true, modelVersion: d.modelVersion, dataVersion: "any", at: d.at, thresholds: { leagues: th }, changelog: d.changelog || [], counts: d.counts || {}, rules: LEARN_RULES };
 }
 
+/* the settled picks of all versions, each with the settings it was made under, for the Config lab */
+const LAB_NAME = { ft: "Total Points", h1: "1st Half Total", tth: "Home Team Total", tta: "Away Team Total", hcp: "Handicap" };
+export function labRows(all) { return all.filter((r) => LAB_NAME[r.mk] && r.shut !== true && r.use !== false && (r.status === "win" || r.status === "loss") && (r.fin ? r.fin.pick === true : r.play === true)).map((r) => ({ win: r.status === "win", set: { "Rule of the engine": ruleName(r.mode), "Formula": r.mv, ["Minimum edge, " + r.lg + ", " + LAB_NAME[r.mk]]: r.thr } })); }
 export async function leagueTrustPass(env, now) {
   now = now || Date.now();
   const rows = [], all = [];
@@ -196,7 +200,7 @@ export async function leagueTrustPass(env, now) {
     rows.push({ lg: r.lg, t: r.t, win: r.status === "win", play: Math.abs(Number(r.edge)) >= Number(r.need) - 1e-9 }); });
   let prev = (await getJson(env, "learn/league-trust.json", null)).value;
   if (prev && mv && prev.mv !== mv) prev = { leagues: {}, log: Object.keys(prev.leagues || {}).filter((lg) => ["paused", "probation"].includes(prev.leagues[lg].state)).map((lg) => ({ at: now, lg, from: prev.leagues[lg].state, to: "new", why: "new formula: the record starts again" })).concat(prev.log || []) };
-  const next = Object.assign(evaluateLeagues(rows, prev, now), { mv: mv || prev && prev.mv || "" });
+  const next = Object.assign(evaluateLeagues(rows, prev, now), { mv: mv || prev && prev.mv || "", config: configLab(labRows(all)) });
   await putJson(env, "learn/league-trust.json", next);
   return { rows: rows.length, counts: next.counts, changes: next.log.length - ((prev && prev.log) || []).length };
 }

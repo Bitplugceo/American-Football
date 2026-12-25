@@ -2,6 +2,7 @@
    older formula from the last ten games, and the bookmakers' first and last lines. It only reads; the log shows totals.  CF_TOKEN=... CF_ACC=... R2_BUCKET=... node tools/settings-job.mjs */
 import fs from "fs"; import { fileURLToPath } from "url"; import { SEASONS, AF_LEAGUES } from "./season-store.mjs"; import { lists, lastTen, LATER_FROM, MIN_GAMES } from "./backtest-core.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { thread, main, isMainThread, workerData } from "./settings-run.mjs";
 const pair = (h, a) => [h + a, h - a]; export const PARTS = ["full game", "1st half"];
+/* LOCKED NOTE #265: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function bring(file, lines) {
   const P = prepare(file), K = follow(P), raw = new Map(file.games.map((g) => [g[0], g])), L = lists(file, P.wait);
   const games = P.rows.map((p) => {

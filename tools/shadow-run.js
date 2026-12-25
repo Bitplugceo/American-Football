@@ -46,7 +46,7 @@ function serve() {
   if (!await known()) console.log("::warning::The league records did not arrive, so every pick of this run is held as NO PLAY.");
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);
-  const out = []; let left = MAX, already = 0, skippedStarted = 0; const leaguesSeen = [];
+  const out = [], ready = []; let left = MAX, already = 0, skippedStarted = 0; const leaguesSeen = [];
   const leagueKeys = await page.evaluate(() => Object.keys(AF_LEAGUES));
   for (const day of [0, 1]) {
     for (const key of leagueKeys) {
@@ -84,6 +84,10 @@ function serve() {
           const rows = [...document.querySelectorAll("#results tr")].slice(1).map((tr) => [...tr.cells].map((c) => c.textContent.trim().replace(/\s+/g, " ")).slice(0, 5).join(" | "));
           return { lines: AF_ACTIVE_MARKETS.filter((k) => odds[k]).length, rows, tracked: g_tracker.picks.length - before };
         }, { i: f.i, id: f.eventId, fixedAt: FIXED_AT_MS }).catch((e) => ({ error: String(e && e.message || e) }));
+        /* the saved rows of a game that stands already */
+        if (r.already) r.m = await page.evaluate((i) => { const f = AppState.fixtures[i], v = f.verifiedEvent; return (afSavedRowsFor(f, afLinesFromMarkets(v.ev.markets, v.bookEventId, v.ev), curLeague()) || []).map((x) => ({ p: x.pick === "NO PLAY" ? 0 : 1, w: x.reason })); }, f.i).catch(() => []);
+        /* a row of the output table: its last cell holds the pick, or NO PLAY and why */
+        ready.push({ l: slate.league, t: f.start, at: Date.now(), names: [f.home, f.away], failed: r.error ? "broke: " + r.error : r.skipped || "", m: r.m || (r.rows || []).map((x) => { const c = x.split(" | ").slice(4).join(" | "); return { p: /^NO PLAY/.test(c) ? 0 : 1, w: ((/Grade: NO PLAY — (.*?)(?=H2H check:|Form check:|Projection |$)/.exec(c) || [])[1] || "") }; }) });
         if (r.already) { already++; left++; continue; }
         out.push(Object.assign({ match: f.home + " v " + f.away, league: slate.league, id: f.eventId }, r));
         console.log(JSON.stringify(out[out.length - 1]).slice(0, 400));
@@ -101,6 +105,9 @@ function serve() {
     ran: out.length, alreadySaved: already, skippedStarted, withLine: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
   console.log("SUMMARY " + JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## American football whole-slate run\n\n```json\n" + JSON.stringify(summary, null, 1) + "\n```\n");
+  /* what lies ready now, for tools/slate-report.mjs: only on this machine, never printed */
+  /* LOCKED NOTE #264: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (process.env.SLATE_FILE) fs.writeFileSync(process.env.SLATE_FILE, JSON.stringify(ready));
   await browser.close(); srv.close();
   if (sportyDirect) { console.error("the page sent " + sportyDirect + " request(s) straight to SportyBet"); process.exitCode = 1; }
   if (endRun({ dry: DRY, games: summary.ran, errors: summary.errors, saves: [{ what: "learning rows", made: learn.error ? 1 : 0, kept: 0, why: learn.error }, { what: "new picks", made: summary.newPicks, kept: summary.newPicks - (sync.unsynced || 0), why: "the worker did not take them" }] })) process.exitCode = 1;

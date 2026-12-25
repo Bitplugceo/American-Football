@@ -2885,5 +2885,38 @@
    "if (apToDay(S.games[key], dk)) fresh++;"
   ],
   "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 264,
+  "title": "Each background run says what lies ready",
+  "was": "A background run in which most games got no prediction for a technical reason stayed green in ice hockey, American football, tennis and baseball. Only basketball counted it.",
+  "now": "After every run a report counts the games, those with a line, those with a pick, and why the others have none. When a technical reason stops more than a tenth of the games, and more than one, the run ends red; a single game is a warning. A team without enough earlier games in a small tournament is no fault. The same report in ice hockey, American football, tennis and baseball; basketball keeps its own, which reads the storage. Football only records prices: it has no such run.",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "fs.writeFileSync(process.env.SLATE_FILE, JSON.stringify(ready));"
+  ],
+  "test": "tests/slate-report.test.mjs"
+ },
+ {
+  "n": 265,
+  "title": "The backtest of every setting stands in all five engines",
+  "was": "Baseball had no test of its settings on past seasons; the other four had one.",
+  "now": "Baseball has it too, started by hand (Backtest, settings); it only reads. It judges the whole game and the first five innings. The run line is no line for the margin there, because it is always one and a half with uneven prices, so the margin is judged without a line. Older notes that say that baseball has no such test are out of date. Football has no formula yet.",
+  "file": "tools/settings-job.mjs",
+  "has": [
+   "export function bring(file, lines) {"
+  ],
+  "test": "tests/settings.test.mjs"
+ },
+ {
+  "n": 266,
+  "title": "The Config lab stands in all five engines",
+  "was": "Only basketball and ice hockey showed on the learning page which value of a setting has won more so far.",
+  "now": "American football, tennis and baseball show it too: the rule, the formula and the minimum edges, each compared where two values have 30 or more settled picks. There the server counts it once an hour with the league records. It only shows; no setting is changed by it. Football has no picks.",
+  "file": "index.html",
+  "has": [
+   "\"Config lab (natural experiments)\", configLabHtml("
+  ],
+  "test": "tests/config-lab.test.mjs"
  }
 ]

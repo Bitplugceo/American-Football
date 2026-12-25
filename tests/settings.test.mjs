@@ -1,4 +1,4 @@
-/* The backtest of every setting, on a made-up league with known strengths. Test data only, no network. */
+/* The backtest of every setting, on a made-up league with known strengths. Test data only, no network. LOCKED NOTE #265 */
 import * as K from "../tools/settings-core.mjs"; import { bring, PARTS } from "../tools/settings-job.mjs"; import { needOf } from "../tools/settings-core.mjs";
 let pass = 0, fail = 0, seed = 7; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 600))); } }, R = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, G = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R()), DAY = 86400;
 /* all of it on one list: sums, the choice, a league's own weights, the proof */

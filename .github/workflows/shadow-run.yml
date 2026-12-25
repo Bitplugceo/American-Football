@@ -59,7 +59,13 @@ jobs:
         env:
           SHADOW_MAX: ${{ github.event.inputs.max || '120' }}
           SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '48' }}
+          SLATE_FILE: /tmp/slate.json
         run: node tools/shadow-run.js
+      - name: What lies ready (red when a tenth of the games failed for a technical reason)
+        if: ${{ !cancelled() && steps.cf.outputs.over != '1' }}
+        env:
+          SLATE_FILE: /tmp/slate.json
+        run: node tools/slate-report.mjs
       - name: Start the next run in about an hour
         if: ${{ !cancelled() }}
         env:

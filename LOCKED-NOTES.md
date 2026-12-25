@@ -1318,3 +1318,18 @@ Where: `index.html`
 Before: A game that was moved to the next day stayed on the list of the old day with its old prediction and was missing on the new day.  
 Now: It goes to the list of its new day and is predicted anew. A new hour on the same day changes nothing else. The same in all five engines.  
 Where: `index.html`
+
+**#264 Each background run says what lies ready**  
+Before: A background run in which most games got no prediction for a technical reason stayed green in ice hockey, American football, tennis and baseball. Only basketball counted it.  
+Now: After every run a report counts the games, those with a line, those with a pick, and why the others have none. When a technical reason stops more than a tenth of the games, and more than one, the run ends red; a single game is a warning. A team without enough earlier games in a small tournament is no fault. The same report in ice hockey, American football, tennis and baseball; basketball keeps its own, which reads the storage. Football only records prices: it has no such run.  
+Where: `tools/shadow-run.js`
+
+**#265 The backtest of every setting stands in all five engines**  
+Before: Baseball had no test of its settings on past seasons; the other four had one.  
+Now: Baseball has it too, started by hand (Backtest, settings); it only reads. It judges the whole game and the first five innings. The run line is no line for the margin there, because it is always one and a half with uneven prices, so the margin is judged without a line. Older notes that say that baseball has no such test are out of date. Football has no formula yet.  
+Where: `tools/settings-job.mjs`
+
+**#266 The Config lab stands in all five engines**  
+Before: Only basketball and ice hockey showed on the learning page which value of a setting has won more so far.  
+Now: American football, tennis and baseball show it too: the rule, the formula and the minimum edges, each compared where two values have 30 or more settled picks. There the server counts it once an hour with the league records. It only shows; no setting is changed by it. Football has no picks.  
+Where: `index.html`
