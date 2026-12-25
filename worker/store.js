@@ -8,7 +8,7 @@ export async function getJson(env, key, dflt) {
   if (!o) return { value: dflt, etag: null };
   /* LOCKED NOTE #136: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const text = await o.text(); /* a read that breaks off is a failure, never an empty file */
-  try { return { value: JSON.parse(text), etag: o.etag || null }; } catch (_e) { return { value: dflt, etag: o.etag || null, corruptText: text, unreadable: true }; }
+  try { return { value: JSON.parse(text), etag: o.etag || null }; } catch (_e) { return { value: dflt, etag: o.etag || null, unreadable: true, raw: text }; }
 }
 export async function putJson(env, key, value, onlyIf) {
   if (!hasStore(env)) throw new Error("no_r2_binding");
@@ -19,8 +19,15 @@ export async function putJson(env, key, value, onlyIf) {
 export async function update(env, key, dflt, fn) {
   for (let attempt = 0; attempt < 5; attempt++) {
     let cur; try { cur = await getJson(env, key, typeof dflt === "function" ? dflt() : JSON.parse(JSON.stringify(dflt))); } catch (e) { if (attempt < 4) continue; throw e; }
-    if (cur.corruptText !== undefined) { await env.TT_BUCKET.put(PREFIX + key + ":unreadable-" + Date.now(), cur.corruptText); /* the unreadable bytes are kept before anything overwrites them */
-      if (key.startsWith("picks/") && key !== "picks/users.json") throw new Error("stored_file_unreadable:" + key); /* a picks day-doc holds the deleted rows too: it is never written over, so deletions are not forgotten */ }
+    if (cur.unreadable) {
+      /* Design: The bytes of a file that can not be read are kept once, under a name made from the bytes, so trying again adds no more copies. A file of picks also holds
+         the deleted rows: it is never written over, or they would come back. Every other file is built again by itself. The same in American football, tennis and baseball. */
+      let h = 5381; for (let i = 0; i < cur.raw.length; i++) h = ((h << 5) + h + cur.raw.charCodeAt(i)) >>> 0;
+      /* LOCKED NOTE #216: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      await env.TT_BUCKET.put(PREFIX + "unreadable/" + key + "-" + h.toString(36), cur.raw, { httpMetadata: { contentType: "text/plain" }, onlyIf: { etagDoesNotMatch: "*" } });
+      /* LOCKED NOTE #224: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (key.startsWith("picks/") && key !== "picks/users.json") throw new Error("store_corrupt:" + key + " (the stored file can not be read; it was left untouched)");
+    }
     const out = await fn(cur.value);
     if (out === false) return cur.value;
     const next = out === undefined ? cur.value : out;

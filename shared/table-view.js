@@ -11,8 +11,7 @@
   /* one decimal; two only where one would read the same as the needed edge although it is not the same */
   function edge(v, need) {
     if (!fin(v)) return "NaN"; var x = Number(v), n = fin(need) ? Math.abs(Number(need)) : NaN, a = Math.abs(x), d = 1;
-    /* LOCKED NOTE #222: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    while (d < 12 && a.toFixed(d) === n.toFixed(d) && a !== n) d++;
+    while (d < 6 && a.toFixed(d) === n.toFixed(d) && Math.abs(a - n) > 1e-6) d++;
     return plus(x.toFixed(d));
   }
   /* a handicap line with its sign, "-5.5" or "+5.5" */

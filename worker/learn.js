@@ -75,7 +75,6 @@ export async function settleLearn(env, now) {
     const got = new Map();
     for (const [k, r] of pend) {
       out.checked++;
-      /* LOCKED NOTE #210: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const v = verdict({ marketKey: r.mk, side: r.side, line: playedLine(r.side, r.line), hid: r.hid, eventDate: r.t }, await finalOf(r.lk, r.espnId), now);
       if (v) got.set(k, v); else { out.waiting++; if (now - Number(r.t) > LEARN_VOID_AFTER_MS) got.set(k, { status: "void", actual: null, why: "no ESPN final within 7 days" }); }
     }

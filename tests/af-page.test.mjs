@@ -6,6 +6,7 @@ import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra ? " — " + extra : "")); } };
 const browser = await chromium.launch(); const page = await browser.newPage();
+await page.addInitScript(() => { try { if (!localStorage.getItem("AF_LEAGUE_TRUST_V1")) localStorage.setItem("AF_LEAGUE_TRUST_V1", JSON.stringify({ ok: true, leagues: {}, fetchedAt: Date.now() })); } catch (_e) {} }); /* the league records are there, as on a phone that has asked the learner; without them every pick is held (tests/league-hold-page.test.mjs) */
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.route("**/*", (r) => r.request().url().startsWith("file:") ? r.continue() : r.abort());
 await page.goto("file://" + path.join(__dirname, "..", "index.html"));

@@ -19,16 +19,16 @@ ok("3 link(null) does not throw", MatchOpen.link(null) === "? vs ?" && MatchOpen
 ok("4 constructor is not a tier", DataQuality.make("constructor", 1) === null && DataQuality.html({ dq: ["constructor", 1] }) === "" && DataQuality.make("full", 1)[0] === "full");
 
 /* phone-room in a fake browser: 5 (retry), 6/10 (deleted values stay deleted), 9 (second flush waits) */
-function room({ idbData = {}, quota = 1e9, holdTx = false, failTx = false } = {}) {
+function room({ idbData = {}, start = {}, quota = 1e9, holdTx = false, failTx = false } = {}) {
   class Storage { constructor() { this._m = new Map(); this.quota = quota; }
     get length() { return this._m.size; } key(i) { return [...this._m.keys()][i] ?? null; }
     getItem(k) { k = String(k); return this._m.has(k) ? this._m.get(k) : null; }
     setItem(k, v) { k = String(k); v = String(v); let n = k.length + v.length; for (const [a, b] of this._m) if (a !== k) n += a.length + b.length; if (n > this.quota) throw new Error("quota"); this._m.set(k, v); }
     removeItem(k) { this._m.delete(String(k)); } clear() { this._m.clear(); } }
-  const ls = new Storage(), ss = new Storage(); let timers = [], tid = 0; const txs = [];
-  const db = { close() {}, transaction(store, mode) { const tx = { error: new Error("idb fail"), objectStore: () => ({ put(v, k) { tx._put = [k, v]; }, delete(k) { tx._del = k; },
+  const ls = new Storage(), ss = new Storage(); Object.keys(start).forEach((k) => ls._m.set(k, start[k])); let timers = [], tid = 0; const txs = [];
+  const db = { close() {}, transaction(store, mode) { const tx = { error: new Error("idb fail"), objectStore: () => ({ put(v, k) { (tx._ops = tx._ops || []).push([k, v]); }, delete(k) { (tx._ops = tx._ops || []).push([k]); },
     openCursor() { const c = {}; queueMicrotask(() => { for (const [k, v] of Object.entries(idbData)) { c.result = { key: k, value: v, continue() {} }; c.onsuccess && c.onsuccess(); } c.result = null; c.onsuccess && c.onsuccess(); }); return c; } }) };
-    txs.push(tx); queueMicrotask(() => { const done = (good) => { if (!good) return tx.onerror && tx.onerror(); if (tx._put) idbData[tx._put[0]] = tx._put[1]; if (tx._del) delete idbData[tx._del]; tx.oncomplete && tx.oncomplete(); };
+    txs.push(tx); queueMicrotask(() => { const done = (good) => { if (!good) return tx.onerror && tx.onerror(); (tx._ops || []).forEach((o) => { if (o.length > 1) idbData[o[0]] = o[1]; else delete idbData[o[0]]; }); tx.oncomplete && tx.oncomplete(); };
       if (holdTx && mode === "readwrite") tx.release = done; else done(!failTx); }); return tx; } };
   const window = { localStorage: ls, sessionStorage: ss, PHONE_ROOM_CFG: { name: "AF" }, location: { pathname: "/", reload() {} }, addEventListener() {}, stop() {},
     indexedDB: { open() { const r = { result: db }; queueMicrotask(() => r.onsuccess && r.onsuccess()); return r; } } };
@@ -37,8 +37,11 @@ function room({ idbData = {}, quota = 1e9, holdTx = false, failTx = false } = {}
   vm.createContext(ctx); vm.runInContext(text("shared/phone-room.js"), ctx);
   return { window, ls, idbData, txs, timers: () => timers, runTimers: () => { const t = timers; timers = []; t.forEach((x) => x.f()); } };
 }
-{ const r = room({ idbData: { AF_LOCK_TOKEN_V3: "made-up", OLDKEY: "gone" } }); await r.window.phoneRoom.ready; await tick(); await r.window.phoneRoom.flush(); await tick();
-  ok("6/10 a value deleted before closing does not come back", r.ls.getItem("AF_LOCK_TOKEN_V3") === null && r.ls.getItem("OLDKEY") === null && !("OLDKEY" in r.idbData), r.idbData); }
+/* the note says what stands in the large storage; what it does not name was deleted. Without any note (a phone that lost it) a value comes back, never the unlock */
+{ const r = room({ idbData: { AF_LOCK_TOKEN_V3: "made-up", KEPT: "still here" } }); await r.window.phoneRoom.ready; await tick(); await r.window.phoneRoom.flush(); await tick();
+  ok("6/10 no note at all: a value is kept, the unlock is not", r.ls.getItem("KEPT") === "still here" && r.ls.getItem("AF_LOCK_TOKEN_V3") === null && !("AF_LOCK_TOKEN_V3" in r.idbData), r.idbData); }
+{ const r = room({ start: { AF_PHONE_ROOM_V1: "{}" + " ".repeat(1498) }, idbData: { AF_LOCK_TOKEN_V3: "made-up", OLDKEY: "gone" } }); await r.window.phoneRoom.ready; await tick(); await r.window.phoneRoom.flush(); await tick();
+  ok("6/10 a value deleted before closing does not come back", r.ls.getItem("AF_LOCK_TOKEN_V3") === null && r.ls.getItem("OLDKEY") === null && !Object.keys(r.idbData).length, r.idbData); }
 { const r = room({ quota: 2000, holdTx: true }); await r.window.phoneRoom.ready; await tick();
   r.ls.setItem("BIGKEY", "x".repeat(3000)); const f1 = r.window.phoneRoom.flush(); await tick();
   let second = "pending"; const f2 = r.window.phoneRoom.flush().then((v) => second = v); await tick();

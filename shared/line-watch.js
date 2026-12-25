@@ -7,7 +7,6 @@
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.LineWatch = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  /* LOCKED NOTE #188: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   var num = function (v) { return typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : null; }, EPS = 1e-6;
   /* +1: a higher number is harder for this side (OVER, away side of a handicap); -1: a higher number is easier (UNDER, home side) */
   function hard(side) { side = String(side || "").toLowerCase(); return side === "over" || side === "away" ? 1 : side === "under" || side === "home" ? -1 : 0; }
@@ -113,7 +112,7 @@
         if (q && num(q.line) !== null && (!n || q.at > n.at && Math.abs(q.line - n.line) > EPS)) n = { at: q.at, line: q.line, plays: null, ref: n };
         else if (q && n && q.at > n.at && Math.abs(q.line - n.line) <= EPS) n = Object.assign({}, n, { at: q.at, said: n.at });
       }
-      /* LOCKED NOTE #2: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       n = whole(n); if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false }); if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
       /* an answer older than the one that moved the pick does not move it back, and an older one about the same line does not overrule a newer NO PLAY */
       var seen = c.seen ? num(c.seen(p)) || 0 : 0;

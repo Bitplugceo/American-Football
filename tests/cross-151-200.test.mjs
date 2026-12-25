@@ -6,7 +6,7 @@ const root = new URL("..", import.meta.url).pathname;
 
 /* 152: the whole-slate run re-checks the minimum lead when a game is reached */
 { const src = fs.readFileSync(root + "tools/shadow-run.js", "utf8");
-  ok("152 a game inside the minimum lead when reached is skipped", /for \(const f of todo\) \{\s*\n\s*if \(f\.start - Date\.now\(\) < MIN_LEAD_MIN \* 60e3\) \{ skippedStarted\+\+; continue; \}/.test(src)); }
+  ok("152 a game inside the minimum lead when reached is skipped", /for \(const f of todo\) \{\s*\n\s*(?:\/\*[^*]*\*\/\s*)?if \(f\.start - Date\.now\(\) < MIN_LEAD_MIN \* 60e3\) \{ skippedStarted\+\+; continue; \}/.test(src)); }
 
 /* 165: a postponed game is not voided at once; it can still settle, and only after 96 hours is it void */
 { const S = await import("../worker/settle.js"), t0 = Date.now() - 4 * 3600e3, p = { marketKey: "ft", side: "OVER", line: 40, hid: "1", eventDate: t0 };
@@ -43,7 +43,7 @@ const root = new URL("..", import.meta.url).pathname;
   ok("175 learner rows past the cap are counted refused", lr.body.refused === 403, lr.body);
   const store = await import("../worker/store.js"); mem.set("af/v1/doc.json", "{corrupt");
   await store.update(env, "doc.json", { rows: {} }, () => ({ rows: { a: 1 } }));
-  const kept = [...mem.keys()].find((k) => k.includes(":unreadable-"));
+  const kept = [...mem.keys()].find((k) => k.includes("/unreadable/"));
   ok("176 corrupt stored bytes are kept before the overwrite", !!kept && mem.get(kept) === "{corrupt" && mem.get("af/v1/doc.json") === JSON.stringify({ rows: { a: 1 } }), [...mem.keys()]);
   const push = await import("../worker/push.js"), body = JSON.stringify({ x: "€".repeat(70000) });
   const resp = await push.pushRoute(new Request("https://x/push-v1/status", { method: "POST", body }), new URL("https://x/push-v1/status"), env, { engine: "af", name: "AF", subject: "https://x" });

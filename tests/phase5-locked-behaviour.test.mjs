@@ -1,3 +1,4 @@
+/* LOCKED NOTE #221: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Phase 5 / audit issue 193 (LOCKED NOTE #221): behaviour tests for locked notes,
    run on the real functions. Made-up data only, no live services.
    A locked note that names this file in its "test" field is guarded by the behaviour

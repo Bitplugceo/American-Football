@@ -68,7 +68,7 @@ ok("139 edge-lab groups use a null-prototype map", /function groups\(list, key\)
 
 /* 134: deleted large-storage values carry a tombstone in the note */
 const pr = fs.readFileSync(new URL("../shared/phone-room.js", import.meta.url), "utf8");
-ok("134 phone-room tombstones deleted keys and never restores them", /note\.d\[k\] = Math\.max\(Date\.now\(\)/.test(pr) && /if \(note\.d\[k\] && !has\.call\(over, k\)\) \{ todo\[k\] = 1; return; \}/.test(pr));
+ok("134 phone-room tombstones deleted keys and never restores them", /note\.d\[k\] = Math\.max\(Date\.now\(\)/.test(pr) && /if \(\(note\.d\[k\] \|\| NO_COPY\.test\(k\) && !has\.call\(note\.k, k\)\) && !has\.call\(over, k\)\) \{ todo\[k\] = 1; return; \}/.test(pr));
 
 /* 142: handicap line sanity bound already present */
 ctx = { console, NaNv: NaN, AF_MARKETS: { hcp: { label: "Handicap" } }, AF_CONFIG: { lineRange: { hcp: [-45, 45] } }, isFiniteVal: (v) => typeof v === "number" && isFinite(v), afIsQuarterLine: () => false, noPlay: (m, l, p, r) => ({ pick: "NO PLAY", reason: r }) };

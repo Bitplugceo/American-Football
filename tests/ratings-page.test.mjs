@@ -11,6 +11,7 @@ const file = { v: 1, id: F.ID + "/" + RATING_ID, at: now - 36e5, trust: { ncaaf:
 let answer = "none", hits = []; const CORS = { "access-control-allow-origin": "*" }, browser = await chromium.launch(), errors = [];
 async function open(init, arg) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => { try { if (!localStorage.getItem("AF_LEAGUE_TRUST_V1")) localStorage.setItem("AF_LEAGUE_TRUST_V1", JSON.stringify({ ok: true, leagues: {}, fetchedAt: Date.now() })); } catch (_e) {} }); /* the league records are there, as on a phone that has asked the learner; without them every pick is held (tests/league-hold-page.test.mjs) */
   await page.addInitScript(() => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} }); if (init) await page.addInitScript(init, arg);
   await page.route("**/*", (r) => { const u = r.request().url(); if (u.startsWith("file:")) return r.continue(); const p = new URL(u).pathname, j = (b, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: CORS, body: JSON.stringify(b) }); hits.push(p);
     if (p.includes("/lock/v1/")) return j({ ok: true, locked: false }); if (p === "/af/ratings") return answer === "none" ? j({ ok: false, error: "no_ratings_yet" }, 404) : r.fulfill({ status: 200, contentType: "application/gzip", headers: CORS, body: zlib.gzipSync(JSON.stringify(answer)) });

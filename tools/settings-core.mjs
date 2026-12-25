@@ -117,6 +117,7 @@ export function prove(comp, parts, T, picks, mine, mixed, scale) {
       const L = g.line && g.line[s ? "d" : "t"]; if (!L) continue; L.forEach((line, when) => {
         const z = g.final ? g.final[s] : y, more = g.extra ? g.extra[s] : 0; if (line === null || !Number.isFinite(line) || z === line) return; const word = when ? "last line" : "first line"; for (const side of [1, -1]) { const won = (z - line) * side > 0 ? 1 : 0; rules(x, s, line, side).forEach((ok, i) => { if (ok) tick(out.rule, s + "|" + word + "|" + era, i, won); }); }
         /* our side at the real line, by how far we stand from it, for the app today, the ratings and the best settings with ratings; then only where the rules agree */
+        /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         for (const [name, i] of [["the app today", 0], ["ratings", 2], ["ratings + settings, league's own weights", 7]]) { const d = v[i] + more - line, side = d > 0 ? 1 : -1, won = (z - line) * side > 0 ? 1 : 0, r = rules(x, s, line, side), agree = rules.both, lone = x.met.slice(0, 5).length < 2; EDGE.forEach((e, j) => { if (Math.abs(d) >= e * scale) { const k = s + "|" + word + "|" + name + "|" + era; tick(out.bet, k + "|Normal", j, won); if (r[0] || lone) tick(out.bet, k + "|Hard", j, won); BOTH.forEach((m, i) => { if (agree[i]) tick(out.bet, k + "|" + m, j, won); }); } }); }
       });
     }

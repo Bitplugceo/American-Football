@@ -40,7 +40,7 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const store = await import("../worker/store.js"); let stored = "{corrupt", threw = "";
   const env = { TT_BUCKET: { get: async () => ({ text: async () => stored, etag: "e1" }), put: async (k, v) => { stored = v; return {}; } } };
   try { await store.update(env, "picks/x.json", { rows: {} }, (doc) => { doc.rows.new = { sig: "new", status: "deleted" }; return doc; }); } catch (e) { threw = e.message; }
-  ok("203 corrupt file untouched", stored === "{corrupt" && /stored_file_unreadable/.test(threw), [stored, threw]);
+  ok("203 corrupt file untouched", stored === "{corrupt" && /store_corrupt/.test(threw), [stored, threw]);
 }
 /* 208: a first raid step is cut at the 6s limit */
 {
@@ -69,8 +69,8 @@ ok("212 shared booking guard", /if \(ctx\.multiBusy\) \{ out\.innerHTML/.test(ht
   ok("223 restore takes deletions over", merged && merged.length === 1 && /1 deletion/.test(msg), msg);
   const no = (x) => { try { EL.pure.read(x); return false; } catch (_e) { return true; } };
   ok("224 string picks refused", no(JSON.stringify({ kind: "thebetceo-tracker-backup", engine: "af", picks: "abcde" })));
-  EL.pure.use({ engine: "af", picks: () => picks, market: () => "ft", dq: () => null, score: () => "", merge: () => ({ added: 1, replaced: 0, saveFailed: true }) });
-  ok("224 save failure is said", /could not store/.test(EL.pure.restore(file)));
+  EL.pure.use({ engine: "af", picks: () => picks, market: () => "ft", dq: () => null, score: () => "", merge: () => ({ added: 1, replaced: 0, saved: false }) });
+  ok("224 save failure is said", /could not save/.test(EL.pure.restore(file)));
 }
 /* 225: final_score column is the score, not the market value */
 ok("225 score callback", /score: \(p\) => \(afScoreOk\(p\.score\) \? p\.score : ""\)/.test(html));

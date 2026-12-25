@@ -776,22 +776,22 @@ Where: `tools/ratings-fit.mjs`
 
 **#155 Audit issue 2: Why box calls an unavailable form check "failed"**  
 Before: The explanation says the form check failed when there were not enough games to check it at all. engineRule.form() has three results, PASS, FAIL and UNAVAILABLE (fewer than 5 deciding games), but why() prints "passed" for PASS and "failed" for everything else, so UNAVAILABLE is mislabelled.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 2): Proof before: why UNAVAILABLE printed 'failed'; after: 'not enough games', FAIL/PASS unchanged. shared/table-view.js:49 + sync  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 2): Proof before: why UNAVAILABLE printed 'failed'; after: 'not enough games', FAIL/PASS unchanged. shared/table-view.js:49 + sync.  
 Where: `shared/table-view.js`
 
 **#156 Audit issue 3: MatchOpen.link throws on a missing match instead of showing plain text**  
 Before: A missing match crashes the name rendering instead of falling back to plain text. link() guards with 'if (!x || ...)' and returns the escaped text, but it works out that text first by calling name(x), which reads x.home, so the guard is never reached when x is null and no shown text is given.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 3): Proof before: MatchOpen.link(null) threw reading 'home'; after: '? vs ?'. shared/match-open.js:15 + sync  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 3): Proof before: MatchOpen.link(null) threw reading 'home'; after: '? vs ?'. shared/match-open.js:15 + sync.  
 Where: `shared/match-open.js`
 
 **#157 Audit issue 4: Data-quality tier check accepts inherited object names as tiers**  
 Before: A saved data-quality value that is not a real tier can be accepted and saved again instead of being dropped. make() validates with 'tier in TIERS', and 'in' also matches names inherited from Object.prototype, so "constructor", "toString" and similar words pass as tiers.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 4): Proof before: make('constructor',1)=['constructor',1] + DQ L badge; after: null + ''. shared/data-quality.js:9 + sync  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 4): Proof before: make('constructor',1)=['constructor',1] + DQ L badge; after: null + ''. shared/data-quality.js:9 + sync.  
 Where: `shared/data-quality.js`
 
 **#158 Audit issue 5: Failed big-store write is marked dirty but never retried**  
 Before: If writing the team-results or quarter store to the large storage fails once, it is not tried again until something else changes. scheduleBigWrites() clears bigDirty before the write, and on failure only puts the key back into bigDirty; it does not start another timer, and bigIdbTimer is already null, so nothing ever flushes that dirty key on its own.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 5): Phone-room analogue: flush retry stopped after tries cap (proof: retry timers ended); now later(min(30000,2000*++tries)) always, shared/phone-room.js:91; proof retries continue at 30s cap  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 5): Phone-room analogue: flush retry stopped after tries cap (proof: retry timers ended); now later(min(30000,2000*++tries)) always, shared/phone-room.js:91; proof retries continue at 30s cap.  
 Where: `shared/phone-room.js`
 
 **#159 Audit issue 6: Deleting a big store, or clearing storage, does not delete everything**  
@@ -801,47 +801,47 @@ Where: `shared/phone-room.js`
 
 **#160 Audit issue 9: A second flush says "saved" while the first flush is still running**  
 Before: A caller can be told the durable copy is saved before it is, and even when that save then fails. flushDirty() and flushLedger() clear their queues before the IndexedDB transaction finishes, so a second flush call during that window sees an empty queue and resolves true at once, while the first write is still in flight and may fail and only be re-queued for …  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 9): Proof before: second phoneRoom.flush() resolved true while first held, first then false; after: second waits, both false. flushP tracking phone-room.js:73-76  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 9): Proof before: second phoneRoom.flush() resolved true while first held, first then false; after: second waits, both false. flushP tracking phone-room.js:73-76.  
 Where: `shared/phone-room.js`
 
 **#161 Audit issue 10: A deleted value, including the unlock token, returns if the app closes quickly**  
 Before: Locking the app, or disconnecting the cloud copy, can be undone by closing the app quickly. Every non-skipped key is mirrored into IndexedDB, including BB_LOCK_TOKEN_V2 and BB_CLOUD_TOKEN, but removeItem only deletes the small-storage copy at once and schedules the mirror deletion on the 1.5-second dirty timer.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 10): Proof before: orphan IDB AF_LOCK_TOKEN_V3 + OLDKEY restored into localStorage at start; after: both null and IDB copy deleted on flush. phone-room.js:141  
+Now: The unlock and the cloud key stay in the small storage. Only when the phone is full does the large storage hold one, and it gives it back only when the note names it. Every deletion is written in the note at once, so a deleted value does not come back when the app is closed quickly. The same shared file in ice hockey, American football, tennis and baseball.  
 Where: `shared/phone-room.js`
 
 **#162 Audit issue 11: A deleted learner run returns when the phone is full and the mirror delete fails**  
 Before: A deleted learner run can come back exactly on a full phone. The pending-deletes record is what stops a deleted batch being pulled back from the mirror, but it is written with the raw origSet, bypassing the room-making storage override, and any failure is swallowed by an empty catch.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 11): afDelOut write failure was swallowed and deletion forgotten; in-memory copy now kept and unioned on read, index.html:5251-5260; proof with throwing storage keeps deletion  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 11): afDelOut write failure was swallowed and deletion forgotten; in-memory copy now kept and unioned on read, index.html:5251-5260; proof with throwing storage keeps deletion.  
 Where: `index.html`
 
 **#163 Audit issue 15: Final gate ignores the meeting boxes when dated meetings have no usable value**  
 Before: Meeting values sitting in the on-screen boxes are ignored when dated meeting rows exist but carry no usable score for the market. The function returns zero observations from the dated source and never tries the manual boxes, so the final gate treats the pick as having fewer than two meetings and lets form decide alone.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 15): runEngine fetched branch ignored typed H2H boxes when dated rows <2 usable; now manual boxes win when they hold more usable meetings, index.html:5039  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 15): runEngine fetched branch ignored typed H2H boxes when dated rows <2 usable; now manual boxes win when they hold more usable meetings, index.html:5039.  
 Where: `index.html`
 
 **#164 Audit issue 22: Quarter-score check accepts true and half points**  
 Before: Quarter scores are checked only as finite and not negative, so values that cannot be basketball scores are accepted. True becomes 1 and 20.5 is accepted as a quarter score.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 22): Proof before: afMeetingRow accepted hs=20.5 (ft 37.5); after: null; quarter values must be safe integers >=0 too. index.html:4347-4353  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 22): Proof before: afMeetingRow accepted hs=20.5 (ft 37.5); after: null; quarter values must be safe integers >=0 too. index.html:4347-4353.  
 Where: `index.html`
 
 **#165 Audit issue 23: An impossible zero quarter total counts as form evidence**  
 Before: A combined quarter total of zero, which cannot happen in a real game, counts as valid recent-form evidence. Per-team values accept zero while combined rows and meetings require above zero, and the sample audit counts the zero as valid.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 23): Proof before: afMeetingRow 0-0 returned ft=0 evidence row; after: null; typed 0,0 H2H rows also skipped. index.html:4353, afH2HFromInputs  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 23): Proof before: afMeetingRow 0-0 returned ft=0 evidence row; after: null; typed 0,0 H2H rows also skipped. index.html:4353, afH2HFromInputs.  
 Where: `index.html`
 
 **#166 Audit issue 26: Lock storage fallback returns the stale value after a failed write or delete**  
 Before: When saving or deleting the unlock token fails in browser storage, reads return the old value instead of the fallback. A failed save keeps the new token only in memory but reads check storage first; a failed delete removes the memory copy while the stored token remains readable.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 26): Proof before: failed save then newer() returned stale old token; failed delete tok() returned old token. After: both ''. Memory-authoritative _own marker, tools/engine-lock.client.js:6-12 + index copy  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 26): Proof before: failed save then newer() returned stale old token; failed delete tok() returned old token. After: both ''. Memory-authoritative _own marker, tools/engine-lock.client.js:6-12 + index copy.  
 Where: `tools/engine-lock.client.js`
 
 **#167 Audit issue 35: Void pushes become settled pushes in lifetime totals**  
 Before: A void bet (resultStatus push with actualScore VOID) is counted apart as a void, not as a settled push, while it is in the retained pool. But the lifetime ledger records it with r "push", so once the pick is pruned into the ledger it counts as a settled push forever.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 35): Proof before: _rec([{push,VOID}]) pushes=1 settled=1; after pushes=0 settled=0. _rec index.html:5612, voids count 5776, edge-lab played() excludes void-push  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 35): Proof before: _rec([{push,VOID}]) pushes=1 settled=1; after pushes=0 settled=0. _rec index.html:5612, voids count 5776, edge-lab played() excludes void-push.  
 Where: `index.html`
 
 **#168 Audit issue 44: Legacy tracker push loses its retry signal**  
 Before: Two facets of one defect. (1) When the server answers with an HTTP error (500, or 502/503/504/429 after the inline retries, or 409 which also resets g_bbTk3Mode), the branch sets the sync error but never calls bbScheduleSyncRetry() and never sets g_bbSyncRetryNeeded, unlike the network-error branch which schedules the exponential retry; nothing retries on a …  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 44): syncPicksToWorker catch only counted failure, no retry timer; now afSyncRetrySoon() 60s single timer on pick-sync and delete-sync failure, index.html:5267-5277. Unsynced flag already retained  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 44): syncPicksToWorker catch only counted failure, no retry timer; now afSyncRetrySoon() 60s single timer on pick-sync and delete-sync failure, index.html:5267-5277. Unsynced flag already retained.  
 Where: `index.html`
 
 **#169 Audit issue 52: Failed fixture-list page is retried immediately, even on a rate limit**  
@@ -872,7 +872,7 @@ Where: `tools/players-read.mjs`
 **#174 Audit issue 59: Later duplicate or invalid ppg/minutes stat overwrites the valid one**  
 Before: Both scans assign on every match across all split categories with parseFloat(...) || 0, so the last matching stat wins, including a duplicate from another category and including an invalid/empty value, which erases a valid number and turns a known impact into the small unknown penalty.  
 Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 59): Invalid stat already skipped, but duplicate category double-counted: proof readTeam rushing x2 gave [11,0,20,100] before, [11,0,10,50] after; first valid per category+player counts. tools/players-sport.mjs:9.  
-Where: `tools/players-read.mjs`
+Where: `tools/players-sport.mjs`
 
 **#175 Audit issue 61: BB_SPORTY_MATCHES grows without a cap in its writer**  
 Before: Every successful event fetch adds an entry and re-serializes the whole object; nothing in the writer removes entries, and one event accumulates several keys (matchup plus auto/auto-fresh variants). The only cleanup deletes entries older than 30 days and only when storage-pressure cleanup runs; younger entries are never trimmed however many there are.  
@@ -937,7 +937,7 @@ Where: `index.html`
 **#187 Audit issue 100: FT/1H H2H scores accepted without integer or consistency validation**  
 Before: H2 scores in the same function are strictly validated (safe integers, quarter sums), and the fallback requires safe-integer scores, but FT/1H values are accepted if merely finite and non-negative; the 1H quarter check runs only when quarter arrays happen to be present. Fractional and impossible scores from scope-verified rows pass through.  
 Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 100): Proof fractional quarters validFinal=true and afMeetingRow hs=35.5/h1>ft accepted before; now safe-integer non-negative FT/1H and h1<=ft in validFinal, afMeetingRow and typed afH2HFromInputs. worker/espn.js validFinal, index.html:4354-4356,5074.  
-Where: `index.html`
+Where: `worker/espn.js`
 
 **#188 Audit issue 103: Display-line resolver coerces non-numeric candidates into fabricated lines**  
 Before: Candidates are passed through bare Number() with only null/"" skipped, so true becomes line 1, [220] becomes 220, and a blank-string handicap candidate becomes 0 and beats the real line. Elsewhere the same fields are gated with bbStrictFinite.  
@@ -1041,67 +1041,67 @@ Where: `tools/shadow-run.js`
 
 **#208 Audit issue 160: Corrupted BBLast10 team slot is accepted at load and then throws on every record, forever**  
 Before: Load validates only that the stored state has the right schema and a 'teams' object; it never checks that each team slot is an array of game objects (or that 'state.at' is a plain object).  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 160): Proved mergeRows({x:1}) threw; cleanRows sanitises finals/sched/rows (arrays of plain objects with string id) in mergeRows/loadFinals/loadSched, fresh game records; locked hash re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 160): Proved mergeRows({x:1}) threw; cleanRows sanitises finals/sched/rows (arrays of plain objects with string id) in mergeRows/loadFinals/loadSched, fresh game records; locked hash re-accepted.  
 Where: `worker/espn.js`
 
 **#209 Audit issue 161: BBLast10 normalizeGame stores a missing score as 0 and accepts fractional scores**  
 Before: Scores are converted with bare 'Number(...)' and only checked finite and non-negative. 'Number(null)', 'Number("")' and 'Number(false)' are all 0, so a missing score becomes a real 0 instead of rejecting the game; fractional scores such as 80.5 also pass, although basketball scores are whole numbers and every other layer requires safe integers.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 161): Proved fractional 14.5 validFinal true; num() now null for null/empty/boolean, validFinal requires safe-integer scores+quarters, text scores still read; locked hash re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 161): Proved fractional 14.5 validFinal true; num() now null for null/empty/boolean, validFinal requires safe-integer scores+quarters, text scores still read; locked hash re-accepted.  
 Where: `worker/espn.js`
 
 **#210 Audit issue 165: A postponed match gets an immediate NOT PLAYED push and can never get its settled push**  
 Before: "postpon" in the status name returns the terminal "off" verdict immediately, before any ended check. The tick then deletes the watch and records it in 'done' for 4 days, and the watch route refuses to re-add a done key — so if the match is played within the engine's own 48-hour postponement window, no settled notification is ever sent, and the owner was …  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 165): Proved verdict(void) immediate void; now void waits 96h after eventDate (row does not distinguish postponed/cancelled, so cancelled also delayed - honest tradeoff), final in window settles; picks+learn pass now  
-Where: `worker/learn.js`
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 165): Proved verdict(void) immediate void; now void waits 96h after eventDate (row does not distinguish postponed/cancelled, so cancelled also delayed - honest tradeoff), final in window settles; picks+learn pass now.  
+Where: `worker/picks.js`
 
 **#211 Audit issue 166: App-mirror extension allowlist accepts inherited Object names, and a malformed path crashes the handler**  
 Before: The extension check 'if (!APP_MIRROR_TYPES[ext.toLowerCase()])' also matches inherited Object.prototype members, so extensions like "constructor" or "toString" pass the allowlist and are served with the inherited function stringified as Content-Type.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 166): Proved %zz threw URI malformed, x.constructor passed allowlist to upstream; now decode try/400 + hasOwnProperty  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 166): Proved %zz threw URI malformed, x.constructor passed allowlist to upstream; now decode try/400 + hasOwnProperty.  
 Where: `worker/af-worker.js`
 
 **#212 Audit issue 167: Sportradar proxy caches empty, HTML or truncated 200 responses for the full cache TTL**  
 Before: A 200 response is written to the R2 cache as long as it does not contain '"event":"exception"' — empty bodies, HTML challenge/error pages and truncated JSON all pass.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 167): srDay cached srCompactDay([]) for 3h; now only caches when gismo shape (doc[0].data.sport.realcategories array) is real, bad 200 returns stale/[] uncached, real empty day still cached; locked hash re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 167): srDay cached srCompactDay([]) for 3h; now only caches when gismo shape (doc[0].data.sport.realcategories array) is real, bad 200 returns stale/[] uncached, real empty day still cached; locked hash re-accepted.  
 Where: `worker/cb-fallback.js`
 
 **#213 Audit issue 173: Booking-code lookup answer is publicly cached for 60 seconds, including error envelopes**  
 Before: Every other SportyBet route is no-store, but the booking lookup returns 'Cache-Control: public, max-age=60' for any HTTP-200 upstream body, without checking bizCode.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 173): Response already no-store, but proved bookingLookup reused error envelope 120s via gate memo (2nd call, fetch calls=1); reuseMs now 0  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 173): Response already no-store, but proved bookingLookup reused error envelope 120s via gate memo (2nd call, fetch calls=1); reuseMs now 0.  
 Where: `worker/book.js`
 
 **#214 Audit issue 174: Team matcher gives a passing score to a different team sharing only an abbreviation or city token**  
 Before: Two paths pass the 0.65 match threshold without the distinctive part of the name agreeing. (1) If the Cloudbet name's first token equals the Sportradar team's abbr, score is forced to at least 0.75 at lines 2604-2605, whatever the rest of either name says.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 174): Proved nameSim('miami','miami hurricanes')=0.833>0.6; single-token-vs-multi capped 0.59, wrong-city team <0.6, right team still matches (exact single-name equality unchanged); locked hash re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 174): Proved nameSim('miami','miami hurricanes')=0.833>0.6; single-token-vs-multi capped 0.59, wrong-city team <0.6, right team still matches (exact single-name equality unchanged); locked hash re-accepted.  
 Where: `worker/cb-fallback.js`
 
 **#215 Audit issue 175: Batch event route silently drops ids past 15 and invalid ids, reporting neither as missing**  
 Before: Ids are collected only while ids.length < CB_BATCH_MAX_IDS and only if they match the id regex; anything beyond the cap or malformed is discarded with no record. The response's missing list is built only from ids that were attempted (lines 2514-2518), so a dropped id appears in neither events nor missing, and ok:true gives no sign the request was truncated.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 175): No batch-event route, but same silent-cap cause proved: picksPost 205 -> added200 refused0; now over-cap counted refused in picks (200), learn (400), deleted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 175): No batch-event route, but same silent-cap cause proved: picksPost 205 -> added200 refused0; now over-cap counted refused in picks (200), learn (400), deleted.  
 Where: `worker/picks.js`
 
 **#216 Audit issue 176: Corrupt stored tracker state is silently replaced by the next legacy post, with no quarantine**  
 Before: If the stored state fails JSON.parse, currentState becomes the empty default (lines 3499-3501) and the write proceeds: the merged result is put back under the same key with the corrupt object's etag (line 3515), permanently destroying the stored blob.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 176): Proved corrupt stored doc overwritten with no copy; getJson now flags corruptText, update quarantines raw bytes to key:unreadable-<ts> before overwrite  
+Now: The bytes of a stored file that can not be read are kept once, under a name made from those bytes, so trying again adds no more copies. Then a file of saved picks is left untouched and the write is refused; every other file is built again by itself. The same in American football, tennis and baseball (their server files hold one day each; basketball and ice hockey refuse an empty write in their own way).  
 Where: `worker/store.js`
 
 **#217 Audit issue 177: tk3 GET splices stored text into the response unvalidated, so one corrupt value breaks the whole reply**  
 Before: Stored manifest/chunk/snap/lineMemory text is returned or string-spliced into a JSON envelope without ever being parsed. If any one stored value is corrupt or truncated, the endpoint still answers 200 with a body that is not JSON, and for chunks/snaps one bad id poisons the response for every other good id in the same request.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 177): listRoute spliced stored texts unvalidated; now each parsed/checked object before splice, corrupt list = 503 snapshot_unreadable retryable; locked hash re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 177): listRoute spliced stored texts unvalidated; now each parsed/checked object before splice, corrupt list = 503 snapshot_unreadable retryable; locked hash re-accepted.  
 Where: `worker/legacy.js`
 
 **#218 Audit issue 178: tk3 delta size limit counts characters, not bytes, so multibyte bodies exceed it**  
 Before: The pre-read check uses the Content-Length header, but the post-read check compares text.length (UTF-16 code units) against TK3_MAX_BODY, which is named and reported as a byte limit (maxBytes). A body sent without Content-Length (chunked) whose text is multibyte UTF-8 passes at up to ~3× the byte limit.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 178): Proved push body 70008 chars/210008 bytes accepted under 200000 char cap; now TextEncoder byte length  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 178): Proved push body 70008 chars/210008 bytes accepted under 200000 char cap; now TextEncoder byte length.  
 Where: `worker/push.js`
 
 **#219 Audit issue 186: Match-open test skips its browser-free DQ checks when Playwright is absent, and still exits 0**  
 Before: The first block of checks exercises only shared/data-quality.js (DQ.level/html/count on made-up objects) and needs no browser, but the Playwright availability probe sits above it and exits 0 with "skipped" when Playwright is missing.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 186): Same file present: Playwright probe exited 0 before DQ checks; DQ checks moved above, no-pw run now prints badge 8 passed and exits fail?1:0  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 186): Same file present: Playwright probe exited 0 before DQ checks; DQ checks moved above, no-pw run now prints badge 8 passed and exits fail?1:0.  
 Where: `tests/match-open-page.test.mjs`
 
 **#220 Audit issue 192: SportyBet fixture flattening throws on one malformed tournament or event, losing the whole list**  
 Before: The flattener guards the top level ('js && js.data && js.data.tournaments || []') but then assumes tournaments is an array, every tournament is an object, and every event is an object: line 6149 reads 't.events' without checking t, and lines 6150-6156 assign properties onto each event without checking it.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 192): Proved events={} threw; eventsOf guards tournament/events/event shapes in legacy mergeUpcoming/sampleOf/rowsOf and index afSportyListRows, good game stays; locked hashes re-accepted  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 192): Proved events={} threw; eventsOf guards tournament/events/event shapes in legacy mergeUpcoming/sampleOf/rowsOf and index afSportyListRows, good game stays; locked hashes re-accepted.  
 Where: `worker/legacy.js`
 
 **#221 Audit issue 193: Locked-notes guard checks only that a text snippet still exists, so locked fixes can be broken while the test stays green**  
@@ -1111,27 +1111,27 @@ Where: `tests/phase5-locked-behaviour.test.mjs`
 
 **#222 Audit issue 199: No-play margin reason can still show the same number on both sides**  
 Before: The fix switches from two to four decimals when the two-decimal forms are equal, but when the signal and threshold differ by less than 0.00005 they are still equal at four decimals, so the reason again shows the same number as both the edge and the requirement.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 199): Proved TableView.edge(9.499,9.5)=+9.5 same as need; edge()+afEdgeText now add decimals until printed numbers differ  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 199): Proved TableView.edge(9.499,9.5)=+9.5 same as need; edge()+afEdgeText now add decimals until printed numbers differ.  
 Where: `shared/table-view.js`
 
 **#223 Audit issue 201: Locked-inputs guard never sees unlisted locked part**  
 Before: check() iterates only the files and names already in locked-inputs.json and compares their hashes. A LOCKED INPUT range added to a listed file but never accepted into the list, and a whole new file carrying LOCKED INPUT markers, are never looked at: the guard passes while that locked code can be changed freely.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 201): Fixture copy: PASS 1 with unlisted brandNewFn + newfile.js LOCKED INPUT FILE; --accept still omitted newfile.js. Now lockedFiles() scans repo, check names unlisted, --accept adds (tools/lock-inputs.mjs:16,20,24); test fixture proves both  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 201): Fixture copy: PASS 1 with unlisted brandNewFn + newfile.js LOCKED INPUT FILE; --accept still omitted newfile.js. Now lockedFiles() scans repo, check names unlisted, --accept adds (tools/lock-inputs.mjs:16,20,24); test fixture proves both.  
 Where: `tools/lock-inputs.mjs`
 
 **#224 Audit issue 203: Corrupt deleted-records list treated empty and overwritten**  
 Before: A failed bucket read throws, as the note claims, but if the tombstone object exists and its JSON does not parse, the loader returns an empty set with the etag, and the add path writes back only the newly deleted ids. Every earlier tombstone is forgotten in one write.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 203): AF deletions are rows in picks day-docs; executed store.update on "{corrupt" doc overwrote it with only the new deleted row. Now getJson flags unreadable and update() throws stored_file_unreadable, file untouched (worker/store.js:11,21); read-only callers keep default behaviour  
+Now: A saved-picks file on the server also holds the deleted rows. When it can not be read it is never written over: the write is refused and the file stays as it is, so deleted picks do not come back. The same in American football, tennis and baseball.  
 Where: `worker/store.js`
 
 **#225 Audit issue 208: Military Raid first step waited past 6s**  
 Before: The note claims no step is waited for longer than 6 seconds and the raid never says complete without a network. The first steps are awaited one after another with no timeout, and completion is only blocked when navigator.onLine is false or a fetch actually failed — a raid whose steps short-circuit without fetching anything reports COMPLETE with zero network …  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 208): Executed shared/raid.js fake DOM: 6.5s first step waited 6527ms, net {ok:0,bad:0}. Basketball fix applied: first steps raced against LIMIT (shared/raid.js:48, synced index.html:9611); zero-network COMPLETE left as basketball fix decided. Test: 9s first step cut ~6s  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 208): Executed shared/raid.js fake DOM: 6.5s first step waited 6527ms, net {ok:0,bad:0}. Basketball fix applied: first steps raced against LIMIT (shared/raid.js:48, synced index.html:9611); zero-network COMPLETE left as basketball fix decided. Test: 9s first step cut ~6s.  
 Where: `shared/raid.js`
 
 **#226 Audit issue 212: Single-slip and split/random booking run together**  
 Before: The two booking routes guard against themselves with two different flags. bookSlip() only checks ctx.bookBusy and multiBegin() only checks ctx.multiBusy, so while a single-slip booking is still validating, Split & book or Shuffle & book starts as well (and the other way round), even though bookSlip()'s own message says a booking that is still running must …  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 212): bookSlip checked only bookBusy, multiBegin only multiBusy (index.html:8043,8186 pre-fix). Now each checks both (index.html:8047-8048,8191); locked-note #72 text 'if (ctx.bookBusy)' preserved  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 212): bookSlip checked only bookBusy, multiBegin only multiBusy (index.html:8043,8186 pre-fix). Now each checks both (index.html:8047-8048,8191); locked-note #72 text 'if (ctx.bookBusy)' preserved.  
 Where: `index.html`
 
 **#227 Audit issue 219: Sync fingerprint ignores scores/lines but page claims exact**  
@@ -1141,7 +1141,7 @@ Where: `shared/edge-lab.js`
 
 **#228 Audit issue 223: Backup/restore drops deletions despite restores everything**  
 Before: The export includes deletedSignatures, but restore explicitly overrides them with the current device's list, so deletions made on the source device are never restored; on a fresh device a later sync can resurrect picks deleted on the source.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 223): Executed backup keys had picks only, no deletions; AF deletions live in afDelOut. Backup now carries deleted (shared/edge-lab.js:97), restore passes them to merge (:111,114), afRestorePicks takes them over except a pick held now/tracked again, removes held older copies, queues server deletion (index.html afRestorePicks, …  
+Now: The backup file holds the picks and the deletions the server has not heard of yet. On restore a deletion counts only for a pick that is not on this phone now, so nothing that is shown is taken away, and the message tells how many picks were added, updated, already there and deleted. The same in American football, tennis and baseball.  
 Where: `shared/edge-lab.js`
 
 **#229 Audit issue 224: Restore validation/counts/failure message mismatch**  
@@ -1156,7 +1156,7 @@ Where: `index.html`
 
 **#231 Audit issue 226: Rejected SW notification never retried via page fallback**  
 Before: The fallback to new Notification(...) runs only when there is no service-worker registration or no showNotification method. If a registration exists but showNotification rejects (for example no active worker yet during install/update), the catch returns false and the fallback is never tried.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 226): show() awaited reg.showNotification inside outer try, catch returned false (index.html:9245 pre-fix); apNotifyDone already fell back. Now inner try/catch falls through to new Notification (index.html:9250); test extracts show() with rejecting SW, fallback fires  
+Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 226): show() awaited reg.showNotification inside outer try, catch returned false (index.html:9245 pre-fix); apNotifyDone already fell back. Now inner try/catch falls through to new Notification (index.html:9250); test extracts show() with rejecting SW, fallback fires.  
 Where: `index.html`
 
 **#232 Audit issue 241: Book route untyped unbounded selection fields via gate**  
@@ -1211,5 +1211,30 @@ Where: `index.html`
 
 **#242 Audit issue 293: A market on hold still gives picks when the learner's records come in after the first look**  
 Before: g_afTrust is null when the cache is absent or older than 6h until the loadLeagueTrust fetch lands, and afLeaguePausedWhy treated every league as unpaused, so a paused league could give real picks in that window. Proven with made-up data: trust null, USA - NCAA pick 'OVER 44.5' stood as a real pick and no trust load was kicked; with trust loaded and the league paused it was NO PLAY. A saved real pick was likewise reused while trust was unknown.  
-Now: Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 293, same as tennis LOCKED NOTE #216): unknown trust is not 'unpaused'. While g_afTrust/leagues have not loaded, afLeaguePausedWhy holds every league as NO PLAY shadow (blockedPick kept and the learner row still records the held pick, so shadow settlement and recovery still work) with reason 'LEAGUE TRUST NOT LOADED YET', and kicks loadLeagueTrust(false) at once. Once loaded, a paused league is NO PLAY and an unpaused league's pick stands. Saved rows follow the same rule (see LOCKED NOTE #140): a saved real pick is not reused while trust is unknown, and a held NO PLAY row is refused once trust loads unpaused so the match is predicted again.  
+Now: While the learner's league records are not on the phone every league is held as NO PLAY, saved for the learner and watched in shadow. The records are asked for with a limit of 15 seconds and asked again after 30 seconds when they do not come; when they come, an open match that was held for that reason alone is predicted again at once. Loaded records work as before: a paused league is NO PLAY and is released as soon as its shadow picks do well.  
+Where: `index.html`
+
+**#243 A hold for missing league records ends the moment they arrive**  
+Before: The fix of issue 293 holds every pick as NO PLAY while the league records of the learner are not loaded. But a request without an answer was never cut off, the next try came only after 15 minutes, and a match that was held stayed NO PLAY until it was predicted again by hand. The background run held all its picks the same way.  
+Now: The request ends after 15 seconds and is asked again after 30 seconds, later more slowly. A prediction waits up to 8 seconds for the records, the background run up to a minute. When the records come, an open match that was held for that reason alone is predicted again at once, and Auto Parlay takes it up again. A league that is really paused stays NO PLAY, is watched in shadow, settled, and released as soon as it does well. The same rule in all five engines.  
+Where: `index.html`
+
+**#244 A shared file has one text in all five engines**  
+Before: The audit fixes were made engine by engine, so files in shared/ with the same name no longer held the same text. Ice hockey still ran an old phone-room.js, and the backup in edge-lab.js worked differently in three engines.  
+Now: Every file in shared/ that more than one engine has holds the same text in each of them, with the best of the fixes. A test in every engine compares each file with one list, and the list is the same in all five. Changing a shared file means changing it, and the list, in all five.  
+Where: `tests/shared-same.test.mjs`
+
+**#245 The list of phones that can not be read is kept once**  
+Before: When the stored list of phones and picks for the notifications could not be read, the next change wrote a new list over it and the old bytes were gone.  
+Now: The bytes are kept once, under a name made from those bytes, before a new list takes their place, so trying again adds no more copies. The same in all five engines.  
+Where: `worker/push.js`
+
+**#246 A full phone keeps the unlock and the length of the PIN**  
+Before: The first fix of audit issue 10 kept the unlock out of the large storage altogether, and the length of the PIN with it, because its name begins the same way. On a phone whose storage is full both were lost, so the app asked for the PIN at every start and the button was needed each time.  
+Now: On a full phone the large storage holds both, and the next start has them. A deleted unlock stays deleted, also when the app is closed at once, and an old copy that the note does not name is thrown away. Basketball keeps its storage in the page itself and did not have this fault.  
+Where: `shared/phone-room.js`
+
+**#247 Late team ratings run the match they were asked for only**  
+Before: When the team ratings came late, American football predicted whatever match was open at that moment, also when the owner had opened another one in between. Baseball already checked it.  
+Now: The answer runs a prediction only when the match that asked for the ratings is still the open one.  
 Where: `index.html`

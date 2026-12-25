@@ -38,12 +38,14 @@ function serve() {
   if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue());
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
+  /* without the league records every pick is held as NO PLAY, so the run waits for them first */
+  const known = () => page.evaluate(async () => { for (let i = 0; i < 4; i++) if (await window.afTrustReady(15000)) return true; return false; }).catch(() => false);
   /* Design: a page that stays locked answers nothing: every request would wait for the PIN and the run would end green without a game. It stops at once with a red sign */
   if (await page.evaluate(() => { const L = window.__engineLock; return !!L && L.mode() !== "legacy" && !L.token(); })) { console.log("::error::The worker is locked for this run, so no game can be predicted."); await browser.close(); srv.close(); process.exit(1); }
 
+  if (!await known()) console.log("::warning::The league records did not arrive, so every pick of this run is held as NO PLAY.");
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);
-  /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const out = []; let left = MAX, already = 0, skippedStarted = 0; const leaguesSeen = [];
   const leagueKeys = await page.evaluate(() => Object.keys(AF_LEAGUES));
   for (const day of [0, 1]) {
@@ -63,6 +65,7 @@ function serve() {
       const todo = slate.list.slice(0, left); left -= todo.length;
       leaguesSeen.push({ day, league: slate.league, fixtures: slate.n, due: slate.list.length, ran: todo.length, error: slate.error || null });
       for (const f of todo) {
+        /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; continue; } /* the list was made a while ago: a game inside the minimum lead when reached is not predicted */
         const r = await page.evaluate(async ({ i, id, fixedAt }) => {
           const fs = document.getElementById("fixtureSelect");

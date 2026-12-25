@@ -127,6 +127,7 @@ export async function settlePicks(env, now) {
       const got = new Map();
       for (const r of pend) {
         out.checked++;
+        /* LOCKED NOTE #210: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         const v = verdict(r.p, await finalOf(r.p.lk, r.p.espnId), now);
         if (v) got.set(r.sig, v);
         else if (now - Number(r.p.eventDate) > VOID_AFTER_MS) got.set(r.sig, { status: "void", actual: null, why: "no ESPN final 7 days after the start" });

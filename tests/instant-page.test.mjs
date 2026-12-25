@@ -16,6 +16,7 @@ const F = require("../shared/af-formula.js"), last = (pf, pa) => Array.from({ le
 const ratings = zlib.gzipSync(JSON.stringify({ v: 1, id: F.ID + "/132s4l9", at: Date.now(), trust: { nfl: { t: [0.3, 0.3], d: [0.6, 0.6] }, part: 0 }, open: { nfl: all }, numbers: { nfl: { n: 200, first: Date.now() - 100 * DAY, last: Date.now() - DAY, avgTotal: 44, sdTotal: 13.5, avgH1: 21.5, sdH1: 9.5, avgTeam: 22, sdTeam: 9.5, sdMargin: 13.5, homeEdge: 2 } }, games: [[401, Math.floor(KO / 1000), 12, 17, "nfl", 44.5, 17, 0, 9, last(27, 19), last(18, 24), []]], past: null }));
 let calls = [], slow = 0;
 const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+await page.addInitScript(() => { try { if (!localStorage.getItem("AF_LEAGUE_TRUST_V1")) localStorage.setItem("AF_LEAGUE_TRUST_V1", JSON.stringify({ ok: true, leagues: {}, fetchedAt: Date.now() })); } catch (_e) {} }); /* the league records are there, as on a phone that has asked the learner; without them every pick is held (tests/league-hold-page.test.mjs) */
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.addInitScript(() => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
 const json = (r, b, status = 200) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(b) });
