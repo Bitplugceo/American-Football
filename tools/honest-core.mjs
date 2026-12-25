@@ -10,7 +10,6 @@ const hold = (p) => Math.min(RULE.cap, Math.max(1 - RULE.cap, p)), sg = (x) => 1
 export const lg = (p) => { const q = hold(p); return Math.log(q / (1 - q)); };
 /* the honest chance for the first side: par as solve() gives it; main: our chance at the main line, here: our chance at the line that is bet on */
 export function honestAt(par, k, league, main, here = main) { const t = par.trust[k + "|" + league] !== undefined ? par.trust[k + "|" + league] : par.trust[k] !== undefined ? par.trust[k] : par.trust["*"] || 0; return sg(t * (lg(main) - (par.lean[k] || 0)) + lg(here) - lg(main)); }
-const slope = (s) => (s ? [s[0], s[1]] : [0, 0]);
 /* sums: a: difference times (won - half), b: difference squared times a quarter; what the best trust needs */
 function solve(S) {
   const trust = {}, lean = {}, prior = 1 / RULE.trustSd ** 2, all = Object.values(S.g).reduce((o, s) => [o[0] + s[0], o[1] + s[1]], [0, 0]); for (const [k, e] of Object.entries(S.lean)) lean[k] = e[1] / (e[0] + RULE.leanGames);

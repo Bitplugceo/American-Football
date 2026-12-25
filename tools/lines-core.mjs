@@ -40,7 +40,8 @@ export function sportyMarkets(markets) {
 }
 export function packSporty(body, page, at) {
   const d = body && body.data, tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []), g = [];
-  for (const t of tours) for (const e of t.events || []) {
+  /* LOCKED NOTE #257: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  for (const t of tours) for (const e of (t && Array.isArray(t.events) ? t.events : [])) { if (!e || typeof e !== "object") continue;
     const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {}, league = String(tour.name || t.name || ""), country = String(c.name || t.categoryName || ""), start = Number(e.estimateStartTime), id = number(e.eventId), h = String(e.homeTeamName || ""), a = String(e.awayTeamName || "");
     if (!id || !(start > at) || Number(e.status) !== 0 || blocked([country, league], h, a)) continue;
     const m = sportyMarkets(e.markets); if (!Object.keys(m).length) continue;

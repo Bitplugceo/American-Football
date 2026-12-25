@@ -6,7 +6,7 @@ const root = new URL("..", import.meta.url).pathname;
 
 /* 152: the whole-slate run re-checks the minimum lead when a game is reached */
 { const src = fs.readFileSync(root + "tools/shadow-run.js", "utf8");
-  ok("152 a game inside the minimum lead when reached is skipped", /for \(const f of todo\) \{\s*\n\s*(?:\/\*[^*]*\*\/\s*)?if \(f\.start - Date\.now\(\) < MIN_LEAD_MIN \* 60e3\) \{ skippedStarted\+\+; continue; \}/.test(src)); }
+  ok("152 a game inside the minimum lead when reached is skipped", /for \(const f of todo\) \{\s*\n\s*(?:\/\*[^*]*\*\/\s*)?if \(f\.start - Date\.now\(\) < MIN_LEAD_MIN \* 60e3\) \{ skippedStarted\+\+; left\+\+; continue; \}/.test(src)); }
 
 /* 165: a postponed game is not voided at once; it can still settle, and only after 96 hours is it void */
 { const S = await import("../worker/settle.js"), t0 = Date.now() - 4 * 3600e3, p = { marketKey: "ft", side: "OVER", line: 40, hid: "1", eventDate: t0 };

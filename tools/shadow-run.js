@@ -66,7 +66,7 @@ function serve() {
       leaguesSeen.push({ day, league: slate.league, fixtures: slate.n, due: slate.list.length, ran: todo.length, error: slate.error || null });
       for (const f of todo) {
         /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; continue; } /* the list was made a while ago: a game inside the minimum lead when reached is not predicted */
+        if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; left++; continue; } /* the list was made a while ago: a game inside the minimum lead when reached is not predicted */
         const r = await page.evaluate(async ({ i, id, fixedAt }) => {
           const fs = document.getElementById("fixtureSelect");
           if (!AppState.fixtures[i] || String(AppState.fixtures[i].eventId) !== String(id)) return { skipped: "fixture list changed" };

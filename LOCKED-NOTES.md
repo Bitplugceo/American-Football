@@ -1238,3 +1238,58 @@ Where: `shared/phone-room.js`
 Before: When the team ratings came late, American football predicted whatever match was open at that moment, also when the owner had opened another one in between. Baseball already checked it.  
 Now: The answer runs a prediction only when the match that asked for the ratings is still the open one.  
 Where: `index.html`
+
+**#248 Only a good SportyBet answer ends a pause, and an unreachable queue is an error answer**  
+Before: An answer with an error in it, or a failed one, ended the pause at SportyBet and was handed out again for a while; and a queue that could not be reached broke the request instead of giving an error. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Only a good answer ends the pause, narrows the gap and may be used again. A queue that can not be reached gives an error answer.  
+Where: `worker/gate.js`
+
+**#249 Odd values in a booking request are refused**  
+Before: A list or an object in the place of a number or a name was made into text and sent on to the bookmaker. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Only text and numbers are taken; everything else is refused with the place in the list.  
+Where: `worker/book.js`
+
+**#250 A city alone is not the name of a team**  
+Before: "New York" beside "New York Giants" could pair a game with the New York Jets. One hole in the list of matches lost all matches behind it, and a stored copy in a wrong shape stopped the reading. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: A name that is only the start of a fuller name on the same side does not count; holes and wrong shapes are passed over.  
+Where: `worker/cb-fallback.js`
+
+**#251 One broken old report does not block a pair for ever**  
+Before: A past meeting whose report stays broken at the source made the list of meetings incomplete every time, so in the hard mode that pair was NO PLAY for ever. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: It counts as missing three times, at least ten minutes apart; then it is passed over.  
+Where: `worker/espn.js`
+
+**#252 A learned minimum is taken back only when its change has a real date**  
+Before: A stored change with a date that is no number was treated as a change that can be judged. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Only a change with a real date is judged.  
+Where: `worker/learn.js`
+
+**#253 An empty place in typed scores keeps its place**  
+Before: "5,,3" was read as two games, so the scores of two teams were put together from different games; and one missing first half made all first halves unusable. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: An empty place between commas is a missing game and keeps its place; a missing first half is missing for that game only.  
+Where: `index.html`
+
+**#254 An older, slower answer never overwrites newer lines**  
+Before: When two readings of the same game or day ran at once, the older one could end last and put its older lines over the newer ones. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Every reading has a number; an older one no longer overwrites a newer one.  
+Where: `index.html`
+
+**#255 Stored picks that could not be read are never written over**  
+Before: When the phone could not open the stored picks for a moment, the engine began with an empty list and the next save wrote that over the stored picks. And of more than 100 waiting picks only the first 100 were sent. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Stored picks that could not be read are read again and joined before the next save; as long as that fails, nothing is written over them. A copy that opens but is broken is kept once under its own name. The rest of a long list of waiting picks follows by itself.  
+Where: `index.html`
+
+**#256 A change of mode while Auto Parlay fills the day fills it again**  
+Before: When the engine mode was changed while Auto Parlay was filling the day, the games that were put back to waiting stayed empty until the next opening. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: After such a change the day is filled once more in the new mode.  
+Where: `index.html`
+
+**#257 A hole in the bookmaker's list does not stop the daily line reading**  
+Before: One empty place in the bookmaker's list of leagues or games stopped the daily reading of the lines. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: An empty place is passed over and the rest is read.  
+Where: `tools/lines-core.mjs`
+
+**#258 Odd rows in the trust table do not stop the Learning page**  
+Before: One empty row in the trust table, or in its list of changes, stopped the whole page. A game that must be predicted again after a change of rule kept parts of its old prediction. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Only good rows are shown; a game that waits again starts empty.  
+Where: `index.html`

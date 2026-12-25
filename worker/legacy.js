@@ -40,8 +40,8 @@ export function linesOnly(markets) {
   });
   return markets.map((m, i) => {
     /* LOCKED NOTE #23: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    const k = String(m.id), o = Object.assign({}, m); if (best[k] && !own[k]) o.favourite = best[k].i === i ? 1 : 0;
-    if (Array.isArray(m.outcomes)) o.outcomes = m.outcomes.map((x) => { const y = Object.assign({}, x); delete y.odds; delete y.probability; return y; });
+    const k = String(m && m.id), o = Object.assign({}, m); if (best[k] && !own[k]) o.favourite = best[k].i === i ? 1 : 0;
+    if (Array.isArray(m && m.outcomes)) o.outcomes = m.outcomes.map((x) => { const y = Object.assign({}, x); delete y.odds; delete y.probability; return y; });
     return o;
   });
 }
@@ -154,7 +154,7 @@ export function sampleOf(body) {
   const out = {};
   tournamentsOf(body).forEach((t) => eventsOf(t).forEach((ev) => {
     const L = leagueOf(t, ev); if (!L || out[L.key]) return;
-    out[L.key] = { tournament: (t.categoryName || "") + " - " + (t.name || ""), event: ev.homeTeamName + " v " + ev.awayTeamName, markets: (ev.markets || []).slice(0, 40).map((m) => ({ id: m.id, desc: m.desc || m.name || "", specifier: m.specifier || "", status: m.status, outcomes: (m.outcomes || []).map((o) => (o.id || "") + ":" + (o.desc || "")).slice(0, 4) })) };
+    out[L.key] = { tournament: (t.categoryName || "") + " - " + (t.name || ""), event: ev.homeTeamName + " v " + ev.awayTeamName, markets: (Array.isArray(ev.markets) ? ev.markets : []).filter((m) => m && typeof m === "object").slice(0, 40).map((m) => ({ id: m.id, desc: m.desc || m.name || "", specifier: m.specifier || "", status: m.status, outcomes: (Array.isArray(m.outcomes) ? m.outcomes : []).map((o) => ((o && o.id) || "") + ":" + ((o && o.desc) || "")).slice(0, 4) })) };
   }));
   return out;
 }
@@ -257,7 +257,7 @@ async function healthRoute(env, build) {
 async function cbHealth(env, snap) {
   const now = Date.now(), age = snapshotAgeMs(snap, now), sup = (await getJson(env, SUP_KEY, null)).value;
   return { keyed: cbKeyed(env), sportyBetFreshMin: SB_FRESH_MS / 60e3, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null, inUse: cbKeyed(env),
-    supplement: sup ? { at: sup.at, games: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors, byLeague: AF_LEAGUES.reduce((o, L) => { o[L.key] = (sup.events || []).filter((e) => e.lk === L.key).length; return o; }, {}) } : null };
+    supplement: sup ? { at: sup.at, games: sup.n, reads: sup.reads, skipped: sup.skipped, errors: sup.errors, byLeague: AF_LEAGUES.reduce((o, L) => { o[L.key] = (Array.isArray(sup.events) ? sup.events : []).filter((e) => e && e.lk === L.key).length; return o; }, {}) } : null };
 }
 export async function legacyRoute(request, env, ctx, build) {
   const url = new URL(request.url), p = url.pathname;
@@ -267,7 +267,8 @@ export async function legacyRoute(request, env, ctx, build) {
     if (p === "/sporty/booking") { if (request.method !== "GET") return jres({ ok: false, error: "method_not_allowed" }, 405); const r = await bookingLookup(env, url.searchParams.get("code")); const st = r.status; delete r.status; return jres(r, st); }
     if (request.method !== "POST") return jres({ ok: false, error: "method_not_allowed" }, 405);
     let body = null; try { body = await request.json(); } catch (_e) {}
-    const c = cleanSelections(body && body.selections); if (c.error) return jres({ ok: false, error: c.error }, 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return jres({ ok: false, error: "body_must_be_object" }, 400);
+    const c = cleanSelections(body.selections); if (c.error) return jres({ ok: false, error: c.error }, 400);
     const r = await bookSelections(env, c.selections); const st = r.status; delete r.status; return jres(r, st);
   }
   if (!["/sporty/af/list", "/sporty/af/event", "/af/history", "/af/h2h", "/af/finals"].includes(p)) return null;

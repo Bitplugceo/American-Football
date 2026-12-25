@@ -246,7 +246,7 @@
   "now": "SportyBet's own mark stays. Only a market without a mark gets it from the two prices.",
   "file": "worker/legacy.js",
   "has": [
-   "const k = String(m.id), o = Object.assign({}, m); if (best[k] && !own[k]) o.favourite = best[k].i === i ? 1 : 0;"
+   "const k = String(m && m.id), o = Object.assign({}, m); if (best[k] && !own[k]) o.favourite = best[k].i === i ? 1 : 0;"
   ]
  },
  {
@@ -2246,7 +2246,7 @@
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 152): Proved by code: shadow slate filtered once at list build, todo loop never re-checked start; now skips f.start-now<MIN_LEAD when reached + skippedStarted count. Stale-now/settle facet absent (now taken after loadFixtures, no settle pass)",
   "file": "tools/shadow-run.js",
   "has": [
-   "if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; continue; }"
+   "if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; left++; continue; }"
   ],
   "test": "tests/cross-151-200.test.mjs"
  },
@@ -2700,6 +2700,133 @@
   "file": "index.html",
   "has": [
    "window.afRatingsCame = () => { const m = window.__afLastModel, f = AppState.fixture, gen = window.__afMatchGen || 0;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 248,
+  "title": "Only a good SportyBet answer ends a pause, and an unreachable queue is an error answer",
+  "was": "An answer with an error in it, or a failed one, ended the pause at SportyBet and was handed out again for a while; and a queue that could not be reached broke the request instead of giving an error. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Only a good answer ends the pause, narrows the gap and may be used again. A queue that can not be reached gives an error answer.",
+  "file": "worker/gate.js",
+  "has": [
+   "if (good) { L.pauseMs = 0; if (!book) this.s.gap = narrowGap(this.gap(), gapMs()); }",
+   "return { gate: \"error\", error: \"gate_unreachable: \""
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 249,
+  "title": "Odd values in a booking request are refused",
+  "was": "A list or an object in the place of a number or a name was made into text and sent on to the bookmaker. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Only text and numbers are taken; everything else is refused with the place in the list.",
+  "file": "worker/book.js",
+  "has": [
+   "if (eventId === null || marketId === null || outcomeId === null || specifier === null) return { error: \"selection_\" + i + \"_malformed\" };"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 250,
+  "title": "A city alone is not the name of a team",
+  "was": "\"New York\" beside \"New York Giants\" could pair a game with the New York Jets. One hole in the list of matches lost all matches behind it, and a stored copy in a wrong shape stopped the reading. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "A name that is only the start of a fuller name on the same side does not count; holes and wrong shapes are passed over.",
+  "file": "worker/cb-fallback.js",
+  "has": [
+   "const full = (set) => [...set].filter((x) => ![...set].some((y) => y !== x && y.startsWith(x + \" \")));",
+   "c.tournaments.forEach((t) => { if (!t || !Array.isArray(t.matches)) return;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 251,
+  "title": "One broken old report does not block a pair for ever",
+  "was": "A past meeting whose report stays broken at the source made the list of meetings incomplete every time, so in the hard mode that pair was NO PLAY for ever. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "It counts as missing three times, at least ten minutes apart; then it is passed over.",
+  "file": "worker/espn.js",
+  "has": [
+   "if (await h2hStillMissing(env, id)) errors.push(id + \": espn_summary_unusable\"); continue;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 252,
+  "title": "A learned minimum is taken back only when its change has a real date",
+  "was": "A stored change with a date that is no number was treated as a change that can be judged. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Only a change with a real date is judged.",
+  "file": "worker/learn.js",
+  "has": [
+   "Number.isFinite(prev.changedAt) && prev.changedAt > 0 && !prev.rolledBack"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 253,
+  "title": "An empty place in typed scores keeps its place",
+  "was": "\"5,,3\" was read as two games, so the scores of two teams were put together from different games; and one missing first half made all first halves unusable. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "An empty place between commas is a missing game and keeps its place; a missing first half is missing for that game only.",
+  "file": "index.html",
+  "has": [
+   "return toks.length ? toks.map((x) => (/^\\d+$/.test(x) ? Number(x) : NaNv)) : [NaNv]; });",
+   "pf1: okH1 && Number.isSafeInteger(pf1[i]) ? pf1[i] : NaNv"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 254,
+  "title": "An older, slower answer never overwrites newer lines",
+  "was": "When two readings of the same game or day ran at once, the older one could end last and put its older lines over the newer ones. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Every reading has a number; an older one no longer overwrites a newer one.",
+  "file": "index.html",
+  "has": [
+   "if (LCACHE[dk] && Number(LCACHE[dk].order) > _order) return LCACHE[dk];",
+   "_order = (window.__afMarketOrder = (Number(window.__afMarketOrder) || 0) + 1);"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 255,
+  "title": "Stored picks that could not be read are never written over",
+  "was": "When the phone could not open the stored picks for a moment, the engine began with an empty list and the next save wrote that over the stored picks. And of more than 100 waiting picks only the first 100 were sent. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Stored picks that could not be read are read again and joined before the next save; as long as that fails, nothing is written over them. A copy that opens but is broken is kept once under its own name. The rest of a long list of waiting picks follows by itself.",
+  "file": "index.html",
+  "has": [
+   "if (AF_TEST_MODE) return; try { if (g_trackerUnread) trackerJoinUnread(); localStorage.setItem(TRACKER_KEY, JSON.stringify(g_tracker));",
+   "afAckSyncedPicks(sent); if (g_tracker.picks.some("
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 256,
+  "title": "A change of mode while Auto Parlay fills the day fills it again",
+  "was": "When the engine mode was changed while Auto Parlay was filling the day, the games that were put back to waiting stayed empty until the next opening. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "After such a change the day is filled once more in the new mode.",
+  "file": "index.html",
+  "has": [
+   "if (fillTag !== engineRule.tag() && S && !S.run.forgot) fillSoon();"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 257,
+  "title": "A hole in the bookmaker's list does not stop the daily line reading",
+  "was": "One empty place in the bookmaker's list of leagues or games stopped the daily reading of the lines. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "An empty place is passed over and the rest is read.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "for (const e of (t && Array.isArray(t.events) ? t.events : [])) {"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 258,
+  "title": "Odd rows in the trust table do not stop the Learning page",
+  "was": "One empty row in the trust table, or in its list of changes, stopped the whole page. A game that must be predicted again after a change of rule kept parts of its old prediction. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.",
+  "now": "Only good rows are shown; a game that waits again starts empty.",
+  "file": "index.html",
+  "has": [
+   "const log = (Array.isArray(T.log) ? T.log.filter((e) => e && typeof e === \"object\") : []).slice(0, 30)",
+   "(g.status === \"play\" || g.status === \"noplay\" || g.status === \"projection\")) apWaitAgain(g);"
   ],
   "test": "tests/verified-fixes.test.mjs"
  }

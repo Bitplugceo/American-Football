@@ -76,16 +76,21 @@ export function nameSim(a, b) {
   /* LOCKED NOTE #214: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return Math.min(A.length, B.length) === 1 ? Math.min(score, 0.59) : score;
 }
-export function teamSim(cbTeam, srTeam) { let best = 0; cbNames(cbTeam).forEach((x) => srNames(srTeam).forEach((y) => { best = Math.max(best, nameSim(x, y)); })); return best; }
+export function teamSim(cbTeam, srTeam) { let best = 0;
+  /* a city alone ("new york") must not outvote the full name beside it ("new york giants"): a name that is only the start of a fuller name on the same side is dropped */
+  /* LOCKED NOTE #250: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const full = (set) => [...set].filter((x) => ![...set].some((y) => y !== x && y.startsWith(x + " ")));
+  full(cbNames(cbTeam)).forEach((x) => full(srNames(srTeam)).forEach((y) => { best = Math.max(best, nameSim(x, y)); })); return best; }
 
 export function srCompactDay(js) {
   const out = [];
   try {
-    (js.doc[0].data.sport.realcategories || []).forEach((c) => (c.tournaments || []).forEach((t) => (t.matches || []).forEach((m) => {
+    const cats = js && js.doc && js.doc[0] && js.doc[0].data && js.doc[0].data.sport && js.doc[0].data.sport.realcategories;
+    (Array.isArray(cats) ? cats : []).forEach((c) => { if (!c || !Array.isArray(c.tournaments)) return; c.tournaments.forEach((t) => { if (!t || !Array.isArray(t.matches)) return; t.matches.forEach((m) => {
       if (!m || !m._id || !m.teams || !m.teams.home || !m.teams.away) return;
       const tm = (x) => ({ n: String(x.name || ""), m: String(x.mediumname || ""), id: x.uid != null ? "sr:competitor:" + x.uid : x._id != null ? "sr:competitor:" + x._id : null });
       out.push({ id: Number(m._id), uts: Number(m._dt && m._dt.uts) || 0, cat: String(c.name || ""), tn: String(t.name || ""), tid: t._utid != null ? "sr:tournament:" + t._utid : t._tid != null ? "sr:tournament:" + t._tid : "", h: tm(m.teams.home), a: tm(m.teams.away) });
-    })));
+    }); }); });
   } catch (_e) {}
   return out;
 }
@@ -149,11 +154,11 @@ export async function buildSupplement(prev, deps, now) {
   now = now || Date.now();
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const skipped = { outright: 0, started: 0, beyondHorizon: 0, noSportradar: 0, league: 0, noLines: 0, cap: 0, readLater: 0 }, errors = [];
-  const prevBy = new Map(((prev && prev.events) || []).map((e) => [String(e.cbId), e]));
+  const prevEvents = prev && Array.isArray(prev.events) ? prev.events : [], prevBy = new Map(prevEvents.map((e) => [String(e && e.cbId), e]));
   const list = [];
   for (const lk of Object.keys(CB_COMPS)) {
     const r = await deps.cbGet("/competitions/" + CB_COMPS[lk]);
-    if (!r || !r.body) { errors.push(lk + ": " + String(r && r.error || "no answer")); (prev && prev.events || []).filter((e) => e.lk === lk && e.estimateStartTime > now).forEach((e) => list.push({ keep: e })); continue; }
+    if (!r || !r.body) { errors.push(lk + ": " + String(r && r.error || "no answer")); prevEvents.filter((e) => e && e.lk === lk && e.estimateStartTime > now).forEach((e) => list.push({ keep: e })); continue; }
     (r.body.events || []).forEach((e) => {
       if (!e || e.type !== "EVENT_TYPE_EVENT" || !e.home || !e.away) { skipped.outright++; return; }
       const t = Date.parse(e.cutoffTime || ""); if (!(t > now) || (e.status && e.status !== "TRADING")) { skipped.started++; return; }
@@ -200,7 +205,7 @@ export async function buildSupplement(prev, deps, now) {
 }
 
 export function withSupplement(snapEvents, sup, lk, now) {
-  const cb = new Map(((sup && sup.events) || []).filter((e) => e.lk === lk && e.estimateStartTime > now && (e.markets || []).length).map((e) => [e.eventId, e]));
+  const cb = new Map((sup && Array.isArray(sup.events) ? sup.events : []).filter((e) => e && e.lk === lk && e.estimateStartTime > now && (e.markets || []).length).map((e) => [e.eventId, e]));
   const out = [];
   /* LOCKED NOTE #53: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   (snapEvents || []).forEach((e) => {
@@ -239,7 +244,7 @@ export async function cbStep(env, now, snap, leagueOf) {
   const age = snapshotAgeMs(snap, now), keyed = cbKeyed(env);
   const out = { keyed, snapshotAgeMin: Number.isFinite(age) ? Math.round(age / 60e3) : null };
   if (!keyed) return out;
-  const prev = (await getJson(env, SUP_KEY, null)).value;
+  const prevRaw = (await getJson(env, SUP_KEY, null)).value, prev = prevRaw && typeof prevRaw === "object" && !Array.isArray(prevRaw) && Array.isArray(prevRaw.events) ? prevRaw : null;
   const waiting = !!(prev && prev.skipped && prev.skipped.readLater > 0);
   if (prev && !waiting && now - Number(prev.at || 0) < REBUILD_MS) return Object.assign(out, { supplement: { at: prev.at, n: prev.n } });
   const sup = await buildSupplement(prev, { cbGet: (p) => cbGet(env, p), srDay: (d) => srDay(env, d), leagueOf }, now);
