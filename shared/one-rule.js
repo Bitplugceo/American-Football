@@ -8,7 +8,7 @@
 (function (root) {
   "use strict";
   var MEETINGS = 10, FORM = 10, MIN = 5, ID = "meetings-form-1", mode = "hard";
-  function num(v) { if (v && typeof v === "object") v = v.value; return v === null || v === undefined || v === "" || typeof v === "boolean" ? NaN : Number(v); }
+  function num(v) { if (v && typeof v === "object" && !Array.isArray(v)) v = v.value; return typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : NaN; }
   /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9, 6 of 10 */
   function need(n) { n = Math.floor(Number(n)); return !(n >= 2) ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3); }
   /* values: newest first. side OVER or UNDER the line; for a handicap or a winner the margins seen from the picked team, OVER minus its handicap */

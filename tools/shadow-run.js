@@ -43,7 +43,8 @@ function serve() {
 
   const savedN = await page.evaluate(async () => { await pullWorkerPicks(); await pullSavedPredictions(true); return Object.keys(afSavedMap()).length; }).catch((e) => String(e && e.message || e));
   console.log("Saved predictions read: " + savedN);
-  const out = []; let left = MAX, already = 0; const leaguesSeen = [];
+  /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const out = []; let left = MAX, already = 0, skippedStarted = 0; const leaguesSeen = [];
   const leagueKeys = await page.evaluate(() => Object.keys(AF_LEAGUES));
   for (const day of [0, 1]) {
     for (const key of leagueKeys) {
@@ -62,6 +63,7 @@ function serve() {
       const todo = slate.list.slice(0, left); left -= todo.length;
       leaguesSeen.push({ day, league: slate.league, fixtures: slate.n, due: slate.list.length, ran: todo.length, error: slate.error || null });
       for (const f of todo) {
+        if (f.start - Date.now() < MIN_LEAD_MIN * 60e3) { skippedStarted++; continue; } /* the list was made a while ago: a game inside the minimum lead when reached is not predicted */
         const r = await page.evaluate(async ({ i, id, fixedAt }) => {
           const fs = document.getElementById("fixtureSelect");
           if (!AppState.fixtures[i] || String(AppState.fixtures[i].eventId) !== String(id)) return { skipped: "fixture list changed" };
@@ -93,7 +95,7 @@ function serve() {
   const learn = await page.evaluate(async () => (window.afLearnFlush ? await window.afLearnFlush(true) : { error: "no afLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
   console.log("Learning rows: " + JSON.stringify(learn));
   const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
-    ran: out.length, alreadySaved: already, withLine: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
+    ran: out.length, alreadySaved: already, skippedStarted, withLine: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
   console.log("SUMMARY " + JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## American football whole-slate run\n\n```json\n" + JSON.stringify(summary, null, 1) + "\n```\n");
   await browser.close(); srv.close();

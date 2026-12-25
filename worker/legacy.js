@@ -64,19 +64,24 @@ export function learnPageSize(caps, asked, rows, total) {
   if (!caps || caps.upcomingPageSize || asked !== BIG_PAGE) return;
   if (rows > 100) caps.upcomingPageSize = BIG_PAGE; else if (total > 100) caps.upcomingPageSize = 100;
 }
-const rowsOf = (body) => tournamentsOf(body).reduce((n, t) => n + ((t && t.events) || []).length, 0);
+const eventsOf = (t) => (t && typeof t === "object" && Array.isArray(t.events) ? t.events.filter((e) => e && typeof e === "object") : []);
+/* LOCKED NOTE #220: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const rowsOf = (body) => tournamentsOf(body).reduce((n, t) => n + eventsOf(t).length, 0);
 export const upcomingPath = (page, size) => "factsCenter/pcUpcomingEvents?sportId=" + encodeURIComponent(SPORT) + "&marketId=" + LIST_MARKETS + "&pageSize=" + (size || 100) + "&pageNum=" + page;
 
 export function mergeUpcoming(snap, body, page, at, pageSize) {
   const s = snap && snap.v === 2 ? snap : { v: 2, pages: {}, totalNum: 0, nPages: 1, other: {}, tids: {} };
   const events = [], other = {};
-  tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
+  tournamentsOf(body).forEach((t) => eventsOf(t).forEach((ev) => {
     const L = leagueOf(t, ev);
     if (!L) { const n = (t.categoryName || "?") + " - " + (t.name || "?"); other[n] = (other[n] || 0) + 1; return; }
     s.tids[L.key + "|" + (t.categoryName || "") + " - " + (t.name || "")] = String(t.id || "");
     if (ev && ev.eventId) events.push(Object.assign(compactUpcoming(ev, t), { lk: L.key }));
   }));
-  s.totalNum = Number(body && body.data && body.data.totalNum) || 0;
+  /* LOCKED NOTE #170: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const reportedTotal = Number(body && body.data && body.data.totalNum) || 0;
+  /* an empty later page that reports no total says nothing about the pages already held: keep them */
+  if (reportedTotal > 0 || page === 1) s.totalNum = reportedTotal;
   s.nPages = Math.max(1, Math.min(MAX_WINDOW_PAGES, Math.ceil(s.totalNum / (pageSize || 100))));
   s.pages[page] = { at, events };
   Object.keys(s.pages).forEach((p) => { if (Number(p) > s.nPages) delete s.pages[p]; });
@@ -147,7 +152,7 @@ async function runJob(env, state, job, now, onPage) {
 }
 export function sampleOf(body) {
   const out = {};
-  tournamentsOf(body).forEach((t) => (t.events || []).forEach((ev) => {
+  tournamentsOf(body).forEach((t) => eventsOf(t).forEach((ev) => {
     const L = leagueOf(t, ev); if (!L || out[L.key]) return;
     out[L.key] = { tournament: (t.categoryName || "") + " - " + (t.name || ""), event: ev.homeTeamName + " v " + ev.awayTeamName, markets: (ev.markets || []).slice(0, 40).map((m) => ({ id: m.id, desc: m.desc || m.name || "", specifier: m.specifier || "", status: m.status, outcomes: (m.outcomes || []).map((o) => (o.id || "") + ":" + (o.desc || "")).slice(0, 4) })) };
   }));
@@ -184,10 +189,14 @@ const textRes = (text, status, extra) => new Response(text, { status: status || 
 const jres = (o, status) => textRes(JSON.stringify(o), status);
 const lksOf = (url) => { const a = String(url.searchParams.get("league") || "").split(",").map((s) => s.trim()).filter((k) => LEAGUE_BY_KEY[k]); return a.length ? a : AF_LEAGUES.map((l) => l.key); };
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
+/* a cutoff that was given must be a real moment: a date-only or broken one is refused, never read as now; a future one is held to now */
+const beforeOf = (url) => { const raw = url.searchParams.get("before"); if (raw === null || raw === "") return Date.now(); const n = Number(raw); return Number.isFinite(n) && n > 0 ? Math.min(n, Date.now()) : null; };
 
 async function listRoute(url, env) {
   const texts = (await Promise.all(lksOf(url).map((k) => getText(env, K.list(k))))).filter(Boolean);
   if (!texts.length) return jres({ ok: false, error: "snapshot_not_built_yet", message: "The worker has not built its fixture list yet; it refreshes every few minutes." }, 503);
+  /* stored text is checked before it is spliced into the answer: one corrupt list is a retryable error, never a broken reply */
+  for (const text of texts) { let v = null; try { v = JSON.parse(text); } catch (_e) {} if (!v || typeof v !== "object" || Array.isArray(v)) return jres({ ok: false, error: "snapshot_unreadable", retryable: true }, 503); }
   return textRes('{"ok":true,"bizCode":10000,"data":{"tournaments":[' + texts.join(",") + "]}}");
 }
 async function eventRoute(url, env) {
@@ -204,7 +213,9 @@ async function eventRoute(url, env) {
 }
 async function historyRoute(url, env) {
   const L = LEAGUE_BY_KEY[String(url.searchParams.get("league") || "")], home = String(url.searchParams.get("home") || ""), away = String(url.searchParams.get("away") || "");
-  const before = Number(url.searchParams.get("before")) || Date.now(), n = Math.max(1, Math.min(15, Number(url.searchParams.get("n")) || 10));
+  /* LOCKED NOTE #185: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const before = beforeOf(url), n = Math.max(1, Math.min(15, Number(url.searchParams.get("n")) || 10));
+  if (before === null) return jres({ ok: false, error: "before_must_be_a_moment" }, 400);
   if (!L || !home || !away || home === away) return jres({ ok: false, error: "league_home_away_required" }, 400);
   const finals = await loadFinals(env, L.key), st = await espnState(env), ls = (st.leagues || {})[L.key] || {};
   const hA = lastGames(finals, home, before, n), aA = lastGames(finals, away, before, n);
@@ -215,7 +226,8 @@ async function historyRoute(url, env) {
 }
 async function h2hRoute(url, env) {
   const L = LEAGUE_BY_KEY[String(url.searchParams.get("league") || "")], home = String(url.searchParams.get("home") || ""), away = String(url.searchParams.get("away") || "");
-  const before = Number(url.searchParams.get("before")) || Date.now();
+  const before = beforeOf(url);
+  if (before === null) return jres({ ok: false, error: "before_must_be_a_moment" }, 400);
   if (!L || !home || !away || home === away) return jres({ ok: false, error: "league_home_away_required" }, 400);
   const r = await headToHead(env, L, home, away, before);
   return jres({ ok: true, lk: L.key, home, away, meetings: r.meetings, errors: r.errors, espnRequests: r.requests });

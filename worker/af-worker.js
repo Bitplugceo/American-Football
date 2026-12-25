@@ -42,6 +42,7 @@ export default {
         const r = request.method === "POST" ? await picksPost(request, env) : request.method === "GET" ? await picksGet(request, new URL(request.url), env) : { status: 405, body: { ok: false, error: "method_not_allowed" } };
         return json(r.body, r.status);
       }
+      if (p === "/sporty/book" && request.method === "POST" && Number(request.headers.get("Content-Length") || 0) > 65536) return json({ ok: false, error: "body_too_large" }, 413);
       const lr = await legacyRoute(request, env, ctx, BUILD); if (lr) return lr;
       return json({ ok: false, error: "not_found" }, 404);
     } catch (e) { return json({ ok: false, error: "worker_exception", detail: String(e && e.message || e) }, 500); }
@@ -83,11 +84,12 @@ async function appMirrorRoute(request, url, repoPath, before) {
   const H = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store", "X-App-Mirror": "1" };
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: Object.assign({ "Access-Control-Allow-Methods": "GET", "Access-Control-Allow-Headers": "*" }, H) });
   if (request.method !== "GET") return new Response("method not allowed", { status: 405, headers: H });
-  const rel = decodeURIComponent(url.pathname.slice("/app-mirror/".length));
+  let rel = null; try { rel = decodeURIComponent(url.pathname.slice("/app-mirror/".length)); } catch (_e) { return new Response("bad path", { status: 400, headers: H }); }
   if (!/^[A-Za-z0-9._\/-]{0,200}$/.test(rel) || rel.indexOf("..") >= 0 || rel.indexOf("//") >= 0) return new Response("bad path", { status: 400, headers: H });
   const file = rel === "" || rel.endsWith("/") ? rel + "index.html" : rel;
   const ext = (/\.([a-z0-9]+)$/i.exec(file) || [])[1] || "";
-  if (!APP_MIRROR_TYPES[ext.toLowerCase()]) return new Response("not served", { status: 404, headers: H });
+  /* LOCKED NOTE #211: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!Object.prototype.hasOwnProperty.call(APP_MIRROR_TYPES, ext.toLowerCase())) return new Response("not served", { status: 404, headers: H });
   let r;
   const get = (from) => fetch(APP_MIRROR_ORIGIN + from + file, { cf: { cacheTtl: 20, cacheEverything: true } });
   try { r = await get(repoPath); if (r.status === 404 && before) r = await get(before); }

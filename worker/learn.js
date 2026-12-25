@@ -9,7 +9,7 @@ const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 export const LEARN_RULES = Object.freeze({ minRows: 120, grid: 0.25, trainShare: 0.7, minTrainPlays: 15, minTestPlays: 8, minGain: 0.02, alpha: 0.05, rollbackAfter: 20, windowDays: 60, keepDays: 120, minWinRate: 0.55 }); /* Design: no prices. A lost play costs 1 point, a won play earns (1 - m) / m with m = minWinRate */
 export const LEARN_SETTLE_AFTER_MS = 3 * 3600e3, LEARN_SETTLE_DAYS = 9, LEARN_VOID_AFTER_MS = 7 * DAY;
 const key = (d) => "learn/" + d + ".json";
-const num = (v) => (v === null || v === undefined || v === "" ? NaN : Number(v));
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : NaN);
 
 /* the amount of data behind a prediction: [tier, meetings] of shared/data-quality.js */
 export function cleanDq(d) { return Array.isArray(d) && ["full", "thin", "insufficient"].includes(d[0]) ? [d[0], d[1] ? 1 : 0] : null; }
@@ -39,7 +39,7 @@ export async function learnPost(request, env, now) {
   let body = null; try { body = await request.json(); } catch (_e) {}
   const raw = Array.isArray(body && body.rows) ? body.rows.slice(0, 400) : null;
   if (!raw) return { status: 400, body: { ok: false, error: "rows_array_required" } };
-  const byDay = new Map(); let bad = 0;
+  const byDay = new Map(); let bad = Math.max(0, body.rows.length - 400); /* over the cap is refused, never silently dropped */
   raw.forEach((x) => { const r = cleanLearnRow(x, now); if (!r) { bad++; return; } const d = dayOf(r.t); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(r); });
   let added = 0, updated = 0;
   for (const [d, rows] of byDay) {
@@ -75,7 +75,8 @@ export async function settleLearn(env, now) {
     const got = new Map();
     for (const [k, r] of pend) {
       out.checked++;
-      const v = verdict({ marketKey: r.mk, side: r.side, line: playedLine(r.side, r.line), hid: r.hid }, await finalOf(r.lk, r.espnId));
+      /* LOCKED NOTE #210: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      const v = verdict({ marketKey: r.mk, side: r.side, line: playedLine(r.side, r.line), hid: r.hid, eventDate: r.t }, await finalOf(r.lk, r.espnId), now);
       if (v) got.set(k, v); else { out.waiting++; if (now - Number(r.t) > LEARN_VOID_AFTER_MS) got.set(k, { status: "void", actual: null, why: "no ESPN final within 7 days" }); }
     }
     if (!got.size) continue;
@@ -159,7 +160,7 @@ export async function tuneThresholds(env, now) {
   const groups = new Map();
   all.filter((r) => r.mv === mv && r.lg && MARKET_IDS[r.mk]).forEach((r) => { const g = r.lg + "|" + MARKET_IDS[r.mk]; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
   const keep = old.modelVersion === mv ? old : { leagues: {}, changelog: (mv && old.modelVersion ? [{ at: now, league: "all", market: "", from: old.modelVersion, to: mv, action: "reset", reason: "new model version: thresholds start again from the page's own values" }] : []).concat(old.changelog || []) };
-  const leagues = {}, counts = {}, log = (keep.changelog || []).slice();
+  const leagues = Object.create(null), counts = Object.create(null), log = (keep.changelog || []).slice();
   for (const [g, rows] of groups) {
     const [lk, mk] = g.split("|"), prev = keep.leagues && keep.leagues[lk] && keep.leagues[lk][mk];
     const res = tuneOne(rows, prev, now, R);
@@ -180,7 +181,7 @@ export async function tuneThresholds(env, now) {
 export async function thresholdsGet(env) {
   const d = (await getJson(env, "learn/thresholds.json", null)).value;
   if (!d || !d.modelVersion) return { ok: false, error: "not_ready", message: "The learner has not run yet: rows are still being collected (120+ settled rows per league and market are needed).", rules: LEARN_RULES };
-  const th = {}; Object.entries(d.leagues || {}).forEach(([lk, ms]) => { Object.entries(ms).forEach(([mk, s]) => { if (Number.isFinite(s.v) && s.n >= LEARN_RULES.minRows) (th[lk] = th[lk] || {})[mk] = { v: s.v, n: s.n, status: s.status }; }); });
+  const th = Object.create(null); Object.entries(d.leagues || {}).forEach(([lk, ms]) => { Object.entries(ms).forEach(([mk, s]) => { if (Number.isFinite(s.v) && s.n >= LEARN_RULES.minRows) (th[lk] = th[lk] || {})[mk] = { v: s.v, n: s.n, status: s.status }; }); });
   return { ok: true, modelVersion: d.modelVersion, dataVersion: "any", at: d.at, thresholds: { leagues: th }, changelog: d.changelog || [], counts: d.counts || {}, rules: LEARN_RULES };
 }
 

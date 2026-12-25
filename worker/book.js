@@ -11,7 +11,7 @@ export function cleanSelections(sels) {
     if (/^\d+$/.test(eventId)) eventId = "sr:match:" + eventId;
     if (!/^sr:match:\d{1,20}$/.test(eventId) || !/^\d{1,6}$/.test(marketId) || !/^\d{1,8}$/.test(outcomeId) || specifier.length > 80 || /[^\w=|.+\-:]/.test(specifier)) return { error: "selection_" + i + "_malformed" };
     const k = eventId + "|" + marketId + "|" + specifier; if (seen.has(k)) return { error: "selection_" + i + "_duplicate_market" }; seen.add(k);
-    const sel = { eventId, marketId, outcomeId, specifier }; if (s.productId != null && String(s.productId) !== "") sel.productId = String(s.productId);
+    const sel = { eventId, marketId, outcomeId, specifier }; if (s.productId != null && String(s.productId).trim() !== "") { const pid = typeof s.productId === "string" || typeof s.productId === "number" ? String(s.productId).trim() : ""; if (!/^[\w-]{1,40}$/.test(pid)) return { error: "selection_" + i + "_malformed" }; sel.productId = pid; }
     out.push(sel);
   }
   return { selections: out };
@@ -33,12 +33,12 @@ export async function bookSelections(env, selections) {
   if (!data) return { ok: false, status: 502, error: "upstream_not_json", upstreamStatus: r.status };
   const bizCode = data.bizCode != null ? Number(data.bizCode) : null, message = data.message != null ? String(data.message) : "";
   if (bizCode === 10000 && data.data && data.data.shareCode) return { ok: true, status: 200, bizCode, data: { shareCode: String(data.data.shareCode), shareURL: String(data.data.shareURL || data.data.shareUrl || "") } };
-  return { ok: false, status: r.status >= 200 && r.status < 300 ? 422 : 502, error: message || "upstream_error", reason: bookReason(bizCode, message), bizCode, upstreamStatus: r.status };
+  return { ok: false, status: bizCode === 10000 ? 502 : r.status >= 200 && r.status < 300 ? 422 : 502, error: message || "upstream_error", reason: bizCode === 10000 ? "missing_share_code" : bookReason(bizCode, message), bizCode, upstreamStatus: r.status };
 }
 export async function bookingLookup(env, code) {
   const c = String(code || "").toUpperCase();
   if (!/^[A-Z0-9]{4,12}$/.test(c)) return { ok: false, status: 400, error: "bad_code", message: "code must be 4-12 letters or digits" };
-  const r = await sbGate(env, { path: "orders/share/" + encodeURIComponent(c), method: "GET", kind: "book", owner: "tt", reuseMs: 120e3, maxWaitMs: 25e3 });
+  const r = await sbGate(env, { path: "orders/share/" + encodeURIComponent(c), method: "GET", kind: "book", owner: "tt", reuseMs: 0 /* a booking answer is never reused: stale odds and a stored error envelope must not be served again */, maxWaitMs: 25e3 });
   if (r.gate === "paused" || r.gate === "limited" || r.gate === "busy" || r.gate === "cap") return gateRefusal(r);
   if (r.gate !== "ok") return { ok: false, status: 502, error: "upstream_fetch_failed", message: r.error || null };
   let data = null; try { data = JSON.parse(r.text); } catch (_e) {}

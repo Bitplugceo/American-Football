@@ -14,7 +14,7 @@
   }
   /* what the count n says about a bet: "" while it is open. over = the part is over, so nothing more is added */
   function grade(side, line, n, over) {
-    var s = String(side || "").trim().toUpperCase(), l = line === null || line === undefined || line === "" || typeof line === "boolean" ? NaN : Number(line);
+    var s = String(side || "").trim().toUpperCase(), l = typeof line === "number" && isFinite(line) ? line : typeof line === "string" && line.trim() !== "" && isFinite(Number(line)) ? Number(line) : NaN;
     if ((s !== "OVER" && s !== "UNDER") || !Number.isFinite(l) || !Number.isFinite(n) || n < 0) return "";
     if (n > l) return s === "OVER" ? "win" : "loss";
     if (!over) return "";

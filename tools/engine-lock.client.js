@@ -3,13 +3,14 @@
   var C = window.ENGINE_LOCK_CFG || {}, base = String(C.base || "").replace(/\/+$/, ""), KEY = C.key || "ENGINE_LOCK_TOKEN_V3";
   if (!base || typeof window.fetch !== "function" || window.__engineLock) return;
   var nf = window.fetch, mode = "checking", mem = null, busy = false, retries = 0, HOLD_MS = 6e5;
-  function load() { if (mem && Number(mem.exp) > Date.now() + 30000) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
+  function load() { if (mem && (mem._own || Number(mem.exp) > Date.now() + 30000)) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
   function tok() { var t = load(); return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : ""; }
-  function save(t) { mem = t; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (_e) { } }
-  function clearTok() { mem = null; try { localStorage.removeItem(KEY); } catch (_e) { } }
+  function save(t) { mem = Object.assign({}, t, { _own: true }); try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (_e) { } }
+  /* LOCKED NOTE #166: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function clearTok() { mem = { token: "", exp: 0, _own: true }; try { localStorage.removeItem(KEY); mem = null; } catch (_e) { } }
   /* the unlock another tab got in the meantime, or "" */
   /* LOCKED NOTE #17: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  function newer(used) { if (mem && String(mem.token) === used) mem = null; var t = tok(); return t && t !== used ? t : ""; }
+  function newer(used) { if (mem && mem._own && !mem.token) return ""; var own = !!(mem && mem._own && String(mem.token) === used), t = null; try { t = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { } if (!own && t && t.token && String(t.token) !== used) { mem = t; return String(t.token); } if (own) mem = { token: "", exp: 0, _own: true }; else if (mem && String(mem.token) === used) mem = null; return ""; }
   function open() { return mode === "legacy" || !!tok(); }
   var CSS = "#engineLockOverlay{position:fixed;inset:0;z-index:2147483646;background:#0c0c0e;display:flex;align-items:center;justify-content:center;padding:24px;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));box-sizing:border-box}"
     + "#engineLockOverlay.hidden{display:none!important}"

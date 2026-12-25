@@ -6,7 +6,7 @@ export const STEP = 0.5;
 export const LEAGUES = [{ key: "nfl", name: "NFL", espn: "football/nfl", file: SEASONS + "nfl.json.gz" }], KEY = (L) => "af/v1/players-" + L.key + ".json.gz", NOW = "af/v1/players-now.json.gz", PLAY = "af/v1/players-play.json.gz";
 /* one team's players: [player, 1 quarterback, passes thrown or times with the ball, yards] */
 export function readTeam(groups) {
-  const by = new Map(), put = (g, name, at) => { const c = column(g, name), y = column(g, "YDS"); if (c < 0) return; for (const a of g.athletes || []) { const id = Number(a.athlete && a.athlete.id), s = a.stats || [], n = Number(String(s[c]).split("/").pop()) || 0; if (!(id > 0) || !(n > 0)) continue; const x = by.get(id) || [0, 0, 0]; x[at] += n; if (at) x[2] += Number(s[y]) || 0; by.set(id, x); } };
+  const by = new Map(), seen = new Set(), put = (g, name, at) => { const c = column(g, name), y = column(g, "YDS"); if (c < 0) return; for (const a of g.athletes || []) { const id = Number(a.athlete && a.athlete.id), s = a.stats || [], n = Number(String(s[c]).split("/").pop()) || 0; if (!(id > 0) || !(n > 0)) continue; const k = String(g.name || g.type || "") + "|" + id; if (seen.has(k)) continue; seen.add(k); const x = by.get(id) || [0, 0, 0]; x[at] += n; if (at) x[2] += Number(s[y]) || 0; by.set(id, x); } };
   for (const g of groups) { const n = String(g.name || g.type || ""); if (/^passing$/i.test(n)) put(g, "C/ATT", 0); else if (/^rushing$/i.test(n)) put(g, "CAR", 1); else if (/^receiving$/i.test(n)) put(g, column(g, "TGTS") >= 0 ? "TGTS" : "REC", 1); }
   return [...by].map(([id, [pass, ball, yards]]) => (pass > ball ? [id, 1, pass, 0] : [id, 0, ball, Math.max(0, yards)]));
 }

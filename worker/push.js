@@ -106,7 +106,7 @@ async function pushRoute(request, url, env, cfg) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
   if (!pushBucket(env)) return out({ ok: false, error: "no_store" }, 503);
   const op = url.pathname.slice("/push-v1/".length);
-  let body = {}; if (request.method === "POST") { try { const t = await request.text(); if (t.length > 200000) return out({ ok: false, error: "too_large" }, 413); body = t ? JSON.parse(t) : {}; } catch (_e) { return out({ ok: false, error: "bad_json" }, 400); } }
+  let body = {}; if (request.method === "POST") { try { const t = await request.text(); if (new TextEncoder().encode(t).length > 200000) return out({ ok: false, error: "too_large" }, 413); body = t ? JSON.parse(t) : {}; } catch (_e) { return out({ ok: false, error: "bad_json" }, 400); } }
   let st; try { st = await pushLoad(env); } catch (_e) { return out({ ok: false, error: "store_not_readable" }, 503); }
   if (op === "key") { const v = await pushVapid(env, st); return out({ ok: true, key: v.pub }); }
   if (op === "status") return out({ ok: true, subs: (st.subs || []).length, sentAt: st.sentAt || 0, log: (st.log || []).slice(0, 5) });

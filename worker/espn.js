@@ -13,7 +13,7 @@ export const LEAGUE_BY_KEY = Object.fromEntries(AF_LEAGUES.map((l) => [l.key, l]
 export const KEEP_DAYS = 120, DAY = 864e5;
 export const RECENT_EVERY = 20 * 60e3, WEEK_EVERY = 60 * 60e3, BACKFILL_PER_RUN = 6;
 
-const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+const num = (v) => { if (v == null || typeof v === "boolean" || (typeof v === "string" && !v.trim())) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 export const ymd = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
 export const usDay = (ms) => ymd(ms - 5 * 3600e3);
 
@@ -49,8 +49,8 @@ export function rowsOf(body, day) {
   return out;
 }
 export function validFinal(r) {
-  if (!r || !r.done || r.void || r.hs == null || r.as == null || !Array.isArray(r.q) || r.q.length !== 4 || r.q.some((x) => !x)) return false;
-  if (r.q.some((x) => x[0] < 0 || x[1] < 0)) return false;
+  if (!r || !r.done || r.void || !Number.isSafeInteger(r.hs) || !Number.isSafeInteger(r.as) || r.hs < 0 || r.as < 0 || !Array.isArray(r.q) || r.q.length !== 4 || r.q.some((x) => !x)) return false;
+  if (r.q.some((x) => !Number.isSafeInteger(x[0]) || !Number.isSafeInteger(x[1]) || x[0] < 0 || x[1] < 0)) return false;
   return !!(r.qt && r.qt[0] === r.hs && r.qt[1] === r.as);
 }
 export const h1Of = (r) => (r && r.q && r.q[0] && r.q[1] ? [r.q[0][0] + r.q[1][0], r.q[0][1] + r.q[1][1]] : null);
@@ -69,16 +69,21 @@ export async function fetchDay(L, day, fetchImpl) { const r = await espnJson(day
 export async function fetchWeek(L, fetchImpl) { const r = await espnJson(weekUrl(L), fetchImpl); return r.body ? { rows: rowsOf(r.body, null) } : { rows: [], error: r.error }; }
 
 const K = { finals: (lk) => "espn/" + lk + "/finals.json", sched: (lk) => "espn/" + lk + "/sched.json", state: "espn/state.json" };
+/* LOCKED NOTE #179: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #180: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #182: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #208: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const cleanRows = (v) => (Array.isArray(v) ? v.filter((r) => r && typeof r === "object" && !Array.isArray(r) && typeof r.id === "string" && r.id) : []);
 export function mergeRows(finals, sched, rows, now) {
-  const F = new Map((finals || []).map((r) => [r.id, r])), S = new Map((sched || []).map((r) => [r.id, r]));
-  rows.forEach((r) => { if (validFinal(r)) { F.set(r.id, r); S.delete(r.id); } else if (!r.done) S.set(r.id, r); else S.delete(r.id); });
+  const F = new Map(cleanRows(finals).map((r) => [r.id, r])), S = new Map(cleanRows(sched).map((r) => [r.id, r]));
+  cleanRows(rows).forEach((r) => { if (validFinal(r)) { F.set(r.id, r); S.delete(r.id); } else if (r.void) { F.delete(r.id); if (!r.done) S.set(r.id, r); else S.delete(r.id); } else if (!r.done) S.set(r.id, r); else S.delete(r.id); });
   const keepFrom = now - KEEP_DAYS * DAY;
   const f = [...F.values()].filter((r) => r.t >= keepFrom).sort((a, b) => a.t - b.t);
   const s = [...S.values()].filter((r) => r.t >= now - 2 * DAY && r.t <= now + 21 * DAY && !F.has(r.id)).sort((a, b) => a.t - b.t);
   return { finals: f, sched: s };
 }
-export async function loadFinals(env, lk) { return (await getJson(env, K.finals(lk), [])).value || []; }
-export async function loadSched(env, lk) { return (await getJson(env, K.sched(lk), [])).value || []; }
+export async function loadFinals(env, lk) { return cleanRows((await getJson(env, K.finals(lk), [])).value); }
+export async function loadSched(env, lk) { return cleanRows((await getJson(env, K.sched(lk), [])).value); }
 async function ingest(env, lk, rows, now) {
   if (!rows.length) return { finals: null };
   let res = null;
@@ -164,11 +169,12 @@ export function lastGames(finals, tid, before, n) {
 
 export const H2H_MAX = 10, H2H_SEASONS = 6;
 const seasonOf = (ms) => { const d = new Date(ms); return d.getUTCMonth() >= 2 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
-async function cachedJson(url, ttlS, fetchImpl) {
+async function cachedJson(url, ttlS, fetchImpl, usable) {
   const cache = typeof caches !== "undefined" && caches.default ? caches.default : null, ck = new Request("https://af-espn-cache.local/" + encodeURIComponent(url));
-  if (cache) { try { const hit = await cache.match(ck); if (hit) return { body: await hit.json(), cached: true }; } catch (_e) {} }
+  if (cache) { try { const hit = await cache.match(ck); if (hit) { const body = await hit.json(); if (!usable || usable(body)) return { body, cached: true }; } } catch (_e) {} }
   const r = await espnJson(url, fetchImpl, 15000);
-  if (r.body && cache) { try { await cache.put(ck, new Response(JSON.stringify(r.body), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=" + ttlS } })); } catch (_e) {} }
+  /* an answer that can not be used is never put away: the next try asks again instead of reading the same bad answer for weeks */
+  if (r.body && cache && (!usable || usable(r.body))) { try { await cache.put(ck, new Response(JSON.stringify(r.body), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=" + ttlS } })); } catch (_e) {} }
   return r;
 }
 export function summaryRow(body, id) {
@@ -185,13 +191,19 @@ export async function headToHead(env, L, homeId, awayId, before, fetchImpl) {
     /* the source hands out the regular season (2) and the games after it (3) apart */
     /* LOCKED NOTE #132: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const url = ESPN_BASE + L.espn + "/teams/" + encodeURIComponent(homeId) + "/schedule?season=" + s + "&seasontype=", ids = [], events = [];
-    for (const r of await Promise.all([2, 3].map((k) => cachedJson(url + k, s < seasonOf(before) ? 7 * 86400 : 6 * 3600, fetchImpl)))) { if (!r.cached) requests++; if (r.body) events.push(...(r.body.events || [])); else errors.push(s + ": " + r.error); }
+    for (const r of await Promise.all([2, 3].map((k) => cachedJson(url + k, s < seasonOf(before) ? 7 * 86400 : 6 * 3600, fetchImpl, (b) => !!(b && Array.isArray(b.events)))))) { if (!r.cached) requests++; if (r.body && Array.isArray(r.body.events)) events.push(...r.body.events); else errors.push(s + ": " + (r.error || "espn_schedule_unusable")); }
     events.forEach((e) => { const c = e && e.competitions && e.competitions[0]; if (!c || !(Date.parse(e.date) < before) || seen.has(String(e.id)) || ids.includes(String(e.id))) return; if ((c.competitors || []).some((x) => String(x.team && x.team.id) === String(awayId))) ids.push(String(e.id)); });
     for (const id of ids) {
       if (meetings.length >= H2H_MAX) break;
-      const sr = await cachedJson(ESPN_BASE + L.espn + "/summary?event=" + encodeURIComponent(id), 30 * 86400, fetchImpl); if (!sr.cached) requests++;
+      const usableSummary = (b) => { const row = summaryRow(b, id), pair = row && new Set([row.h.id, row.a.id]); return !!(row && pair.has(String(homeId)) && pair.has(String(awayId)) && (row.void || !row.done || validFinal(row))); };
+      /* LOCKED NOTE #177: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE #178: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      const sr = await cachedJson(ESPN_BASE + L.espn + "/summary?event=" + encodeURIComponent(id), 30 * 86400, fetchImpl, usableSummary); if (!sr.cached) requests++;
       if (!sr.body) { errors.push(id + ": " + sr.error); continue; }
-      add(summaryRow(sr.body, id));
+      const row = summaryRow(sr.body, id);
+      /* a meeting whose report came in but can not be used is a gap, not a meeting that never was; a cancelled or unfinished one is neither */
+      if (!row || (row.done && !row.void && row.ty !== 1 && row.t < before && (!validFinal(row) || !(new Set([row.h.id, row.a.id]).has(String(homeId)) && new Set([row.h.id, row.a.id]).has(String(awayId)))))) errors.push(id + ": espn_summary_unusable");
+      add(row);
     }
   }
   meetings.sort((a, b) => b.t - a.t);

@@ -71,7 +71,9 @@ export function nameSim(a, b) {
   const A = a.split(" "), B = b.split(" "), sb = new Set(B); let common = 0; A.forEach((w) => { if (sb.has(w)) common++; });
   if (!common) return 0;
   const dice = (2 * common) / (A.length + B.length), cover = common / Math.min(A.length, B.length);
-  return Math.min(0.95, 0.5 * dice + 0.5 * cover - (cover === 1 ? 0 : 0.15));
+  const score = Math.min(0.95, 0.5 * dice + 0.5 * cover - (cover === 1 ? 0 : 0.15));
+  /* one shared word alone (a city) never passes: "Miami" is not "Miami Hurricanes" */
+  return Math.min(A.length, B.length) === 1 ? Math.min(score, 0.59) : score;
 }
 export function teamSim(cbTeam, srTeam) { let best = 0; cbNames(cbTeam).forEach((x) => srNames(srTeam).forEach((y) => { best = Math.max(best, nameSim(x, y)); })); return best; }
 
@@ -225,7 +227,11 @@ export async function srDay(env, date) {
   if (got && Array.isArray(got.games) && now - Number(got.at || 0) < 3 * 3600e3) return got.games;
   try {
     const r = await fetch(SR_GISMO + "sport_matches/16/" + date + "/1", { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-    if (r.ok) { const games = srCompactDay(await r.json()); await putJson(env, k, { at: now, games }); return games; }
+    /* LOCKED NOTE #212: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* LOCKED NOTE #214: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (r.ok) { const js = await r.json(), doc = js && Array.isArray(js.doc) && js.doc[0], cats = doc && doc.data && doc.data.sport && doc.data.sport.realcategories;
+      /* only a real gismo answer is cached: an empty, HTML-shaped or truncated 200 must not block retries for the cache life */
+      if (Array.isArray(cats)) { const games = srCompactDay(js); await putJson(env, k, { at: now, games }); return games; } }
   } catch (_e) {}
   return got && Array.isArray(got.games) ? got.games : [];
 }

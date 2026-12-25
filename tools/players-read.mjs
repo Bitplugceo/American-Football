@@ -10,7 +10,7 @@ export function readBox(body, readTeam) {
 }
 /* the players who are surely out: "<team>": [player, ...]; a doubtful one is not counted */
 export function readOut(body) {
-  const out = {}; let n = 0; for (const t of (body && body.injuries) || []) { const id = Number(t.id || (t.team && t.team.id)); if (!(id > 0)) continue; for (const x of t.injuries || []) { const s = String(x.status || (x.type && x.type.description) || ""), a = x.athlete || {}, p = Number(a.id) || Number((/\/id\/(\d+)/.exec(JSON.stringify(a.links || [])) || [])[1]); if (!/^(out|injured reserve|ir\b|suspen)/i.test(s) || !(p > 0)) continue; (out[id] = out[id] || []).push(p); n++; } } return { out, n };
+  const out = {}; let n = 0; for (const t of (body && Array.isArray(body.injuries) ? body.injuries : [])) { const id = Number(t && (t.id || (t.team && t.team.id))); if (!(id > 0)) continue; for (const x of (t && Array.isArray(t.injuries) ? t.injuries : [])) { const s = String(x && (x.status || (x.type && x.type.description)) || ""), a = (x && x.athlete) || {}, p = Number(a.id) || Number((/\/id\/(\d+)/.exec(JSON.stringify(a.links || [])) || [])[1]); if (!/^(out|injured reserve|ir\b|suspen)/i.test(s) || !(p > 0)) continue; const list = out[id] = out[id] || []; if (!list.includes(p)) { list.push(p); n++; } } } return { out, n };
 }
 /* reads the boxes that are missing, newest first */
 export async function readBoxes(ask, espn, list, had, readTeam, max, threads = 8) {

@@ -1,7 +1,7 @@
 import { loadFinals, loadSched, validFinal, h1Of, LEAGUE_BY_KEY } from "./espn.js";
 
 export const AF_MARKETS = ["ft", "h1", "tth", "tta", "hcp"];
-export const MARKET_IDS = { ft: "225", h1: "68", tth: "227", tta: "228", hcp: "223" };
+export const MARKET_IDS = Object.assign(Object.create(null), { ft: "225", h1: "68", tth: "227", tta: "228", hcp: "223" });
 export const SIDES = ["OVER", "UNDER"];
 
 export function actualOf(mk, f, hid) {
@@ -22,9 +22,11 @@ export function scoreOf(mk, f, hid) {
   const isH = String(f.h && f.h.id) === String(hid), part = mk === "h1" ? f.q.slice(0, 2) : null, sum = (i) => part.reduce((n, x) => n + Number(x[i]), 0), h = part ? sum(0) : Number(f.hs), a = part ? sum(1) : Number(f.as);
   return Number.isInteger(h) && Number.isInteger(a) ? (isH ? h + " - " + a : a + " - " + h) : undefined;
 }
-export function verdict(p, f) {
+export const VOID_WAIT_MS = 96 * 3600e3;
+export function verdict(p, f, now) {
   if (!f) return null;
-  if (f.void) return { status: "void", actual: null, why: "postponed or cancelled" };
+  /* a postponed game is not finished: it may still be played. The stored row does not tell postponed from cancelled, so a void waits 96 hours after the start; a final that arrives in that time settles the pick instead */
+  if (f.void) return Number(p && p.eventDate) > 0 && (now || Date.now()) - Number(p.eventDate) < VOID_WAIT_MS ? null : { status: "void", actual: null, why: "postponed or cancelled" };
   const actual = actualOf(p.marketKey, f, p.hid);
   /* LOCKED NOTE #15: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (actual == null || p.line == null || p.line === "" || !Number.isFinite(Number(p.line)) || !SIDES.includes(p.side)) return null;

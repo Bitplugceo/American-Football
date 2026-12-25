@@ -47,7 +47,7 @@ async function picksDelete(request, env, list) {
   for (const [d, rows] of byDay) { const was = n; await update(env, key(user, d), { rows: {} }, (doc) => { doc.rows = doc.rows || {}; n = was;
     rows.forEach((x) => { const ex = doc.rows[x.sig], at = Number(x.at); if (ex && (Number(ex.del) >= at || !ex.del && Number(ex.p && ex.p.created) > at)) return; doc.rows[x.sig] = { sig: x.sig, status: "deleted", del: at, actual: null, settled: 0, at: now, p: { eventDate: Number(x.eventDate) } }; n++; });
     return n > was ? doc : false; }); }
-  return { status: 200, body: { ok: true, deleted: n } };
+  return { status: 200, body: { ok: true, deleted: n, refused: Math.max(0, list.length - 200) } };
 }
 /* the result typed in by hand goes to the same bet, or is taken off again */
 function byHand(row, c) {
@@ -61,7 +61,8 @@ export async function picksPost(request, env) {
   if (Array.isArray(body && body.deleted)) return picksDelete(request, env, body.deleted);
   const raw = Array.isArray(body && body.picks) ? body.picks.slice(0, 200) : null;
   if (!raw) return { status: 400, body: { ok: false, error: "picks_array_required" } };
-  const user = await userOf(request), byDay = new Map(); let bad = 0;
+  /* LOCKED NOTE #215: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const user = await userOf(request), byDay = new Map(); let bad = Math.max(0, body.picks.length - 200); /* over the cap is refused, never silently dropped */
   raw.forEach((p) => { const c = cleanPick(p); if (!c) { bad++; return; } const d = dayOf(c.p.eventDate); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(c); });
   let added = 0, updated = 0, kept = 0;
   for (const [d, rows] of byDay) {
@@ -126,7 +127,7 @@ export async function settlePicks(env, now) {
       const got = new Map();
       for (const r of pend) {
         out.checked++;
-        const v = verdict(r.p, await finalOf(r.p.lk, r.p.espnId));
+        const v = verdict(r.p, await finalOf(r.p.lk, r.p.espnId), now);
         if (v) got.set(r.sig, v);
         else if (now - Number(r.p.eventDate) > VOID_AFTER_MS) got.set(r.sig, { status: "void", actual: null, why: "no ESPN final 7 days after the start" });
         else out.waiting++;
