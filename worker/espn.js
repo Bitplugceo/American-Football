@@ -161,10 +161,6 @@ export function teamView(r, tid) {
 export function lastGames(finals, tid, before, n) {
   return (finals || []).filter((r) => validFinal(r) && r.ty !== 1 && r.t < before && (r.h.id === tid || r.a.id === tid)).sort((a, b) => b.t - a.t).slice(0, n || 10).map((r) => teamView(r, tid));
 }
-export function gamesOf(finals, tids, before) {
-  const want = new Set(tids);
-  return (finals || []).filter((r) => validFinal(r) && r.t < before && (want.has(r.h.id) || want.has(r.a.id)));
-}
 
 export const H2H_MAX = 10, H2H_SEASONS = 6;
 const seasonOf = (ms) => { const d = new Date(ms); return d.getUTCMonth() >= 2 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
@@ -186,11 +182,11 @@ export async function headToHead(env, L, homeId, awayId, before, fetchImpl) {
   finals.forEach(add);
   const errors = []; let requests = 0;
   for (let s = seasonOf(before), i = 0; i < H2H_SEASONS && meetings.length < H2H_MAX; i++, s--) {
-    const url = ESPN_BASE + L.espn + "/teams/" + encodeURIComponent(homeId) + "/schedule?season=" + s;
-    const r = await cachedJson(url, s < seasonOf(before) ? 7 * 86400 : 6 * 3600, fetchImpl); if (!r.cached) requests++;
-    if (!r.body) { errors.push(s + ": " + r.error); continue; }
-    const ids = [];
-    ((r.body.events) || []).forEach((e) => { const c = e && e.competitions && e.competitions[0]; if (!c || !(Date.parse(e.date) < before) || seen.has(String(e.id))) return; if ((c.competitors || []).some((x) => String(x.team && x.team.id) === String(awayId))) ids.push(String(e.id)); });
+    /* the source hands out the regular season (2) and the games after it (3) apart */
+    /* LOCKED NOTE #132: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const url = ESPN_BASE + L.espn + "/teams/" + encodeURIComponent(homeId) + "/schedule?season=" + s + "&seasontype=", ids = [], events = [];
+    for (const r of await Promise.all([2, 3].map((k) => cachedJson(url + k, s < seasonOf(before) ? 7 * 86400 : 6 * 3600, fetchImpl)))) { if (!r.cached) requests++; if (r.body) events.push(...(r.body.events || [])); else errors.push(s + ": " + r.error); }
+    events.forEach((e) => { const c = e && e.competitions && e.competitions[0]; if (!c || !(Date.parse(e.date) < before) || seen.has(String(e.id)) || ids.includes(String(e.id))) return; if ((c.competitors || []).some((x) => String(x.team && x.team.id) === String(awayId))) ids.push(String(e.id)); });
     for (const id of ids) {
       if (meetings.length >= H2H_MAX) break;
       const sr = await cachedJson(ESPN_BASE + L.espn + "/summary?event=" + encodeURIComponent(id), 30 * 86400, fetchImpl); if (!sr.cached) requests++;

@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "worker/**"
-      - "engine/**" # bundled into the worker (model and data layer)
       - "tests/**" # the deploy runs the tests first: a test fix must deploy again
       - ".github/workflows/deploy-af-worker.yml"
   workflow_dispatch:
@@ -32,6 +31,7 @@ jobs:
           node tests/gate-turns.test.mjs
           node tests/book.test.mjs
           node tests/usage.test.mjs
+          node tests/proven-fixes.test.mjs
 
       - name: Check the Cloudflare account ID and token (prints only lengths and Cloudflare's verdict, never the token)
         env:
@@ -83,10 +83,9 @@ jobs:
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACC: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Sync worker secrets (admin key for params, evidence and manual cron runs)
+      - name: Sync worker secrets (the PIN, the Cloudbet key and the usage token)
         working-directory: worker
         env:
-          ADMIN: ${{ secrets.TT_ADMIN_KEY }}
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
           TT_PIN: ${{ secrets.TT_ENGINE_PIN || secrets.ENGINE_PIN || secrets.BB_ENGINE_PIN || secrets.PIN || secrets.ENGINE_LOCK_PIN || secrets.LOCK_PIN || secrets.APP_PIN }}
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -94,12 +93,10 @@ jobs:
           ANALYTICS: ${{ secrets.TT_CF_ANALYTICS_TOKEN }}
         run: |
           export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
-          K="$(printf '%s' "$ADMIN" | tr -d '[:space:]')"
-          if [ -n "$K" ]; then printf '%s' "$K" | npx --yes wrangler@latest secret put TT_ADMIN_KEY --config wrangler.toml; else echo "TT_ADMIN_KEY not set: admin routes stay closed (params and evidence cannot be uploaded)"; fi
           PIN="$(printf '%s' "$TT_PIN" | tr -d '[:space:]')"
-          if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the table tennis worker has NO lock"; fi
+          if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the American football worker has NO lock"; fi
           CBK="$(printf '%s' "$CB_KEY" | tr -d '[:space:]')"
-          if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: the Cloudbet backup stays off (SportyBet is the line source)"; fi
+          if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: Cloudbet's lines are off, only SportyBet's are used"; fi
           USAGE="$(printf '%s' "$ANALYTICS" | tr -d '[:space:]')"
           if [ -z "$USAGE" ]; then echo "::warning::TT_CF_ANALYTICS_TOKEN is not set: the worker still reads usage with the deploy token. Save a read-only analytics token as TT_CF_ANALYTICS_TOKEN."; USAGE="$CLOUDFLARE_API_TOKEN"; fi
           printf '%s' "$USAGE" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
@@ -111,7 +108,7 @@ jobs:
         run: |
           sleep 10
           curl -s "$URL/health" | head -c 600; echo
-          if curl -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: the Cloudbet backup is off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
+          if curl -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: Cloudbet's lines are off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
           curl -s "$URL/af/health" | head -c 1500; echo
           curl -s "$URL/usage/v1"; echo
           curl -s "$URL/lock/v1/check"; echo

@@ -37,7 +37,6 @@ function serve() {
   if (LOCK) await page.addInitScript((t) => { try { localStorage.setItem("AF_LOCK_TOKEN_V3", JSON.stringify({ token: t, exp: Date.now() + 11 * 3600e3 })); } catch (_e) { } }, LOCK);
   if (DRY) await page.route(/\/af\/learn(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true,"added":0}' }) : r.continue());
   if (DRY) await page.route(/\/af\/picks(\?|$)/, (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"dry":true}' }) : r.continue());
-  let cacheHits = 0;
   await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForTimeout(5000);
   /* Design: a page that stays locked answers nothing: every request would wait for the PIN and the run would end green without a game. It stops at once with a red sign */
   if (await page.evaluate(() => { const L = window.__engineLock; return !!L && L.mode() !== "legacy" && !L.token(); })) { console.log("::error::The worker is locked for this run, so no game can be predicted."); await browser.close(); srv.close(); process.exit(1); }
@@ -93,7 +92,7 @@ function serve() {
   });
   const learn = await page.evaluate(async () => (window.afLearnFlush ? await window.afLearnFlush(true) : { error: "no afLearnFlush" })).catch((e) => ({ error: String(e && e.message || e) }));
   console.log("Learning rows: " + JSON.stringify(learn));
-  const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n - cacheHits, servedFromRunCache: cacheHits, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
+  const summary = { at: new Date().toISOString(), dry: DRY, learn, workerRequests: wk.n, workerByRoute: wk.by, sportyBetDirect: sportyDirect, leagues: leaguesSeen,
     ran: out.length, alreadySaved: already, withLine: out.filter((x) => x.lines).length, newPicks: out.reduce((s, x) => s + (x.tracked || 0), 0), errors: out.filter((x) => x.error).length, pageErrors: errors.slice(0, 5), sync };
   console.log("SUMMARY " + JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## American football whole-slate run\n\n```json\n" + JSON.stringify(summary, null, 1) + "\n```\n");

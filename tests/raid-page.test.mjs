@@ -28,6 +28,7 @@ const answer = (u) => { let m;
   if ((m = /realid\?ids=([\d,]+)/.exec(u))) return { ids: Object.fromEntries(m[1].split(",").map((n) => [n, all.find((g) => g.as === "sr:match:" + n)]).filter((x) => x[1]).map(([n, g]) => [n, g.sr ? { sr: g.id, espn: "" } : { sr: "", espn: g.id }])) };
   if (/\/sporty\/live/.test(u)) return { bizCode: 10000, data: { tournaments: [{ events: all.filter((g) => !g.over).map((g) => ({ eventId: g.id, status: 1, startTime: T0 - g.h * H, matchStatus: "2nd set", setScore: "1:0", gameScore: ["6:4", "3:2"], pointScore: "30:15" })) }] } };
   if (/\/(af|tn)\/picks/.test(u)) return { ok: true, rows: [] };
+  if (/\/cloud-sync/.test(u)) return { ok: true, state: null };
   return null; };
 /* ---- the page */
 const browser = await chromium.launch();

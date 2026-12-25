@@ -23,8 +23,6 @@ function beside(name, rows) {
     console.log("   " + two.length + " with a first line: squared miss first line " + f(sq(two, first)) + ", last " + f(sq(two, line)) + ", ours " + f(sq(two, ours)) + "; real beside the first line " + f(k0.k) + " +-" + f(k0.se) + "; the line moves " + f(mv.k) + " +-" + f(mv.se) + " of the way to us; it moved to our side " + to + " of " + side.length + " (" + f(100 * to / side.length, 1) + "%)");
     for (const [w, l] of [["first", first], ["last", line]]) console.log("   betting our side at the " + w + " line, by our difference: " + [1, 2, 3, 4, 6, 8, 10].map((lo, i, L) => { let n = 0, won = 0; for (const r of two) { const d = ours(r) - l(r), e = real(r) - l(r); if (Math.abs(d) < lo || Math.abs(d) >= (L[i + 1] || 99) || !e) continue; n++; if (d > 0 === e > 0) won++; } return lo + "+: " + won + "/" + n + " " + f(100 * won / n, 1) + "%"; }).join(", "));
   }
-  /* how well the last line says who wins, and what is left when both are mixed */
-  const pr = rows.filter((r) => r.last && r.last[2] && r.last[3] && r.D); console.log(name + " winner price: " + pr.length + " games");
 }
 /* the chances of every score around an expected total and margin: normal curves times how often football makes a score (u) and a margin (w) */
 const N = 80;

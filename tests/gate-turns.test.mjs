@@ -1,4 +1,4 @@
-/* The shared SportyBet gate (worker/gate.js) used by the table tennis AND ice hockey workers:
+/* The shared SportyBet gate (worker/gate.js) that several engines take turns at (here "tt" and "ih"):
    one queue, one gap, and the two engines take turns. Run: node tests/gate-turns.test.mjs */
 const G = await import("../worker/gate.js");
 let pass = 0, fail = 0;

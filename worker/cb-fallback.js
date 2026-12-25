@@ -167,7 +167,8 @@ export async function buildSupplement(prev, deps, now) {
     if (events.length >= MAX_EVENTS) { skipped.cap++; continue; }
     const { e, lk, t } = it, old = prevBy.get(String(e.id));
     let pair = null;
-    if (old && old.srPair) pair = old.srPair;
+    /* LOCKED NOTE #131: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (old && old.srPair && (old.cbT === undefined || old.cbT === t)) pair = old.srPair;
     else {
       const p = srPair(await srFor(t), e, t);
       if (!p) { skipped.noSportradar++; continue; }
@@ -189,7 +190,7 @@ export async function buildSupplement(prev, deps, now) {
     events.push({ eventId: id, gameId: "", estimateStartTime: (pair.uts * 1000) || t, status: 0, matchStatus: "Not start",
       homeTeamId: pair.h.id, homeTeamName: pair.h.n, awayTeamId: pair.a.id, awayTeamName: pair.a.n, markets,
       sport: { id: "sr:sport:16", name: "American Football", category: { name: pair.cat, tournament: { id: pair.tid, name: pair.tn } } },
-      lk, src: "cloudbet", cbId: String(e.id), readAt, checkedAt: readAt, srPair: pair });
+      lk, src: "cloudbet", cbId: String(e.id), readAt, checkedAt: readAt, srPair: pair, cbT: t });
   }
   events.sort((x, y) => x.estimateStartTime - y.estimateStartTime);
   return { ok: true, v: 1, at: now, n: events.length, reads, events, skipped, errors: errors.slice(0, 6) };
@@ -205,7 +206,7 @@ export function withSupplement(snapEvents, sup, lk, now) {
     const have = new Set(c.markets.map((m) => String(m.id))), more = (e.markets || []).filter((m) => m && !have.has(String(m.id)));
     if (more.length) cb.set(e.eventId, Object.assign({}, c, { markets: c.markets.concat(more) }));
   });
-  cb.forEach((e) => { const o = Object.assign({}, e); delete o.srPair; delete o.readAt; out.push(o); });
+  cb.forEach((e) => { const o = Object.assign({}, e); delete o.srPair; delete o.cbT; delete o.readAt; out.push(o); });
   return out.sort((x, y) => x.estimateStartTime - y.estimateStartTime);
 }
 

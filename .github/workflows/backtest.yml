@@ -42,7 +42,7 @@ jobs:
         if: contains(fromJSON('["fill","daily"]'), env.WHAT)
         run: node tools/season-fill.mjs $W
       - name: Read and store the bookmakers' lines of past games (ESPN and storage only)
-        if: contains(fromJSON('["lines","daily"]'), env.WHAT)
+        if: ${{ !cancelled() && contains(fromJSON('["lines","daily"]'), env.WHAT) }}
         run: node tools/past-lines-job.mjs $W ${{ env.WHAT == 'daily' && '--max=2000' || '--max=9000' }}
       - name: Every setting of a formula, for each market and league (only reads)
         if: ${{ env.WHAT == 'settings' }}
@@ -54,13 +54,13 @@ jobs:
         if: ${{ env.WHAT == 'fit' }}
         run: node tools/ratings-fit.mjs --beside
       - name: Play the past seasons again against the real lines (storage only)
-        if: contains(fromJSON('["replay","daily"]'), env.WHAT)
+        if: ${{ !cancelled() && contains(fromJSON('["replay","daily"]'), env.WHAT) }}
         run: node tools/backtest-job.mjs $W
       - name: The engine's own predictions at the real lines (storage only)
         if: ${{ !cancelled() && contains(fromJSON('["own","daily"]'), env.WHAT) }}
         run: node tools/own-job.mjs $W
       - name: The numbers of the coming games, for the app (storage only)
-        if: contains(fromJSON('["rate","daily"]'), env.WHAT)
+        if: ${{ !cancelled() && contains(fromJSON('["rate","daily"]'), env.WHAT) }}
         run: node tools/ratings-job.mjs $W
       - name: Who plays tonight, and what a new absence is worth (box scores and storage only)
         if: ${{ !cancelled() && contains(fromJSON('["players","daily"]'), env.WHAT) }}

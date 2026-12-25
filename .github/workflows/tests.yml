@@ -1,7 +1,7 @@
 name: American football engine tests
 on:
   push:
-    paths: ["index.html", "engine/**", "worker/**", "shared/**", "tests/**", "tools/**", "sw-app.js", "CLAUDE.md", "AGENTS.md", "LOCKED-NOTES.md", ".github/workflows/**"]
+    paths: ["index.html", "worker/**", "shared/**", "tests/**", "tools/**", "sw-app.js", "CLAUDE.md", "AGENTS.md", "LOCKED-NOTES.md", ".github/workflows/**"]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -53,6 +53,7 @@ jobs:
           node tests/owner-rules.test.mjs
           node tests/locked-notes.test.mjs
           node tests/workflows.test.mjs
+          node tests/proven-fixes.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
@@ -95,5 +96,6 @@ jobs:
           node tests/table-view.test.mjs
           node tests/same-look-page.test.mjs
           node tests/edge-lab-page.test.mjs
+          node tests/proven-fixes-page.test.mjs
       - name: A full phone storage costs nothing (and the page tests once more on a full phone)
         run: node tests/full-phone-page.test.mjs

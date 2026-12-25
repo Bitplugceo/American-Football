@@ -23,8 +23,9 @@ export function source(opt = {}) {
   const f = opt.fetch || fetch, wait = opt.wait || ((ms) => new Promise((r) => setTimeout(r, ms))), count = { asked: 0, failed: 0, refused: 0, bytes: 0, why: {} };
   const ask = async (url) => {
     for (let i = 0; ; i++) {
-      if (count.refused >= 5) throw new Error("the source refuses"); count.asked++; let r = null, why = ""; try { r = await f(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30000) }); why = "HTTP " + r.status; } catch (e) { why = String((e && e.cause && e.cause.code) || (e && e.name) || e); }
-      if (r && r.ok) { const t = await r.text(); count.bytes += t.length; count.refused = 0; try { return JSON.parse(t); } catch (_e) { /* not whole: once more */ } }
+      /* LOCKED NOTE #153: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (count.refused >= 5) throw new Error("the source refuses"); count.asked++; let r = null, t = null, why = ""; try { r = await f(url, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(30000) }); why = "HTTP " + r.status; if (r.ok) t = await r.text(); } catch (e) { why = String((e && e.cause && e.cause.code) || (e && e.name) || e); }
+      if (t !== null) { count.bytes += t.length; count.refused = 0; try { return JSON.parse(t); } catch (_e) { /* not whole: once more */ } }
       if (r && (r.status === 403 || r.status === 429)) count.refused++; count.why[why] = (count.why[why] || 0) + 1; if (i >= 2) { count.failed++; if (count.failed >= 20 && !count.bytes) throw new Error("the source gives nothing: " + JSON.stringify(count.why)); return null; } await wait(1500 * (i + 1));
     }
   };

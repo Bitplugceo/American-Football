@@ -5,7 +5,7 @@ import { sbJson, gateStatus, gateMode, GAP_MS } from "./gate.js";
 import { getJson, putJson, hasStore, PREFIX } from "./store.js";
 import { cleanSelections, bookSelections, bookingLookup } from "./book.js";
 import { cbStep, cbKeyed, snapshotAgeMs, withSupplement, SB_FRESH_MS, SUP_KEY } from "./cb-fallback.js";
-import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames, gamesOf, leagueNumbers, headToHead, espnState, validFinal } from "./espn.js";
+import { AF_LEAGUES, LEAGUE_BY_KEY, loadFinals, loadSched, matchGame, lastGames, leagueNumbers, headToHead, espnState, validFinal } from "./espn.js";
 
 export const LEGACY_BUILD = "af-routes-1.0.0";
 export const SPORT = "sr:sport:16";

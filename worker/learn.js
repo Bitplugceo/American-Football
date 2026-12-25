@@ -17,7 +17,7 @@ export function cleanFinal(f) {
   if (!f || typeof f !== "object" || !Number.isFinite(num(f.line))) return null;
   const n3 = (v) => (Number.isFinite(num(v)) ? Math.round(num(v) * 1000) / 1000 : null), h = f.h2h && typeof f.h2h === "object" ? f.h2h : null;
   return { pick: f.pick === true, grade: ["A", "B", "C"].includes(f.grade) ? f.grade : "", side: f.side === "OVER" || f.side === "UNDER" ? f.side : "", line: num(f.line), edge: n3(f.edge), p: n3(f.p), push: n3(f.push), reach: Array.isArray(f.reach) && f.reach.length === 2 && f.reach.every(Number.isFinite) ? f.reach : null, dq: cleanDq(f.dq),
-    why: String(f.why || "").slice(0, 240), h2h: h ? { status: String(h.status || "").slice(0, 16), support: n3(h.support), n: n3(h.n), required: n3(h.required) } : null, form: f.form && typeof f.form === "object" ? { status: String(f.form.status || "").slice(0, 16), text: String(f.form.text || "").slice(0, 120) } : null };
+    why: String(f.why || "").slice(0, 240), h2h: h ? { status: String(h.status || "").slice(0, 16), support: n3(h.support), against: n3(h.against), n: n3(h.n), required: n3(h.required) } : null, form: f.form && typeof f.form === "object" ? { status: String(f.form.status || "").slice(0, 16), text: String(f.form.text || "").slice(0, 120) } : null };
 }
 export function cleanLearnRow(x, now) {
   if (!x || typeof x !== "object") return null;
@@ -138,15 +138,27 @@ export function tuneOne(rows, prev, now, R) {
   return { state: Object.assign(state, { v: best, prev: cur, changedAt: now, rolledBack: false, status: best > cur ? "raised" : "lowered" }), n,
     log: { action: best > cur ? "raised" : "lowered", from: cur, to: best, reason: `${n} settled rows (${n - plays} NO PLAY), ${cands.length} values tried. Older 70%: ${bestU.u} points at ${best} vs ${scoreAt(train, cur).u} at ${cur}. Newest 30%: ${tb.u} vs ${tc.u} (gain ${g.mean} a row, p=${g.p})` } };
 }
+/* a game moved to another day stands in two files: the row made last counts, once */
+/* LOCKED NOTE #144: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function oneEach(all) {
+  const by = new Map(); all.forEach((r) => { const k = r.id + "|" + r.mk, ex = by.get(k); if (!ex || Number(r.at) >= Number(ex.at)) by.set(k, r); });
+  all.length = 0; by.forEach((r) => all.push(r));
+}
+/* the formula that plays now: the background run always opens the newest page, a phone may still hold an older one */
+/* LOCKED NOTE #135: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+export function playingVersion(rows) {
+  const newest = (list) => list.reduce((a, r) => (r.mv && (!a || Number(r.at) > Number(a.at)) ? r : a), null);
+  return (newest(rows.filter((r) => r.src === "shadow")) || newest(rows) || { mv: "" }).mv;
+}
 export async function tuneThresholds(env, now) {
   now = now || Date.now(); const R = LEARN_RULES;
   const all = [];
   for (let i = 0; i <= R.windowDays; i++) { const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value; Object.values(doc && doc.rows || {}).forEach((r) => all.push(r)); }
-  const latest = all.slice().sort((a, b) => b.at - a.at)[0], mv = latest ? latest.mv : "";
+  oneEach(all);
+  const old = (await getJson(env, "learn/thresholds.json", null)).value || {}, mv = playingVersion(all) || old.modelVersion || "";
   const groups = new Map();
   all.filter((r) => r.mv === mv && r.lg && MARKET_IDS[r.mk]).forEach((r) => { const g = r.lg + "|" + MARKET_IDS[r.mk]; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
-  const old = (await getJson(env, "learn/thresholds.json", null)).value || {};
-  const keep = old.modelVersion === mv ? old : { leagues: {}, changelog: (old.changelog || []).concat(mv && old.modelVersion ? [{ at: now, league: "all", market: "", from: old.modelVersion, to: mv, action: "reset", reason: "new model version: thresholds start again from the page's own values" }] : []) };
+  const keep = old.modelVersion === mv ? old : { leagues: {}, changelog: (mv && old.modelVersion ? [{ at: now, league: "all", market: "", from: old.modelVersion, to: mv, action: "reset", reason: "new model version: thresholds start again from the page's own values" }] : []).concat(old.changelog || []) };
   const leagues = {}, counts = {}, log = (keep.changelog || []).slice();
   for (const [g, rows] of groups) {
     const [lk, mk] = g.split("|"), prev = keep.leagues && keep.leagues[lk] && keep.leagues[lk][mk];
@@ -155,6 +167,9 @@ export async function tuneThresholds(env, now) {
     if (res.n >= R.minRows || prev) (leagues[lk] = leagues[lk] || {})[mk] = res.state;
     if (res.log) log.unshift(Object.assign({ at: now, league: lk }, { market: mk }, res.log));
   }
+  /* LOCKED NOTE #145: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* a league without a game in the window keeps what it has learned until its games come back */
+  for (const [lk, ms] of Object.entries(keep.leagues || {})) for (const [mk, s] of Object.entries(ms)) if (!(leagues[lk] && leagues[lk][mk])) (leagues[lk] = leagues[lk] || {})[mk] = Object.assign({}, s, { n: 0, plays: 0, noPlays: 0, status: "waiting 0/" + R.minRows });
   /* Design: Rows are deleted after 120 days. */
   let deleted = 0;
   try { const ks = await list(env, "learn/"); for (const k of ks) { const m = /^learn\/(\d{4}-\d{2}-\d{2})\.json$/.exec(k); if (m && Date.parse(m[1] + "T00:00:00Z") < now - R.keepDays * DAY) { await del(env, k); deleted++; } } } catch (_e) {}
@@ -173,13 +188,14 @@ export async function leagueTrustPass(env, now) {
   now = now || Date.now();
   const rows = [], all = [];
   for (let i = 0; i <= LEAGUE_TRUST_RULES.WINDOW_DAYS; i++) { const doc = (await getJson(env, key(dayOf(now - i * DAY)), null)).value; Object.values(doc && doc.rows || {}).forEach((r) => all.push(r)); }
+  oneEach(all);
   /* Design: only the formula that plays now is judged, and only its markets that may play. A new version starts with a clean record; a pause belongs to the version that earned it. */
-  const mv = all.reduce((a, r) => (r.mv && (!a || Number(r.at) > Number(a.at)) ? r : a), null)?.mv || "";
+  const mv = playingVersion(all);
   all.forEach((r) => { if ((r.mv || "") !== mv || r.shut === true || r.use === false || (r.status !== "win" && r.status !== "loss")) return;
     rows.push({ lg: r.lg, t: r.t, win: r.status === "win", play: Math.abs(Number(r.edge)) >= Number(r.need) - 1e-9 }); });
   let prev = (await getJson(env, "learn/league-trust.json", null)).value;
   if (prev && mv && prev.mv !== mv) prev = { leagues: {}, log: Object.keys(prev.leagues || {}).filter((lg) => ["paused", "probation"].includes(prev.leagues[lg].state)).map((lg) => ({ at: now, lg, from: prev.leagues[lg].state, to: "new", why: "new formula: the record starts again" })).concat(prev.log || []) };
-  const next = Object.assign(evaluateLeagues(rows, prev, now), { mv });
+  const next = Object.assign(evaluateLeagues(rows, prev, now), { mv: mv || prev && prev.mv || "" });
   await putJson(env, "learn/league-trust.json", next);
   return { rows: rows.length, counts: next.counts, changes: next.log.length - ((prev && prev.log) || []).length };
 }

@@ -10,7 +10,7 @@ import { espnCron } from "./espn.js";
 import { linesTick, linesPage } from "./lines.js";
 import { pushRoute, pushSettled } from "./push.js";
 import { learnPost, settleLearn, tuneThresholds, thresholdsGet, savedPredictions, leagueTrustPass, leagueTrustGet } from "./learn.js";
-const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/TheBetCeo-American-Football/", watch: false };
+const TT_PUSH_CFG = { engine: "af", name: "American Football", subject: "https://bitplugceo.github.io/TheBetCeo-American-Football/" };
 export { SbGate as TtGate } from "./gate.js";
 
 export const BUILD = "af-worker-v1.0.0";

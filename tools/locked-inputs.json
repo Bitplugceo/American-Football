@@ -18,26 +18,25 @@
   "afVerifiedEventFromFixtureSnapshot": "fbb7d4fa842eee85f9c0",
   "afFetchHistory": "ca8067392d033adfadca",
   "afFetchH2H": "aa82959f8c1ad2794481",
-  "loadFixtures": "48dbad9913e77760ea9a",
+  "loadFixtures": "8a8ff53087c7d8f7eba2",
   "onFixtureSelect": "e2c2efcec3b2d8f62348",
-  "fetchStats": "5840cda5069230594ebe",
+  "fetchStats": "4ceb2f57b495a258f22b",
   "afLinesFromMarkets": "e3801c2ce958c6215c18",
   "fetchLines": "cbe612a31e823aec9c60",
   "afRefreshLinesBeside": "f301621dec7ba9438242",
   "fetchT": "adea08d4b060783055b3",
   "fetchFixtures": "362f43f632b5d4043f23",
-  "afOpenMarket": "ea76b90e0fad7eba6d69",
   "getLines": "f377585e1295b5ea642f",
   "afMarketLines": "2d0f38a421a7bac34715"
  },
  "worker/espn.js": {
-  "whole file": "b031f42523c9debd1621"
+  "whole file": "463b370238c15c84f33f"
  },
  "worker/legacy.js": {
-  "whole file": "d3f50ae0f528b9a2b53b"
+  "whole file": "17c576d971e12ff3c785"
  },
  "worker/cb-fallback.js": {
-  "whole file": "31ba2c065580fe7a65d9"
+  "whole file": "e9b7d6aac753f4db5e48"
  },
  "worker/gate.js": {
   "whole file": "f6be6aa6ab125ba8a96d"

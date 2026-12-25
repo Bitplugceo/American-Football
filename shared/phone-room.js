@@ -51,8 +51,11 @@
   if (mine && newest(mine) >= newest(note)) note = mine;
   else { try { lost = document.cookie.indexOf(NAME + "=1") >= 0; } catch (_e) {} if (!lost && small == null) try { set.call(ls, NAME, "{}" + new Array(1499).join(" ")); } catch (_f) { lost = true; } }
   note = note || { k: {}, r: 0 };
+  var gone = {};
   function mark() {
-    if (!hold) { note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; }); } var txt = JSON.stringify(note);
+    if (!hold) { var theirs = null; try { theirs = read(get.call(ls, NAME)); } catch (_e) {} note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; });
+      /* another open window has values of its own in the large storage: they stay in the note */
+      if (theirs) Object.keys(theirs.k).forEach(function (k) { if (!gone[k] && !(Number(note.k[k]) >= Number(theirs.k[k]))) note.k[k] = theirs.k[k]; }); } var txt = JSON.stringify(note);
     var ok = write(txt); missing(!ok); noted(ok ? null : txt); return ok;
   }
   function write(txt) {
@@ -63,8 +66,8 @@
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
   function tab(k, v) { try { if (!ss) return; rem.call(ss, NAME + "|" + k); if (v != null) set.call(ss, NAME + "|" + k, at[k] + "|" + v); } catch (_e) {} }
-  function keep(k, v, t) { over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
-  function drop(k) { delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
+  function keep(k, v, t) { delete gone[k]; over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
+  function drop(k) { gone[k] = 1; delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
   function later(ms) { if (!timer) timer = setTimeout(flush, ms || 60); }
   function flush() {
     if (timer) clearTimeout(timer); timer = null;

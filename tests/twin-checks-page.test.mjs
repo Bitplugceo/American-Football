@@ -10,9 +10,9 @@ await page.evaluate(() => { const o = document.getElementById("engineLockOverlay
 
 let r = await page.evaluate(() => {
   const best = { marketKey: "tg", marketLabel: "Total", pick: "OVER 5.5", line: 5.5, win: 0.71, grade: "B", side: "over" };
-  try { return (AP.parlayText([{ key: "k", home: "A", away: "B", league: "x", eventDate: new Date().toISOString(), best, cal: { p: 0.66, raw: 0.71, backup: { c: { marketKey: "tg", pick: "UNDER 9.5", line: 9.5, win: 0.62 }, p: 0.58 } } }], "x").match(/\d+%/g) || []).slice(0, 2); } catch (e) { return String(e); }
+  try { return (AP.parlayText([{ key: "k", home: "A", away: "B", league: "x", eventDate: new Date().toISOString(), best, cal: { p: 0.66, raw: 0.71 } }], "x").match(/\d+%/g) || []).slice(0, 2); } catch (e) { return String(e); }
 });
-ok("the copied slip shows the win chances of the table", JSON.stringify(r) === '["71%","62%"]', r);
+ok("the copied slip shows the win chances of the table", JSON.stringify(r) === '["71%","66%"]', r);
 
 r = await page.evaluate(() => { const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n"); return { rows: (css.match(/LeagueAZ b\{flex:1 1 0;min-height:0;/g) || []).length, black: (css.match(/#ap(BookSum|MultiX|MultiPanel)\{[^}]*color:#(111|555)/g) || []) }; });
 ok("both letter strips share the height, no text of the slip is always black", r.rows === 2 && !r.black.length, r);

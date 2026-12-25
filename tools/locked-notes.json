@@ -95,10 +95,13 @@
   "n": 10,
   "title": "Interrupted game",
   "was": "An interrupted game is reported as FINAL, and its real result is never sent.",
-  "now": "An interrupted game is watched until it really ends. A game that was cancelled, abandoned, postponed or not played is called that, not FINAL.",
+  "now": "This engine settles on its own server, so the part of the push code that watched games is gone. An old page that still hands in games gets a plain no. Fixed in tennis and baseball. Basketball and ice hockey: its watcher is in use. American football did not have this fault.",
   "file": "worker/push.js",
   "has": [
-   "if (/walkover|forfeit|cancel|abandon|postpon/i.test(name)) return { st: \"off\""
+   "error: \"settled_on_worker\""
+  ],
+  "gone": [
+   "pushWatchTick"
   ]
  },
  {
@@ -890,7 +893,9 @@
   "was": "A new pick reached Auto Parlay without its data quality, in tennis also without the own number and the limit of the 60% rule.",
   "now": "They go along with every pick.",
   "file": "index.html",
-  "has": ["reach: p.reach || null, dq: p.dq || undefined };"]
+  "has": [
+   "reach: p.reach || null, dq: p.dq || undefined };"
+  ]
  },
  {
   "n": 82,
@@ -1116,6 +1121,516 @@
   "has": [
    "report: the common cards in one order",
    "learning page: every box is closed until it is tapped"
+  ]
+ },
+ {
+  "n": 104,
+  "title": "Words on the closing-line page",
+  "was": "\"When it was not\" promised every pick that did not beat the closing line, but counted only those whose line moved against them.",
+  "now": "The sentence says what it counts: \"When the line moved against it\". Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "When the line moved against it: <b>"
+  ]
+ },
+ {
+  "n": 105,
+  "title": "A refused pull of the saved picks",
+  "was": "The Military Raid and the sync button said that all went well when the server refused or did not answer.",
+  "now": "The raid lists the failed step, and the button says \"The server did not answer.\" Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "the server did not hand out the picks"
+  ]
+ },
+ {
+  "n": 106,
+  "title": "Second list of locks",
+  "was": "A long list of lock names was loaded and used by nothing.",
+  "now": "The list is gone. tools/locked-notes.json is the only one. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "gone": [
+   "AF_LOCK_REGISTRY"
+  ]
+ },
+ {
+  "n": 107,
+  "title": "Source and rhythm of the lines",
+  "was": "The page named only one bookmaker and a wrong rhythm for the lines.",
+  "now": "It names both sources and how often the lines are really read. A test compares the number with the server. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "market lines every 10 min"
+  ]
+ },
+ {
+  "n": 108,
+  "title": "Usage badge",
+  "was": "The badge named two engines, but its number is the whole account.",
+  "now": "It says that all five engines share the number. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "whole account: all five engines"
+  ]
+ },
+ {
+  "n": 109,
+  "title": "A game typed in by hand",
+  "was": "The page asked for typed teams and scores, but a game that is not from the list can never be predicted, and the reason shown was wrong.",
+  "now": "The texts ask for a match from the list, and a typed game says so as its reason. What typed scores are good for is said plainly. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "a game typed in by hand has no team ratings"
+  ]
+ },
+ {
+  "n": 110,
+  "title": "Boxes for past meetings",
+  "was": "The boxes told a screen reader a limit of five, but ten are read.",
+  "now": "The text takes the number from the setting. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "max \" + AF_CONFIG.h2hMax"
+  ]
+ },
+ {
+  "n": 111,
+  "title": "Words of other sports",
+  "was": "Texts, a warning of the deploy and headers of tests spoke of players, sets and table tennis.",
+  "now": "Every text speaks of this engine's sport. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "not a verified selection of this market"
+  ]
+ },
+ {
+  "n": 112,
+  "title": "A restored pick stays",
+  "was": "A pick that was deleted and then restored from a backup disappeared again at the next contact with the server.",
+  "now": "A restore carries its own time, and page and server count it. An old copy still does not bring a deleted pick back. Fixed in American football, tennis and baseball. Basketball and ice hockey: a deleted pick stays deleted there, by its own locked note.",
+  "file": "worker/picks.js",
+  "has": [
+   "!(c.back > Number(ex.del))"
+  ]
+ },
+ {
+  "n": 113,
+  "title": "A corrected result reaches every phone",
+  "was": "A second phone took a result from the server only once and kept it when it was corrected or taken back.",
+  "now": "A result that came from the server follows the server. A result typed on the phone itself is left alone. Fixed in American football, tennis and baseball. Basketball and ice hockey did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "ex.settledBy === \"server\" && String(x.status) !== ex.resultStatus"
+  ]
+ },
+ {
+  "n": 114,
+  "title": "Copy Log takes what the screen shows",
+  "was": "The copy used another rule for the level than the screen.",
+  "now": "One rule decides for both. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "const onScreen ="
+  ]
+ },
+ {
+  "n": 115,
+  "title": "Copy Log says whether it worked",
+  "was": "The button said COPIED before it knew.",
+  "now": "It waits for the answer and says NOT COPIED when the phone refuses. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "NOT COPIED"
+  ]
+ },
+ {
+  "n": 116,
+  "title": "Picks of the current model",
+  "was": "The report counted only the picks made on this page, not the automatic ones.",
+  "now": "It counts every settled pick of the model that plays today. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "p.mv === AF_MODEL_VERSION && String(p.resultStatus"
+  ]
+ },
+ {
+  "n": 117,
+  "title": "Last ten",
+  "was": "On a new phone \"Last 10 Win Rate\" took the ten oldest picks.",
+  "now": "The day of the game decides when the time of the result is missing. Fixed in American football, tennis and baseball. Basketball and ice hockey did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "(Number(a.settledAt) || Number(a.eventDate) || 0)"
+  ]
+ },
+ {
+  "n": 118,
+  "title": "Picks are called picks",
+  "was": "\"Waiting for results: 3 games\" counted picks.",
+  "now": "It says picks. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "\" pick\" : \" picks\""
+  ]
+ },
+ {
+  "n": 119,
+  "title": "Period of the league numbers",
+  "was": "The numbers were said to cover 120 days, but they cover a year.",
+  "now": "The text says 12 months. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "past 12 months"
+  ]
+ },
+ {
+  "n": 120,
+  "title": "A refused result changes nothing",
+  "was": "A result by hand that was refused still wiped the score that was there.",
+  "now": "The pick stays as it was. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "const early = [p.awaitFinal, p.soFar, p.score]"
+  ]
+ },
+ {
+  "n": 121,
+  "title": "A typed WIN and the old score",
+  "was": "A result typed as WIN or LOSS kept an old number that says the opposite.",
+  "now": "A number that does not fit the typed result is dropped. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "tests/proven-fixes-page.test.mjs",
+  "has": [
+   "a typed result drops a number"
+  ]
+ },
+ {
+  "n": 122,
+  "title": "The W, L and P buttons reach the server",
+  "was": "A result set with the buttons stayed on that phone.",
+  "now": "It is sent like a typed one. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "tests/proven-fixes-page.test.mjs",
+  "has": [
+   "reaches the server"
+  ]
+ },
+ {
+  "n": 123,
+  "title": "Label of \"Rank by\"",
+  "was": "\"Rank by\" was the label of another box.",
+  "now": "The choice has its own name. Fixed in all five engines.",
+  "file": "index.html",
+  "gone": [
+   "<label for=\"apMultiN\">Rank by</label>"
+  ]
+ },
+ {
+  "n": 124,
+  "title": "Auto Parlay keeps the chosen leagues",
+  "was": "After a restart all leagues were chosen again.",
+  "now": "The saved choice stays. Only a new phone starts with all. Fixed in ice hockey, American football and baseball. Basketball and tennis: it has no such choice.",
+  "file": "index.html",
+  "has": [
+   "s.cfg.allMode = s.cfg.allMode !== false"
+  ]
+ },
+ {
+  "n": 125,
+  "title": "Old Auto Parlay code",
+  "was": "Code of an older engine that nothing called stood in the page.",
+  "now": "It is gone. Fixed in ice hockey, American football, tennis and baseball. Basketball: that code is in use there.",
+  "file": "index.html",
+  "gone": [
+   "selectParlayEx"
+  ]
+ },
+ {
+  "n": 126,
+  "title": "afOpenMarket",
+  "was": "A locked function was called by nobody.",
+  "now": "It went together with its lock, by the owner's order of 24 Dec 2026 to fix every point. Fixed in American football and baseball. Basketball, ice hockey and tennis: it has no such function.",
+  "file": "index.html",
+  "gone": [
+   "afOpenMarket"
+  ]
+ },
+ {
+  "n": 127,
+  "title": "Sign of the handicap in Auto Parlay",
+  "was": "The LINE column showed the handicap with the wrong sign.",
+  "now": "It shows the line of the pick, as in Tracked Picks. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "=== \"hcp\" && fin(b.line) ? afLineText(b)"
+  ]
+ },
+ {
+  "n": 128,
+  "title": "Booking-code page",
+  "was": "The code of a page that can not be opened stood in the engine.",
+  "now": "It is gone. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "gone": [
+   "apReversePage"
+  ]
+ },
+ {
+  "n": 129,
+  "title": "Leftovers of other engines",
+  "was": "Buttons, functions, styles and values that nothing uses.",
+  "now": "They are gone. A test guards the names. Fixed in all five engines.",
+  "file": "index.html",
+  "gone": [
+   "trackerHealthBtn"
+  ]
+ },
+ {
+  "n": 130,
+  "title": "Many PIN guesses at the same moment",
+  "was": "Guesses that arrived together were all checked, so the wait after five wrong ones did not hold.",
+  "now": "A try is counted before the PIN is looked at, and only one of several at the same moment gets its place. Tests guard the door: no token 401, wrong PIN 403, then 429. Fixed in all five engines.",
+  "file": "worker/engine-lock.js",
+  "has": [
+   "the try is counted before the PIN is looked at"
+  ]
+ },
+ {
+  "n": 131,
+  "title": "A game that is moved",
+  "was": "A game kept its first kickoff for ever and left the list at the old time.",
+  "now": "It is matched again when the bookmaker's time changes. The locked file was opened by the owner's order of 24 Dec 2026 to fix every point. Fixed in American football and baseball. Basketball and ice hockey: its games come from another source. Tennis: its matches are paired in another way.",
+  "file": "worker/cb-fallback.js",
+  "has": [
+   "old.cbT === t"
+  ]
+ },
+ {
+  "n": 132,
+  "title": "Playoff meetings",
+  "was": "Meetings after the regular season were missing when the ratings file did not have the game.",
+  "now": "Both parts of a season are asked for. The locked file was opened by the owner's order of 24 Dec 2026 to fix every point. Fixed in American football and baseball. Basketball, ice hockey and tennis: its meetings come from another source.",
+  "file": "worker/espn.js",
+  "has": [
+   "&seasontype="
+  ]
+ },
+ {
+  "n": 133,
+  "title": "Secret without a purpose",
+  "was": "The deploy handed the worker an admin key that nothing read, and watched a folder that does not exist.",
+  "now": "Both are gone. A test checks that every secret handed over is read. Fixed in basketball, ice hockey, American football and baseball. Tennis: it uses every secret.",
+  "file": "tests/proven-fixes.test.mjs",
+  "has": [
+   "every secret the deploy hands over"
+  ]
+ },
+ {
+  "n": 134,
+  "title": "Price of a whole-number line",
+  "was": "A pick played at the half point was paid at the price of the whole number, so the money table looked too good.",
+  "now": "The price of the line that was played counts. Without one the pick is left out, as before. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "tools/own-job.mjs",
+  "has": [
+   "atHalf ? Number(f.line) : Number(r.line)"
+  ]
+ },
+ {
+  "n": 135,
+  "title": "One old page and the learner",
+  "was": "One prediction from a phone with an older page took away a league's pause and a learned limit.",
+  "now": "The formula that plays is read from the background run. A row of an older page changes nothing. Fixed in American football, tennis and baseball. Basketball and ice hockey: it has another learner.",
+  "file": "worker/learn.js",
+  "has": [
+   "function playingVersion(rows)"
+  ]
+ },
+ {
+  "n": 136,
+  "title": "A read that breaks off",
+  "was": "When the reading of a stored file broke off, the server took it for an empty file and wrote over it: picks, results, learned limits or the list of phones were lost.",
+  "now": "A broken read is tried again and then is an error. Nothing is written over. Fixed in all five engines.",
+  "file": "worker/store.js",
+  "has": [
+   "a read that breaks off is a failure"
+  ]
+ },
+ {
+  "n": 137,
+  "title": "Update of the seasons without answers",
+  "was": "The daily update ended green although the source had not answered.",
+  "now": "It ends red when a running season could not be read whole. Fixed in all five engines.",
+  "file": "tools/season-fill.mjs",
+  "has": [
+   "!s.done && s.at !== now"
+  ]
+ },
+ {
+  "n": 138,
+  "title": "Last run of the server",
+  "was": "The page blamed the server for standing still when only its own copy was old.",
+  "now": "It says that its copy is old, and why. The server is blamed only when it really stood still. Fixed in all five engines.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "This is what the page read last"
+  ]
+ },
+ {
+  "n": 139,
+  "title": "Refresh every 30 and 20 minutes",
+  "was": "The timer passed over every second time.",
+  "now": "The lists are read in the rhythm that is written in the code. Fixed in all five engines.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "EVERY - AGAIN"
+  ]
+ },
+ {
+  "n": 140,
+  "title": "Saved predictions in a paused league",
+  "was": "One market that is NO PLAY for its own reason made the page refuse all saved ones.",
+  "now": "In a paused league only a pick is refused. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "(paused ? z.pick :"
+  ]
+ },
+ {
+  "n": 141,
+  "title": "A half line that is not listed",
+  "was": "A saved pick on the half line beside a whole number was not found again.",
+  "now": "The leg is made in the same way as when it was predicted. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "afHalfLeg(q, Number(z.line), q.ladder) : null"
+  ]
+ },
+ {
+  "n": 142,
+  "title": "Lost meetings in a saved prediction",
+  "was": "The meetings read 3/NaN, because the lost ones were not saved.",
+  "now": "They are saved. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "worker/learn.js",
+  "has": [
+   "against: n3(h.against)"
+  ]
+ },
+ {
+  "n": 143,
+  "title": "Why a market is not played",
+  "was": "The reason spoke of too few wins when there were too few picks.",
+  "now": "It says how many picks there are and that 100 are needed. Fixed in American football only. Basketball, ice hockey, tennis and baseball did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "100 are needed to judge it"
+  ]
+ },
+ {
+  "n": 144,
+  "title": "A game that moved to another day",
+  "was": "It was counted twice when a league was judged.",
+  "now": "One game counts once. The prediction made last counts. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "worker/learn.js",
+  "has": [
+   "function oneEach(all)"
+  ]
+ },
+ {
+  "n": 145,
+  "title": "Learned limits outlive a break",
+  "was": "After 60 days without a game the version, the limits and the pause were forgotten.",
+  "now": "They stay until the games come back. Fixed in American football, tennis and baseball. Basketball and ice hockey: it has another learner.",
+  "file": "worker/learn.js",
+  "has": [
+   "keeps what it has learned until its games come back"
+  ]
+ },
+ {
+  "n": 146,
+  "title": "Change log of the learner",
+  "was": "The note about a new formula was put in the oldest place and cut off.",
+  "now": "It stands on top. Fixed in American football and baseball. Basketball and ice hockey: it has another learner. Tennis did not have this fault.",
+  "file": "tests/proven-fixes.test.mjs",
+  "has": [
+   "the log says so on top"
+  ]
+ },
+ {
+  "n": 147,
+  "title": "A button pressed twice",
+  "was": "The answer became the button's name.",
+  "now": "The button gets its own name back. Fixed in American football, tennis and baseball. Basketball and ice hockey: it has an Edge Lab of its own.",
+  "file": "shared/edge-lab.js",
+  "has": [
+   "data-label"
+  ]
+ },
+ {
+  "n": 148,
+  "title": "Two open windows on a full phone",
+  "was": "The window that wrote last took the other one's newer values out of the note, and the old value came back.",
+  "now": "Each window keeps what the other one has saved. Fixed in ice hockey, American football, tennis and baseball. Basketball: it keeps its data in another way.",
+  "file": "shared/phone-room.js",
+  "has": [
+   "another open window has values of its own"
+  ]
+ },
+ {
+  "n": 149,
+  "title": "Test of the settings backtest",
+  "was": "It stayed green with the side turned, the wrong seasons judged or first and last line swapped.",
+  "now": "Each of the three makes a check fail. Fixed in basketball, ice hockey, American football and tennis. Baseball: it has no such test.",
+  "file": "tests/settings.test.mjs",
+  "has": [
+   "the proof is made on the newest part only"
+  ]
+ },
+ {
+  "n": 150,
+  "title": "Open picks",
+  "was": "A pick that became NO PLAY was still counted as open in the report, in Engine Health and on the learning page.",
+  "now": "All pages count the same open picks. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "const afWaiting ="
+  ]
+ },
+ {
+  "n": 151,
+  "title": "NO PLAY in Auto Parlay",
+  "was": "Auto Parlay could still offer and book a tracked pick that the newest check no longer plays.",
+  "now": "The marks go along with the pick, so NO PLAY is NO PLAY there too. Fixed in American football and baseball. Basketball, ice hockey and tennis did not have this fault.",
+  "file": "index.html",
+  "has": [
+   "reach: t.reach, openLine: t.openLine"
+  ]
+ },
+ {
+  "n": 152,
+  "title": "What is not on a code",
+  "was": "Split and random codes forgot which games were left out and which lines had moved.",
+  "now": "Every code keeps both, also after a reload. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "skipped.slice(told), booked.moved"
+  ]
+ },
+ {
+  "n": 153,
+  "title": "An answer that is cut off",
+  "was": "A connection that broke while the text arrived ended the daily job at once.",
+  "now": "It is asked for once more, like any other failed answer. Fixed in American football only. Basketball, ice hockey, tennis and baseball did not have this fault.",
+  "file": "tools/season-store.mjs",
+  "has": [
+   "if (r.ok) t = await r.text()"
+  ]
+ },
+ {
+  "n": 154,
+  "title": "Report beside the bookmakers' lines",
+  "was": "It promised a number that it did not work out.",
+  "now": "The line is gone. Fixed in American football only. Basketball, ice hockey and tennis did not have this fault. Baseball: it has no such report.",
+  "file": "tools/ratings-fit.mjs",
+  "gone": [
+   "winner price"
   ]
  }
 ]

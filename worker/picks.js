@@ -26,7 +26,7 @@ export function cleanPick(p) {
   const sig = String(p.signature || id + "|" + mk); if (sig.length > 140) return null;
   /* Design: a result typed in by the owner is kept here too, and taken back when it is taken back */
   const st = String(p.resultStatus || ""), hand = p.manual === true && /^(win|loss|push|void)$/.test(st) ? { status: st, actual: p.actual !== null && p.actual !== "" && Number.isFinite(Number(p.actual)) && st !== "void" ? Number(p.actual) : null, at: Number(p.settledAt) || Date.now() } : null;
-  return { sig, hand, open: st === "pending", p: { eventId: id, eventDate: t, marketKey: mk, side, line, lk, espnId, hid, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
+  return { sig, hand, back: Number(p.back) > 0 && Number(p.back) <= Date.now() + 60e3 ? Number(p.back) : 0, open: st === "pending", p: { eventId: id, eventDate: t, marketKey: mk, side, line, lk, espnId, hid, league: String(p.league || "").slice(0, 80), home: String(p.homeTeam || "").slice(0, 60), away: String(p.awayTeam || "").slice(0, 60),
     src: p.src === "shadow" ? "shadow" : "", pick: String(p.pick || "").slice(0, 60), grade: String(p.grade || "").slice(0, 8),
     proj: Number.isFinite(Number(p.proj)) && p.proj !== null ? Number(p.proj) : null, edge: Number.isFinite(Number(p.edge)) && p.edge !== null ? Number(p.edge) : null,
     prob: Number(p.prob) > 0 && Number(p.prob) < 1 ? Number(p.prob) : null, mid: p.midLine != null && Number.isFinite(Number(p.midLine)) ? Number(p.midLine) : null,
@@ -70,7 +70,8 @@ export async function picksPost(request, env) {
       doc.rows = doc.rows || {}; [added, updated, kept] = was;
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
-        if (ex && ex.status === "deleted") { if (c.p.src === "shadow" || !(Number(c.p.created) > Number(ex.del))) { kept++; return; } doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; return; }
+        /* LOCKED NOTE #112: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (ex && ex.status === "deleted") { if (!(c.back > Number(ex.del)) && (c.p.src === "shadow" || !(Number(c.p.created) > Number(ex.del)))) { kept++; return; } doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; return; }
         if (byHand(ex, c)) { updated++; return; }
         if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; }
         /* the newest move counts, and only one made before the start; it keeps its name, its birth and who made it */

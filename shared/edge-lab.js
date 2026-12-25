@@ -47,7 +47,7 @@
       var h = card("Closing line value", para("The first line is the one the pick was made on, the closing line is the last one before the start. OVER 41.5 that closes at 43.5 has beaten the close by +2.0, even when the game is lost. Beating it again and again is the best sign of a real edge.") + para("Nothing to press: every open pick follows its line until the start, so the closing line is always there."));
       var list = played(C.picks()).map(function (p) { return { p: p, v: clv(p) }; }).filter(function (x) { return x.v !== null; }); if (!list.length) return h + card("", para("No settled picks with a line yet."));
       var of = function (a) { var s = a.reduce(function (t, x) { return t + x.v; }, 0), up = a.filter(function (x) { return x.v > 0; }), dn = a.filter(function (x) { return x.v < 0; }); return { n: a.length, avg: s / a.length, up: up, dn: dn }; }, A = of(list), u = tally(A.up.map(function (x) { return x.p; })), d = tally(A.dn.map(function (x) { return x.p; }));
-      h += card("", grid([["Average CLV", sgn(A.avg) + " " + C.unit, sign(A.avg)], ["Beat the close", pct(A.up.length / A.n, 0)], ["Settled picks", A.n], ["Better / same / worse", A.up.length + " / " + (A.n - A.up.length - A.dn.length) + " / " + A.dn.length]]) + para("Win rate when the close was beaten: <b>" + pct(u.wr) + "</b> (" + u.w + "/" + u.dec + "). When it was not: <b>" + pct(d.wr) + "</b> (" + d.w + "/" + d.dec + ")."));
+      h += card("", grid([["Average CLV", sgn(A.avg) + " " + C.unit, sign(A.avg)], ["Beat the close", pct(A.up.length / A.n, 0)], ["Settled picks", A.n], ["Better / same / worse", A.up.length + " / " + (A.n - A.up.length - A.dn.length) + " / " + A.dn.length]]) + para("Win rate when the close was beaten: <b>" + pct(u.wr) + "</b> (" + u.w + "/" + u.dec + "). When the line moved against it: <b>" + pct(d.wr) + "</b> (" + d.w + "/" + d.dec + ")."));
       return h + card("By market", table(["Market", "N", "Avg CLV", "Beat close"], groups(list, function (x) { return C.market(x.p); }).map(function (g) { var m = of(g.list); return row([esc(g.k), m.n, '<span class="' + sign(m.avg) + '">' + sgn(m.avg) + "</span>", pct(m.up.length / m.n, 0)]); })));
     },
     rec: function () {
@@ -116,13 +116,13 @@
     backup: function () { return deliver("thebetceo-" + C.engine + "-backup-" + stamp() + ".json", backup(), "application/json"); },
     csv: function () { return deliver("thebetceo-" + C.engine + "-picks-" + stamp() + ".csv", "\uFEFF" + csv(C.picks()), "text/csv"); },
     restore: function () { return new Promise(function (done) { file(function (t) { try { done(restore(t)); } catch (e) { done(String(e && e.message || e)); } }); }); },
-    sync: async function () { await C.sync(); return "Asked the server again."; },
+    sync: async function () { try { await C.sync(); } catch (_e) { return "The server did not answer."; } return "Asked the server again."; },
     open: function () { show(); return ""; },
     page: function () { var p = $("trackerAnalyticsPanel"); if (p) Array.prototype.forEach.call(p.querySelectorAll("details"), function (d) { d.open = true; }); return deliver("thebetceo-" + C.engine + "-learning-page-" + stamp() + ".txt", "\uFEFF" + String(p && p.innerText || "").trim(), "text/plain"); }
   };
   /* a button anywhere on the page: data-el="backup"; its answer stands on the button for a moment */
   async function press(b) {
-    var k = b.getAttribute("data-el"), old = b.textContent; if (!DO[k] || b.disabled) return; b.disabled = k !== "restore";
+    var k = b.getAttribute("data-el"), old = b.getAttribute("data-label") || b.textContent; if (!DO[k] || b.disabled) return; b.setAttribute("data-label", old); b.disabled = k !== "restore";
     try { msg = await DO[k](); } catch (e) { msg = "Failed: " + String(e && e.message || e).slice(0, 160); } b.disabled = false;
     if (k === "open") return; if (b.closest("#edgeLab")) { render(); return; } b.textContent = msg; setTimeout(function () { b.textContent = old; }, 4000);
   }

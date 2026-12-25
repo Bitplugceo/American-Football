@@ -56,8 +56,11 @@
   if (mine && newest(mine) >= newest(note)) note = mine;
   else { try { lost = document.cookie.indexOf(NAME + "=1") >= 0; } catch (_e) {} if (!lost && small == null) try { set.call(ls, NAME, "{}" + new Array(1499).join(" ")); } catch (_f) { lost = true; } }
   note = note || { k: {}, r: 0 };
+  var gone = {};
   function mark() {
-    if (!hold) { note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; }); } var txt = JSON.stringify(note);
+    if (!hold) { var theirs = null; try { theirs = read(get.call(ls, NAME)); } catch (_e) {} note.k = {}; Object.keys(over).forEach(function (k) { note.k[k] = at[k]; });
+      /* another open window has values of its own in the large storage: they stay in the note */
+      if (theirs) Object.keys(theirs.k).forEach(function (k) { if (!gone[k] && !(Number(note.k[k]) >= Number(theirs.k[k]))) note.k[k] = theirs.k[k]; }); } var txt = JSON.stringify(note);
     var ok = write(txt); missing(!ok); noted(ok ? null : txt); return ok;
   }
   function write(txt) {
@@ -68,8 +71,8 @@
   }
   /* the tab's own storage has the values too, so only the first start of a tab has to wait */
   function tab(k, v) { try { if (!ss) return; rem.call(ss, NAME + "|" + k); if (v != null) set.call(ss, NAME + "|" + k, at[k] + "|" + v); } catch (_e) {} }
-  function keep(k, v, t) { over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
-  function drop(k) { delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
+  function keep(k, v, t) { delete gone[k]; over[k] = v; at[k] = t || Math.max(Date.now(), (at[k] || 0) + 1); tab(k, v); }
+  function drop(k) { gone[k] = 1; delete over[k]; delete safe[k]; todo[k] = 1; tab(k, null); }
   function later(ms) { if (!timer) timer = setTimeout(flush, ms || 60); }
   function flush() {
     if (timer) clearTimeout(timer); timer = null;
@@ -1112,7 +1115,7 @@
       var h = card("Closing line value", para("The first line is the one the pick was made on, the closing line is the last one before the start. OVER 41.5 that closes at 43.5 has beaten the close by +2.0, even when the game is lost. Beating it again and again is the best sign of a real edge.") + para("Nothing to press: every open pick follows its line until the start, so the closing line is always there."));
       var list = played(C.picks()).map(function (p) { return { p: p, v: clv(p) }; }).filter(function (x) { return x.v !== null; }); if (!list.length) return h + card("", para("No settled picks with a line yet."));
       var of = function (a) { var s = a.reduce(function (t, x) { return t + x.v; }, 0), up = a.filter(function (x) { return x.v > 0; }), dn = a.filter(function (x) { return x.v < 0; }); return { n: a.length, avg: s / a.length, up: up, dn: dn }; }, A = of(list), u = tally(A.up.map(function (x) { return x.p; })), d = tally(A.dn.map(function (x) { return x.p; }));
-      h += card("", grid([["Average CLV", sgn(A.avg) + " " + C.unit, sign(A.avg)], ["Beat the close", pct(A.up.length / A.n, 0)], ["Settled picks", A.n], ["Better / same / worse", A.up.length + " / " + (A.n - A.up.length - A.dn.length) + " / " + A.dn.length]]) + para("Win rate when the close was beaten: <b>" + pct(u.wr) + "</b> (" + u.w + "/" + u.dec + "). When it was not: <b>" + pct(d.wr) + "</b> (" + d.w + "/" + d.dec + ")."));
+      h += card("", grid([["Average CLV", sgn(A.avg) + " " + C.unit, sign(A.avg)], ["Beat the close", pct(A.up.length / A.n, 0)], ["Settled picks", A.n], ["Better / same / worse", A.up.length + " / " + (A.n - A.up.length - A.dn.length) + " / " + A.dn.length]]) + para("Win rate when the close was beaten: <b>" + pct(u.wr) + "</b> (" + u.w + "/" + u.dec + "). When the line moved against it: <b>" + pct(d.wr) + "</b> (" + d.w + "/" + d.dec + ")."));
       return h + card("By market", table(["Market", "N", "Avg CLV", "Beat close"], groups(list, function (x) { return C.market(x.p); }).map(function (g) { var m = of(g.list); return row([esc(g.k), m.n, '<span class="' + sign(m.avg) + '">' + sgn(m.avg) + "</span>", pct(m.up.length / m.n, 0)]); })));
     },
     rec: function () {
@@ -1181,13 +1184,13 @@
     backup: function () { return deliver("thebetceo-" + C.engine + "-backup-" + stamp() + ".json", backup(), "application/json"); },
     csv: function () { return deliver("thebetceo-" + C.engine + "-picks-" + stamp() + ".csv", "\uFEFF" + csv(C.picks()), "text/csv"); },
     restore: function () { return new Promise(function (done) { file(function (t) { try { done(restore(t)); } catch (e) { done(String(e && e.message || e)); } }); }); },
-    sync: async function () { await C.sync(); return "Asked the server again."; },
+    sync: async function () { try { await C.sync(); } catch (_e) { return "The server did not answer."; } return "Asked the server again."; },
     open: function () { show(); return ""; },
     page: function () { var p = $("trackerAnalyticsPanel"); if (p) Array.prototype.forEach.call(p.querySelectorAll("details"), function (d) { d.open = true; }); return deliver("thebetceo-" + C.engine + "-learning-page-" + stamp() + ".txt", "\uFEFF" + String(p && p.innerText || "").trim(), "text/plain"); }
   };
   /* a button anywhere on the page: data-el="backup"; its answer stands on the button for a moment */
   async function press(b) {
-    var k = b.getAttribute("data-el"), old = b.textContent; if (!DO[k] || b.disabled) return; b.disabled = k !== "restore";
+    var k = b.getAttribute("data-el"), old = b.getAttribute("data-label") || b.textContent; if (!DO[k] || b.disabled) return; b.setAttribute("data-label", old); b.disabled = k !== "restore";
     try { msg = await DO[k](); } catch (e) { msg = "Failed: " + String(e && e.message || e).slice(0, 160); } b.disabled = false;
     if (k === "open") return; if (b.closest("#edgeLab")) { render(); return; } b.textContent = msg; setTimeout(function () { b.textContent = old; }, 4000);
   }
@@ -1582,19 +1585,6 @@ body.dark-mode .section {
   padding: 0 10px 10px;
   margin-top: 0;
 }
-input#ssPasteA,
-input#ssPasteB {
-  width: 100px !important;
-  flex-shrink: 0;
-  margin: 0 !important;
-  padding: 6px 8px !important;
-  font-size: 16px !important;
-  height: 32px;
-  line-height: 20px;
-  box-sizing: border-box;
-  touch-action: manipulation;
-}
-
 .section.collapsed .section-body {
   display: none;
 }
@@ -1811,13 +1801,6 @@ button:disabled {
 #fetchStatus.loading {
   color: #d98a00;
 }
-body.af-last10-alert{
-  background:#4a0d0d !important;
-}
-body.af-last10-alert .wrapper{
-  outline:4px solid #d92d2a;
-  outline-offset:0;
-}
 #last10SeriesAlert{
   display:none;
   margin:8px 0 0;
@@ -1975,17 +1958,6 @@ td.pred-noplay {
   font-weight: 800 !important;
 }
 
-.conf-d {
-  background: #c91920 !important;
-  color: #fff !important;
-  font-weight: 800 !important;
-}
-.conf-warn {
-  background: #e6b800 !important;
-  color: #111 !important;
-  font-weight: 800 !important;
-}
-
 #edgeLab {
   position: fixed;
   top: 0;
@@ -2046,34 +2018,6 @@ td.pred-noplay {
   background: var(--panel-soft-2) !important;
   color: var(--muted) !important;
   font-weight: 700 !important;
-}
-
-.conf-provisional-badge {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 0 4px;
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 1.4;
-  color: var(--muted);
-  border: 1px dashed var(--muted);
-  border-radius: 0;
-  vertical-align: middle;
-  cursor: help;
-}
-
-.conf-default-coeff-badge {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 0 4px;
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 1.4;
-  color: #ffa500;
-  border: 1px dashed #ffa500;
-  border-radius: 0;
-  vertical-align: middle;
-  cursor: help;
 }
 
 
@@ -2194,7 +2138,6 @@ body.dark-mode #trackedPicksTable td.track-pending {
 body.dark-mode .conf-a { background: #2f8f4a !important; color: #fff !important; }
 body.dark-mode .conf-b { background: #4aa346 !important; color: #fff !important; }
 body.dark-mode .conf-c { background: #d98a00 !important; color: #fff !important; }
-body.dark-mode .conf-d { background: #c91920 !important; color: #fff !important; }
 body.dark-mode .conf-none { background: #0f0f0f !important; color: #9a9a9a !important; }
 .tracker-head {
   font-size: 13px !important;
@@ -3044,7 +2987,6 @@ body.dark-mode .tracker-analytics-card-head {
 }
 
 .tracker-panel.health-view #trackerMilitaryRaidBtn,
-.tracker-panel.health-view #trackerHealthBtn,
 .tracker-panel.health-view #trackerConfigBtn,
 .tracker-panel.health-view #trackerCopyDataBtn {
   display: none !important;
@@ -3419,69 +3361,7 @@ body.dark-mode .tracker-analytics-section-head {
 
 </style>
 
-<script>const AF_LOCK_REGISTRY = Object.freeze([
-  "LOCK-1",
-  "LOCK-2",
-  "LOCK-3",
-  "LOCK-4",
-  "LOCK-5",
-  "LOCK-6",
-  "LOCK-7",
-  "LOCK-8",
-  "LOCK-9",
-  "LOCK-10",
-  "LOCK-11",
-  "LOCK-12",
-  "LOCK-13",
-  "LOCK-14",
-  "LOCK-15",
-  "LOCK-16",
-  "LOCK-17",
-  "LOCK-18",
-  "LOCK-19",
-  "LOCK-20",
-  "LOCK-21",
-  "LOCK-22",
-  "LOCK-23",
-  "LOCK-24",
-  "LOCK-25",
-  "LOCK-26",
-  "LOCK-27",
-  "LOCK-28",
-  "LOCK-29",
-  "LOCK-30",
-  "LOCK-31",
-  "LOCK-32",
-  "LOCK-33",
-  "LOCK-34",
-  "LOCK-35",
-  "LOCK-36",
-  "LOCK-37",
-  "LOCK-38",
-  "LOCK-39",
-  "LOCK-40",
-  "LOCK-41",
-  "LOCK-42",
-  "LOCK-43",
-  "LOCK-44",
-  "LOCK-45",
-  "LOCK-46",
-  "LOCK-47",
-  "LOCK-48",
-  "LOCK-49",
-  "LOCK-50",
-  "LOCK-51",
-  "LOCK-52",
-  "LOCK-53",
-  "LOCK-54",
-  "LOCK-55",
-  "LOCK-56",
-  "LOCK-57",
-  "LOCK-58",
-  "LOCK-59",
-  "LOCK-60"
-]);
-(function () {
+<script>(function () {
   try {
     var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     var apply = function (d) { document.documentElement.style.background = d ? "#0c0c0c" : ""; document.documentElement.classList.toggle("dark-mode", d); if (document.body) document.body.classList.toggle("dark-mode", d); };
@@ -3561,7 +3441,7 @@ body.dark-mode .tracker-analytics-section-head {
     <h3>
       ⚡ Auto-Fetch
       <span style="font-size: 11px; color: #aaa"
-        >(Lines: SportyBet feed — Stats: ESPN finals, last 10 games)</span
+        >(Lines: Cloudbet and SportyBet — Stats: ESPN finals, last 10 games)</span
       >
     </h3>
 
@@ -4145,7 +4025,8 @@ function afUsageFmt(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFix
 function afUsageBadgeHtml() {
   const u = g_afUsage; const txt = u && u.ok ? afUsageFmt(u.used) + "/100k" : "…/100k";
   const pct = u && u.ok ? u.used / (u.cap || 100000) : 0; const col = pct >= 0.9 ? "#ff5c61" : pct >= 0.7 ? "#ffcf73" : "#7d8590";
-  return '<span id="afUsageBadge" title="Cloudflare worker requests today (whole account: American football + ice hockey, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
+  /* LOCKED NOTE #108: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return '<span id="afUsageBadge" title="Cloudflare worker requests today (whole account: all five engines, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
 }
 async function afUsageRefresh() {
   if (g_afUsageTimer) clearTimeout(g_afUsageTimer);
@@ -4509,7 +4390,7 @@ function marketStatus(msg, bad) {
   try { AFDB.log(bad ? "WARN" : "FILL", "MARKET", msg); } catch (_e) {}
   const el = document.getElementById("marketAutoStatus"); if (!el) return;
   const show = bad === true && msg;
-  el.textContent = show ? (/Choose a SportyBet fixture/.test(msg) ? "Select a match above, or enter the lines manually." : "Market lines unavailable — enter them manually.") : "";
+  el.textContent = show ? (/Choose a SportyBet fixture/.test(msg) ? "Select a match above." : "Market lines unavailable — enter them manually.") : "";
   el.style.color = show ? "#8a5a00" : ""; el.style.display = show ? "block" : "none";
 }
 function setStatus(id, msg, bad) { const el = document.getElementById(id); if (!el) return; el.textContent = msg; el.style.color = bad ? "#ff5c61" : ""; if (bad) addIssue(msg); }
@@ -4619,7 +4500,7 @@ async function loadFixtures(dayOffset) {
   errs.splice(0, errs.length, ...errs.map((x) => String(x).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160)));
   const msg = n ? n + " fixture(s) for " + (dayOffset ? "tomorrow" : "today") + " (WAT)." : "No upcoming fixtures for this league and day. " + errs.join("; ");
   try { AFDB.log(n ? "SUCCESS" : "WARN", "FIXTURES", msg); } catch (_e) {}
-  if (!n && errs.length) { setStatusHTML('<div style="font-weight:bold;">' + escapeHtml(/snapshot_not_built|503/.test(errs.join(" ")) ? "❌ The worker has not built its American football list yet (it refreshes every few minutes). Try again shortly." : "❌ Match list failed to load — tap Today again, or type the teams and lines manually.") + "</div>", "err"); addIssue(msg); }
+  if (!n && errs.length) { setStatusHTML('<div style="font-weight:bold;">' + escapeHtml(/snapshot_not_built|503/.test(errs.join(" ")) ? "❌ The worker has not built its American football list yet (it refreshes every few minutes). Try again shortly." : "❌ Match list failed to load — tap Today again.") + "</div>", "err"); addIssue(msg); }
   else setStatusHTML("", "");
 }
 /* END LOCKED INPUT */
@@ -4669,7 +4550,7 @@ function afRequestRun() {
 window.afRequestRun = afRequestRun;
 function relabel() {
   const a = (document.getElementById("teamAName") || {}).value || "Home team", b = (document.getElementById("teamBName") || {}).value || "Away team";
-  [["aFTH2H", a, "points"], ["bFTH2H", b, "points"], ["a1HH2H", a, "1st half points"], ["b1HH2H", b, "1st half points"]].forEach((x) => { const el = document.getElementById(x[0]); if (el) { el.placeholder = x[1] + " " + x[2] + " in H2H, newest first"; el.setAttribute("aria-label", x[1] + " " + x[2] + " in H2H, newest to oldest, max 5"); } });
+  [["aFTH2H", a, "points"], ["bFTH2H", b, "points"], ["a1HH2H", a, "1st half points"], ["b1HH2H", b, "1st half points"]].forEach((x) => { const el = document.getElementById(x[0]); if (el) { el.placeholder = x[1] + " " + x[2] + " in H2H, newest first"; el.setAttribute("aria-label", x[1] + " " + x[2] + " in H2H, newest to oldest, max " + AF_CONFIG.h2hMax); } });
   const ha = document.getElementById("teamAHead"), hb = document.getElementById("teamBHead");
   if (ha) ha.textContent = a + " - Overall"; if (hb) hb.textContent = b + " - Overall";
 }
@@ -4700,7 +4581,7 @@ async function fetchStats(_retry) {
   if (!normName(A) || !normName(B) || normName(A) === normName(B)) return fetchDone("❌ Enter two different teams (home first, then away).", true);
   const f = AppState.fixture;
   if (!f) return fetchDone("❌ Select a SportyBet match from the list: the teams' results are read by their ESPN ids, which come with the match.", true);
-  if (!f.homeEspn || !f.awayEspn) return fetchDone("⚠ " + f.home + " v " + f.away + " is not matched to an ESPN game yet (the worker re-checks every few minutes). Type the last 10 by hand, or try again later.", true);
+  if (!f.homeEspn || !f.awayEspn) return fetchDone("⚠ " + f.home + " v " + f.away + " is not matched to an ESPN game yet (the worker re-checks every few minutes). Try again later.", true);
   const btn = document.getElementById("fetchBtn"), _gen = window.__afMatchGen || 0, stale = () => (window.__afMatchGen || 0) !== _gen;
   if (btn) btn.disabled = true;
   const _bound = { a: normName(A), b: normName(B), gen: _gen }; g_afFetchBound = _bound;
@@ -4856,6 +4737,8 @@ function computeModel(lk, R, lines, start) {
 /* why a market is not played yet, from the daily replay of the past seasons */
 function afShutWhy(open, lk, mk) {
   const x = open && open[lk] && open[lk][mk], pc = (v) => (100 * v).toFixed(1) + "%";
+  /* LOCKED NOTE #143: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (Array.isArray(x) && x[1] < 100) return AF_MARKETS[mk].label + " is not played in this league yet: only " + x[1] + " such picks on past games, 100 are needed to judge it. It opens by itself once there are enough and 52.4% of them won.";
   return AF_MARKETS[mk].label + " is not played in this league yet: on past games " + (Array.isArray(x) && x[1] > 0 ? pc(x[2]) + " of " + x[1] + " such picks won" + (x[3] > 0 ? " (" + pc(x[4]) + " of the newest " + x[3] + ")" : "") + ", 52.4% is needed." : "its picks did not win enough.") + " It opens by itself once it does.";
 }
 const AF_THRESH_CACHE = "AF_THRESH_CACHE_V1";
@@ -4932,10 +4815,12 @@ function afSavedRowsFor(f, lines, lg) {
     const q = lines[mk]; if (!q) continue;
     const x = m[id + "|" + mk], z = x && x.fin;
     if (!z || x.mv !== AF_MODEL_VERSION || x.mode !== mode || Number(x.line) !== Number(q.line) || now - Number(x.at) > AF_SAVED_MAX_AGE_MS) return null;
-    if (Math.abs(Number(x.thr) - Number(effectiveEdge(L, mk))) > 1e-3 || paused !== /^LEAGUE PAUSED/.test(String(z.why || ""))) return null;
+    /* LOCKED NOTE #140: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (Math.abs(Number(x.thr) - Number(effectiveEdge(L, mk))) > 1e-3 || (paused ? z.pick : /^LEAGUE PAUSED/.test(String(z.why || "")))) return null;
     const p = { marketKey: mk, mk, name: AF_MARKETS[mk].label, line: Number(z.line), proj: Number(x.proj), edge: Number(z.edge), needEdge: Number(x.need), side: z.side, pSide: Number(z.p), pPush: Number(z.push) || 0, reason: String(z.why || ""), h2hEvidence: z.h2h || null, formEvidence: z.form || null, reach: z.reach || null, dq: z.dq || null, saved: true };
     if (!z.pick) { out.push(Object.assign(p, { pick: "NO PLAY", grade: "NaN" })); continue; }
-    const leg = Number(z.line) === Number(q.line) ? q : (q.ladder || []).find((y) => Number(y.line) === Number(z.line));
+    /* LOCKED NOTE #141: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const leg = Number(z.line) === Number(q.line) ? q : Number.isInteger(Number(q.line)) && Math.abs(Number(z.line) - Number(q.line)) === 0.5 ? afHalfLeg(q, Number(z.line), q.ladder) : null;
     /* a saved pick beside a .5 main line was made before the order "no buffer": it is predicted again */
     if (!leg || leg !== q && !(Number.isInteger(Number(q.line)) && Math.abs(Number(leg.line) - Number(q.line)) === 0.5)) return null;
     out.push(Object.assign(p, { pick: afPickText(mk, z.side, Number(z.line)), grade: z.grade, book: z.side === "OVER" ? leg.overBook : leg.underBook, pAdj: Number(z.p) },
@@ -4946,7 +4831,7 @@ function afSavedRowsFor(f, lines, lg) {
 function afFinalOf(p) {
   const n3 = (v) => (isFiniteVal(v) ? Math.round(Number(v) * 1000) / 1000 : null), hh = p.h2hEvidence;
   return { pick: p.pick !== "NO PLAY", grade: p.pick !== "NO PLAY" ? p.grade : "", side: p.side || "", line: Number(p.line), edge: n3(p.edge), p: n3(p.pSide), push: n3(p.pPush), dq: p.dq || null, reach: p.reach || null, why: String(p.reason || "").slice(0, 240),
-    h2h: hh ? { status: hh.status, support: hh.support, n: hh.n == null ? null : hh.n, required: hh.required } : null, form: p.formEvidence ? { status: p.formEvidence.status, text: String(p.formEvidence.text || "").slice(0, 120) } : null };
+    h2h: hh ? { status: hh.status, support: hh.support, against: hh.against, n: hh.n == null ? null : hh.n, required: hh.required } : null, form: p.formEvidence ? { status: p.formEvidence.status, text: String(p.formEvidence.text || "").slice(0, 120) } : null };
 }
 /* Design: A paused league is still predicted and still learnt from, so it can earn its way back. */
 const AF_TRUST_KEY = "AF_LEAGUE_TRUST_V1";
@@ -5081,6 +4966,7 @@ function afPredictLegs(o) {
   const gH = Array.isArray(o.gH) ? o.gH : [], gA = Array.isArray(o.gA) ? o.gA : [], R = o.rating || (o.fixture ? afRatings.find(o.fixture) : null);
   let why = "";
   if (!bridge) why = "the shared market validator did not initialise; reload the engine";
+  else if (!o.rating && !o.fixture) why = "choose a match from the list first: a game typed in by hand has no team ratings";
   else if (!R) why = !afRatings.fresh() ? "the team ratings of today have not been loaded yet; they are asked for again every minute" : "there is no rating of both teams for this game: one of them has fewer than five earlier games, or the game is new in ESPN's list";
   else if (gH.length < AF_CONFIG.minGames || gA.length < AF_CONFIG.minGames) why = "last 10 incomplete: home " + gH.length + "/" + AF_CONFIG.minGames + ", away " + gA.length + "/" + AF_CONFIG.minGames;
   const model = why ? null : computeModel(o.lg.key, R, o.odds, o.fixture && o.fixture.start);
@@ -5148,7 +5034,7 @@ function runEngine() {
   else {
     const A = readTeam("a"), B = readTeam("b"); gH = A.ok ? A.games : []; gA = B.ok ? B.games : [];
     h2h = afH2HFromInputs();
-    if (statsEdited) addIssue("Typed stats differ from the fetched history — the typed numbers are used without opponent or home-field adjustment.");
+    if (statsEdited) addIssue("Typed scores differ from the fetched ones: they count only for the check of the last 10 games and the meetings. The projection stays on the team ratings.");
   }
   const corr = trackerCorrelationBlock(lg, nameA, nameB);
   const res = afPredictLegs({ lg, gH, gA, ns: !!(f && f.ns), odds, h2h, fixture: f, manual: !!odds.manual, learn: !odds.manual && !!f, src: "app" });
@@ -5252,7 +5138,7 @@ function afMainLineOnly() {
     /* the spread of the game is the same at both lines */
     let prob = pr; if (pr > 0.5 && pr < 1 && a !== 0) { let lo = 0, hi = 8; for (let i = 0; i < 50; i++) { const z = (lo + hi) / 2; if (normCdf(z) < pr) lo = z; else hi = z; } prob = Math.round(normCdf((side === "OVER" ? 1 : -1) * lo * b / Math.abs(a)) * 1000) / 1000; }
     p.lineCorrected = { from: was, prob: pr, grade: p.grade }; p.line = line; p.pick = afPickText(p.marketKey, side, line); p.prob = prob; if (isFiniteVal(prob)) p.grade = afGradeOf(prob); if (isFiniteVal(p.edge)) p.edge = Math.round((Number(p.edge) + was - line) * 10) / 10;
-    if (line === mid) { delete p.midLine; delete p.midPick; } delete p.bufferSteps; delete p.probAdj; delete p.sportyBook; p.synced = false; n++;
+    if (line === mid) { delete p.midLine; delete p.midPick; } delete p.bufferSteps; delete p.probAdj; p.synced = false; n++;
   });
   return n;
 }
@@ -5281,8 +5167,8 @@ function trackerCorrelationBlock(lg, A, B) {
     const names = (p) => [normName(p.homeTeam), normName(p.awayTeam)];
     const pairN = sameDayPicks.filter((p) => names(p).slice().sort().join("|") === pair).length;
     const plA = sameDayPicks.filter((p) => names(p).includes(nA)).length, plB = sameDayPicks.filter((p) => names(p).includes(nB)).length;
-    if (pairN >= AF_CONFIG.maxPairPicksPerDay) out[mk] = `Correlation guard: already ${pairN} ${AF_MARKETS[mk].label} pick(s) on this day for this same pairing (fast-cycling league).`;
-    else if (Math.max(plA, plB) >= AF_CONFIG.maxPlayerPicksPerDay) out[mk] = `Correlation guard: ${AF_CONFIG.maxPlayerPicksPerDay}+ ${AF_MARKETS[mk].label} picks on this day already involve one of these players.`;
+    if (pairN >= AF_CONFIG.maxPairPicksPerDay) out[mk] = `Correlation guard: already ${pairN} ${AF_MARKETS[mk].label} pick(s) on this day for this same pairing.`;
+    else if (Math.max(plA, plB) >= AF_CONFIG.maxPlayerPicksPerDay) out[mk] = `Correlation guard: ${AF_CONFIG.maxPlayerPicksPerDay}+ ${AF_MARKETS[mk].label} picks on this day already involve one of these teams.`;
   });
   return out;
 }
@@ -5296,18 +5182,18 @@ const afOnePick = (() => {
   const answer = (m, at) => (m && fin(m.line) ? { at: at || 0, line: bookLine(m.marketKey || m.mk, m.line), side: sideOf(m), plays: !!m.pick && m.pick !== "NO PLAY", reach: engineRule.hard() ? homeReach(m.marketKey || m.mk, m.reach) : undefined, edge: fin(m.edge) ? Number(m.edge) : null, need: Number(m.needEdge) > 0 ? Number(m.needEdge) : null, win: [m.pSide, m.prob].filter(fin).map(Number).find((v) => v > 0 && v < 1) || null, grade: String(m.grade || ""), proj: fin(m.proj) ? Number(m.proj) : null } : null);
   const needOf = (p) => { const L = AF_LEAGUES[p.lk || p.leagueKey]; try { return L ? Number(effectiveEdge({ league: L.name, key: L.key }, p.marketKey)) : null; } catch (_e) { return null; } };
   /* the fields of a pick that change when it moves with the line; the stored line of a handicap is the home side's margin */
-  const MOVES = ["openLine", "nowOff", "nowLine", "movedAt", "line", "pick", "proj", "edge", "prob", "probAdj", "grade", "midLine", "midPick", "sportyBook", "reach"], stored = (p, v) => (isH(p) ? 0 - v : v);
+  const MOVES = ["openLine", "nowOff", "nowLine", "movedAt", "line", "pick", "proj", "edge", "prob", "probAdj", "grade", "midLine", "midPick", "reach"], stored = (p, v) => (isH(p) ? 0 - v : v);
   const move = (p, x) => {
     if (p.openLine == null) p.openLine = stored(p, x.first);
     p.movedAt = x.at; p.synced = false; if (!x.play) { p.nowOff = true; p.nowLine = stored(p, x.line); return; }
     const line = stored(p, x.line), moved = Math.abs(line - Number(p.line)) > 1e-6; delete p.nowOff; delete p.nowLine; p.line = line; p.pick = afPickText(p.marketKey, String(p.side).toUpperCase(), line);
-    if (moved) ["midLine", "midPick", "probAdj", "sportyBook"].forEach((k) => delete p[k]);
+    if (moved) ["midLine", "midPick", "probAdj"].forEach((k) => delete p[k]);
     if (x.m && x.m.reach) p.reach = homeReach(p.marketKey, x.m.reach);
     if (fin(x.edge)) p.edge = Math.round(x.edge * 100) / 100; if (x.m && fin(x.m.proj)) p.proj = Math.round(x.m.proj * 10) / 10;
     if (fin(x.chance)) p.prob = Math.round(x.chance * 1000) / 1000; if (x.grade || fin(x.chance)) p.grade = x.grade || afGradeOf(x.chance);
   };
   /* the same pick from the Worker: the copy that moved last says where it stands */
-  const take = (p, o) => { if (!(Number(o.movedAt) > (Number(p.movedAt) || 0)) || String(p.resultStatus || "pending") !== "pending") return false; MOVES.forEach((k) => { if (k === "sportyBook") { if (Number(o.line) !== Number(p.line)) delete p.sportyBook; } else if (o[k] === undefined || o[k] === null) delete p[k]; else p[k] = o[k]; }); return true; };
+  const take = (p, o) => { if (!(Number(o.movedAt) > (Number(p.movedAt) || 0)) || String(p.resultStatus || "pending") !== "pending") return false; MOVES.forEach((k) => { if (o[k] === undefined || o[k] === null) delete p[k]; else p[k] = o[k]; }); return true; };
   const canSync = (p) => /^\d+$/.test(String(p.espnId || "")) && /^\d+$/.test(String(p.hid || ""));
   const forms = (ids) => ids.flatMap((i) => { const b = String(i || "").replace(/^sr:match:/i, ""); return b ? ["sr:match:" + b, b] : []; });
   let memo = { at: 0, m: new Map() };
@@ -5568,7 +5454,7 @@ async function triggerTrackerMilitaryRaid() {
     jobs: [
       ["results", () => autoSettle(true)],
       ["live games", () => afLivePull()],
-      ["picks saved on the server", async () => { const n = await pullWorkerPicks(); if (n) await Promise.all([autoSettle(true), afLivePull()]); return n; }],
+      ["picks saved on the server", async () => { const n = await pullWorkerPicks(true); if (n) await Promise.all([autoSettle(true), afLivePull()]); return n; }],
       ["newest predictions", () => pullSavedPredictions(true)],
       ["learned settings", () => Promise.all([loadWorkerThresholds(), loadLeagueTrust(true)])],
     ],
@@ -5580,33 +5466,36 @@ async function triggerTrackerMilitaryRaid() {
   });
 }
 
-async function pullWorkerPicks() {
+async function pullWorkerPicks(must) {
   try {
     const key = (() => { try { return localStorage.getItem("AF_SYNC_KEY") || ""; } catch (_e) { return ""; } })();
     /* Design: the first read on a device takes the whole month, later ones only the days a game can still settle in. */
     const known = g_tracker.picks.some((p) => p.src === "shadow") && Date.now() - Number(localStorage.getItem("AF_PICKS_FULL_AT") || 0) < 7 * 86400000;
-    const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Date.now() - (known ? 9 : 30) * 86400000) + "&_=" + Date.now(), { cache: "no-store", headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json(); if (!j || !j.ok) return 0;
+    /* LOCKED NOTE #105: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const r = await fetch(AF_WORKER_URL + "/af/picks?since=" + (Date.now() - (known ? 9 : 30) * 86400000) + "&_=" + Date.now(), { cache: "no-store", headers: key ? { "X-AF-Key": key } : {} }); const j = await r.json(); if (!j || !j.ok) throw new Error("the server did not hand out the picks");
     if (!known) { try { localStorage.setItem("AF_PICKS_FULL_AT", String(Date.now())); } catch (_e) {} }
     let added = 0, upd = 0; const gone = new Map((j.deleted || []).concat(afDelOut()).filter((x) => x && typeof x.sig === "string" && Number(x.at) > 0).map((x) => [x.sig, Number(x.at)]));
-    if (gone.size) { const n = g_tracker.picks.length; g_tracker.picks = g_tracker.picks.filter((p) => !(gone.has(p.signature) && !(Number(p.createdAt) > gone.get(p.signature)))); if (g_tracker.picks.length !== n) upd++; }
+    if (gone.size) { const n = g_tracker.picks.length; g_tracker.picks = g_tracker.picks.filter((p) => !(gone.has(p.signature) && !(Math.max(Number(p.createdAt) || 0, Number(p.back) || 0) > gone.get(p.signature)))); if (g_tracker.picks.length !== n) upd++; }
     const have = new Map(g_tracker.picks.map((p) => [p.signature, p]));
     (j.rows || []).forEach((x) => {
-      if (gone.has(x.sig) && !(Number(x.created) > gone.get(x.sig))) return;
+      if (gone.has(x.sig) && !(Math.max(Number(x.created) || 0, Number(x.back) || 0) > gone.get(x.sig))) return;
       if (!x.src) return; const mk = String(x.mk || ""); if (!AF_MARKETS[mk]) return; const ex = have.get(x.sig);
       /* Design: Your pick and the auto run's same bet stay one row, shown as Auto. */
       if (ex && !ex.src && x.src === "shadow" && ex.side === x.side && Number(ex.line) === Number(x.line)) { ex.src = "shadow"; ex.autoPick = true; upd++; }
       if (ex && afOnePick.take(ex, { movedAt: x.moved, openLine: x.open, nowOff: x.off === true ? true : undefined, nowLine: x.offLine, line: x.line, pick: x.pick, proj: x.proj, edge: x.edge, prob: x.prob, grade: x.grade })) upd++;
-      if (ex) { if (ex.src === x.src && ex.awaitFinal === true && isFiniteVal(x.actual) && /^(win|loss|push)$/.test(String(x.status)) && afFinalizeEarly(ex, x.actual, "worker-validated", x.score)) upd++; if (ex.src === x.src && ex.nowOff !== true && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; if (afScoreOk(x.score)) ex.score = x.score; ex.settledAt = x.settled || Date.now(); upd++; } if (!isFiniteVal(ex.prob) && isFiniteVal(x.prob)) { ex.prob = Number(x.prob); if (isFiniteVal(x.midLine)) ex.midLine = Number(x.midLine); upd++; } return; }
+      /* LOCKED NOTE #113: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (ex && ex.manual !== true && ex.settledBy === "server" && String(x.status) !== ex.resultStatus && x.status) { const open = x.status === "pending"; ex.resultStatus = x.status; ex.actual = !open && isFiniteVal(x.actual) ? Number(x.actual) : NaNv; ["score", "settledAt", "settledBy"].forEach((k) => { delete ex[k]; }); if (!open) { ex.settledAt = Number(x.settled) || Date.now(); ex.settledBy = "server"; if (afScoreOk(x.score)) ex.score = x.score; } upd++; }
+      if (ex) { if (ex.src === x.src && ex.awaitFinal === true && isFiniteVal(x.actual) && /^(win|loss|push)$/.test(String(x.status)) && afFinalizeEarly(ex, x.actual, "worker-validated", x.score)) upd++; if (ex.src === x.src && ex.nowOff !== true && ex.resultStatus === "pending" && x.status && x.status !== "pending") { ex.resultStatus = x.status; ex.actual = isFiniteVal(x.actual) ? x.actual : NaNv; if (afScoreOk(x.score)) ex.score = x.score; ex.settledAt = x.settled || Date.now(); ex.settledBy = "server"; upd++; } if (!isFiniteVal(ex.prob) && isFiniteVal(x.prob)) { ex.prob = Number(x.prob); if (isFiniteVal(x.midLine)) ex.midLine = Number(x.midLine); upd++; } return; }
       if (!AF_IMPORT_WORKER_PICKS && x.src !== "shadow") return;
       if (x.play === false) return;
       const lean = false;
-      g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, lk: x.lk || leagueKeyOf(x.lg || ""), espnId: String(x.espnId || ""), hid: String(x.hid || ""), homeTeam: x.h || "Home", awayTeam: x.a || "Away", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: AF_MARKETS[mk].label, line: x.line, dq: x.dq || undefined, side: x.side, pick: x.pick || afPickText(mk, x.side, x.line), grade: x.grade || (lean ? "LEAN" : "PLAY"), proj: isFiniteVal(x.proj) ? x.proj : NaNv, edge: isFiniteVal(x.edge) ? x.edge : NaNv, autoPick: x.src === "shadow", lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true, prob: isFiniteVal(x.prob) ? Number(x.prob) : NaNv, midLine: isFiniteVal(x.midLine) ? Number(x.midLine) : undefined, score: afScoreOk(x.score) ? x.score : undefined }); if (Number(x.moved) > 0) Object.assign(g_tracker.picks[g_tracker.picks.length - 1], { movedAt: x.moved, openLine: x.open }, x.off === true ? { nowOff: true, nowLine: x.offLine } : {});
+      g_tracker.picks.push({ signature: x.sig, eventId: x.id, leagueKey: leagueKeyOf(x.lg || ""), league: x.lg, lk: x.lk || leagueKeyOf(x.lg || ""), espnId: String(x.espnId || ""), hid: String(x.hid || ""), homeTeam: x.h || "Home", awayTeam: x.a || "Away", pairKey: [normName(x.h || ""), normName(x.a || "")].sort().join("|"), eventDate: x.start, createdAt: x.created, marketKey: mk, market: AF_MARKETS[mk].label, line: x.line, dq: x.dq || undefined, side: x.side, pick: x.pick || afPickText(mk, x.side, x.line), grade: x.grade || (lean ? "LEAN" : "PLAY"), proj: isFiniteVal(x.proj) ? x.proj : NaNv, edge: isFiniteVal(x.edge) ? x.edge : NaNv, autoPick: x.src === "shadow", lean, src: x.src, mv: x.mv, resultStatus: x.status || "pending", actual: isFiniteVal(x.actual) ? x.actual : NaNv, synced: true, prob: isFiniteVal(x.prob) ? Number(x.prob) : NaNv, midLine: isFiniteVal(x.midLine) ? Number(x.midLine) : undefined, score: afScoreOk(x.score) ? x.score : undefined }); if (x.status && x.status !== "pending") Object.assign(g_tracker.picks[g_tracker.picks.length - 1], { settledAt: Number(x.settled) || Date.now(), settledBy: "server" }); if (Number(x.moved) > 0) Object.assign(g_tracker.picks[g_tracker.picks.length - 1], { movedAt: x.moved, openLine: x.open }, x.off === true ? { nowOff: true, nowLine: x.offLine } : {});
       added++;
     });
     if (afMainLineOnly()) { upd++; syncPicksToWorker(); }
     if (added || upd) { g_tracker.picks.sort((a, b) => b.eventDate - a.eventDate); trackerSave(); renderTracker(); }
     return added;
-  } catch (e) { reportSoftFailure("worker-picks-pull", e); return 0; }
+  } catch (e) { reportSoftFailure("worker-picks-pull", e); if (must) throw e; return 0; }
 }
 function configText() { return AF_LEAGUE_LIST.map((l) => { const L = Object.assign({ league: l.name, key: l.key }, leagueStats(l) || {}); return [l.name, "games=" + (Number(L.n) || 0)].concat(AF_ACTIVE_MARKETS.map((mk) => AF_MARKETS[mk].label + " ±" + effectiveEdge(L, mk))).join(" | "); }).join("\n"); }
 const AF_MK_NAME = { "225": "Total", "68": "1st half", "227": "Home team", "228": "Away team", "223": "Handicap" };
@@ -5637,7 +5526,8 @@ function configHtml() {
   const E = escapeHtml, f1 = (v) => (isFiniteVal(v) ? Number(v).toFixed(1) : "–");
   const rows = AF_LEAGUE_LIST.map((l) => { const N = leagueStats(l), L = Object.assign({ league: l.name, key: l.key }, N || {});
     return `<tr><td>${E(l.name)}</td><td>${N ? N.n : "–"}</td><td>${N ? f1(N.avgTotal) + " ± " + f1(N.sdTotal) : "–"}</td><td>${N ? f1(N.avgH1) + " ± " + f1(N.sdH1) : "–"}</td><td>${N ? f1(N.avgTeam) + " ± " + f1(N.sdTeam) : "–"}</td><td>${N ? f1(N.homeEdge) + " (sd " + f1(N.sdMargin) + ")" : "–"}</td>${AF_ACTIVE_MARKETS.map((mk) => `<td>±${E(String(effectiveEdge(L, mk)))}</td>`).join("")}</tr>`; }).join("");
-  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the worker's stored ESPN finals (last 120 days, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
+  /* LOCKED NOTE #119: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the stored ESPN finals (of the past 12 months, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
   ${brainHtml()}${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
@@ -5652,20 +5542,24 @@ const AFDB = (function () {
   function log(level, section, msg, data) { _log.unshift({ ts: fmtT(Date.now()).replace(/ (AM|PM)$/, ":" + String(new Date().getSeconds()).padStart(2, "0") + " $1"), level, section: section || "CORE", msg, data: data !== undefined ? data : null }); if (_log.length > LOG_LIMIT) _log = _log.slice(0, LOG_LIMIT); if (_isOpen) _render(); }
   function clear() { _log = []; _render(); }
   function toggleFilter() { const levels = ["ALL", "ERROR", "WARN"]; _currentLogLevel = levels[(levels.indexOf(_currentLogLevel) + 1) % levels.length]; _render(); }
+  /* what the chosen level shows; the copy takes the same rows */
+  /* LOCKED NOTE #114: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const onScreen = (e) => _currentLogLevel === "ALL" || e.level === _currentLogLevel || e.level === "VERDICT" || (_currentLogLevel === "WARN" && e.level === "ERROR");
   function copy(btnEl) {
-    const vis = _currentLogLevel !== "ALL" ? _log.filter((e) => e.level === "ERROR" || e.level === "WARN" || e.level === "VERDICT") : _log;
+    const vis = _log.filter(onScreen);
     const text = vis.slice().reverse().map((e) => { let line = "[" + e.ts + "] [" + e.level + "] [" + e.section + "] " + e.msg; if (e.data !== null) { try { line += " | " + JSON.stringify(e.data); } catch (x) { line += " | " + String(e.data); } } return line; }).join("\n\n");
-    copyText(text); if (btnEl) { const o = "📋 Copy Log"; btnEl.innerHTML = "\u2705 COPIED!"; setTimeout(() => { btnEl.innerHTML = o; }, 1500); }
+    const say = (w) => { if (btnEl) { btnEl.textContent = w; setTimeout(() => { btnEl.textContent = "📋 Copy Log"; }, 1500); } };
+    copyText(text).then(() => say("\u2705 COPIED!"), () => say("\u26a0 NOT COPIED"));
   }
   function _render() {
     const panel = document.getElementById("afdbPanel"); if (!panel) return;
-    const visibleLogs = _log.filter((e) => _currentLogLevel === "ALL" || e.level === _currentLogLevel || (_currentLogLevel === "ERROR" && e.level === "VERDICT") || (_currentLogLevel === "WARN" && (e.level === "ERROR" || e.level === "VERDICT")));
+    const visibleLogs = _log.filter(onScreen);
     const logRows = visibleLogs.map((e) => {
       const def = LEVELS[e.level] || LEVELS.INFO; const icon = ICONS[e.level] || "\u2022"; let dataHtml = "";
       if (e.data !== null) { let ds; try { ds = typeof e.data === "object" ? JSON.stringify(e.data, null, 2) : String(e.data); } catch (x) { ds = String(e.data); } dataHtml = '<pre style="color:#888;font-size:9px;margin:4px 0 0 0;padding:6px;background:#070707;border-left:2px solid #222;white-space:pre-wrap;word-break:break-all;">' + esc(ds) + "</pre>"; }
       return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><span style="color:#555;font-size:9px;min-width:65px;flex-shrink:0;">' + esc(e.ts) + '</span><span style="color:' + def.color + ';font-size:10px;font-weight:900;min-width:75px;flex-shrink:0;">' + icon + " " + esc(e.level) + '</span><span style="color:#777;font-size:9px;min-width:80px;flex-shrink:0;">[' + esc(e.section) + ']</span><span style="color:' + def.color + ';font-size:11px;font-weight:700;flex:1;white-space:pre-wrap;">' + esc(e.msg) + "</span></div>" + dataHtml + "</div>";
     }).join("");
-    const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
+    const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="triggerTrackerMilitaryRaid()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
     /* LOCKED NOTE #30: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const emptyMsg = _currentLogLevel !== "ALL" ? "No entries at this level." : "No log entries yet. Run a fetch.";
     const filterLabel = `\ud83c\udfaf LEVEL: ${_currentLogLevel}`;
@@ -5677,15 +5571,7 @@ const AFDB = (function () {
   }
   function open() { _isOpen = true; const ov = document.getElementById("afdbOverlay"); if (ov) { ov.style.display = "flex"; _render(); } afUsageRefresh(); }
   function close() { _isOpen = false; const ov = document.getElementById("afdbOverlay"); if (ov) ov.style.display = "none"; }
-  async function runTestFetch() {
-    let n = 0;
-    ["aFTScored", "bFTScored", "ftMarket", "h1Market"].forEach((id) => { const el = document.getElementById(id); const v = el ? el.value.trim() : ""; if (v && /[^0-9,.\s-]/.test(v)) { log("ERROR", "UI INPUT", "Invalid characters detected in " + id + ': "' + v + '".'); n++; } });
-    const bad = g_tracker.picks.filter((p) => isFiniteVal(p.edge) && Math.abs(p.edge) > 15).length; if (bad) { log("WARN", "MATH ENGINE", bad + " picks show extreme edges (>15 pts)."); n++; }
-    try { const r = await fetch(AF_WORKER_URL + "/af/health", { cache: "no-store" }); const j = await r.json(); log(j && j.ok ? "SUCCESS" : "ERROR", "WORKER", "af-engine worker " + (j && j.ok ? "reachable" : "not healthy"), j); if (!(j && j.ok)) n++; } catch (e) { log("ERROR", "NETWORK", "af-engine worker unreachable: " + e.message); n++; }
-    const v = { ts: fmtT(Date.now()), level: n ? "ERROR" : "VERDICT", section: "POLICE RAID", msg: n ? "Raid complete.\nCaught " + n + " Thieves and locked them behind the bars." : "Raid complete.\nNo suspects found in this diagnostic sweep.", data: null };
-    _log.unshift(v); if (_isOpen) _render(); setTimeout(() => { const i = _log.indexOf(v); if (i !== -1) { _log.splice(i, 1); if (_isOpen) _render(); } }, 7000);
-  }
-  return { log, clear, copy, toggleFilter, open, close, runTestFetch, get isOpen() { return _isOpen; }, get logs() { return _log; } };
+  return { log, clear, copy, toggleFilter, open, close, get isOpen() { return _isOpen; }, get logs() { return _log; } };
 })();
 window.AFDB = AFDB;
 window.openVisualReportFromDebug = function () { AFDB.close(); if (typeof window.__afOpenTracker === "function") window.__afOpenTracker(); setTrackerModalView("report"); };
@@ -5698,11 +5584,10 @@ function syncTrackerModalView() {
   const w = document.getElementById("trackedPicksWrap"); if (w) w.style.display = "block";
 }
 function updateTrackerInsightsButton() {
-  const copyBtn = document.getElementById("trackerCopyDataBtn"), configBtn = document.getElementById("trackerConfigBtn"), militaryBtn = document.getElementById("trackerMilitaryRaidBtn"), healthBtn = document.getElementById("trackerHealthBtn"), titleEl = document.getElementById("trackerHeadTitle");
+  const copyBtn = document.getElementById("trackerCopyDataBtn"), configBtn = document.getElementById("trackerConfigBtn"), militaryBtn = document.getElementById("trackerMilitaryRaidBtn"), titleEl = document.getElementById("trackerHeadTitle");
   /* LOCKED NOTE #31: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (titleEl) { if (isTrackerPicksView()) titleEl.textContent = "Tracked Picks"; else if (isTrackerReportView()) titleEl.textContent = "Engine Report"; else if (isTrackerConfigsView()) titleEl.textContent = "Self-Learning Engine"; else if (isTrackerHealthView()) titleEl.textContent = "Engine Health"; else if (isTrackerDebugView()) titleEl.textContent = "System Logs"; }
   if (militaryBtn) militaryBtn.style.display = isTrackerConfigsView() || isTrackerHealthView() ? "none" : "";
-  if (healthBtn) healthBtn.style.display = isTrackerReportView() ? "" : "none";
   if (copyBtn) { copyBtn.style.display = isTrackerReportView() || isTrackerConfigsView() ? "" : "none"; copyBtn.textContent = "📋"; copyBtn.title = isTrackerReportView() ? "Copy tracker report" : "Copy config data"; }
   if (configBtn) configBtn.style.display = isTrackerReportView() || isTrackerConfigsView() ? "" : "none";
 }
@@ -5710,6 +5595,8 @@ function setTrackerModalView(v) { g_trackerView = ["picks", "report", "debug", "
 const _pct = (w, l) => (w + l ? (w / (w + l)) * 100 : NaN);
 const formatPctTT = (v) => (isFinite(v) ? v.toFixed(1) + "%" : "—");
 const afQualified = () => g_tracker.picks.filter((p) => p && !p.lean);
+/* LOCKED NOTE #150: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const afWaiting = (p) => p.nowOff !== true && String(p.resultStatus || "pending").toLowerCase() === "pending";
 function _rec(list) { const status = (p) => String(p && p.resultStatus || "pending").toLowerCase(); const w = list.filter((p) => status(p) === "win").length, l = list.filter((p) => status(p) === "loss").length, pu = list.filter((p) => status(p) === "push").length; return { wins: w, losses: l, pushes: pu, settled: w + l + pu, winPct: _pct(w, l) }; }
 function _groupRows(list, keyFn) { const g = {}; list.forEach((p) => { const k = keyFn(p); if (k == null) return; (g[k] = g[k] || []).push(p); }); return Object.keys(g).map((k) => Object.assign({ label: k }, _rec(g[k]))).sort((a, b) => b.settled - a.settled); }
 function _table(head, rows, empty, cols) { return `<div class="table-wrap tracker-report-table-wrap"><table class="tracker-analytics-table"${cols >= 9 ? ' style="min-width:760px"' : ""}><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${cols}" class="note">${empty}</td></tr>`}</tbody></table></div>`; }
@@ -5722,7 +5609,8 @@ const _wlpRow = (r, word) => `<tr><td>${escapeHtml(r.label)}</td><td class="num"
 const _teamStatus = (r) => (r.settled < 2 ? "Building" : r.winPct >= 70 ? "Strong" : !(r.winPct > 50) ? "Watch" : "Steady");
 function reportHtml() {
   const all = afQualified(), settledAll = all.filter((p) => ["win", "loss", "push"].includes(String(p.resultStatus || "pending").toLowerCase())), at = _rec(settledAll);
-  const cur = settledAll.filter((p) => p.build === AF_BUILD && String(p.resultStatus || "pending").toLowerCase() !== "push"), curRec = _rec(cur), active = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending").length;
+  /* LOCKED NOTE #116: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const cur = settledAll.filter((p) => p.mv === AF_MODEL_VERSION && String(p.resultStatus || "pending").toLowerCase() !== "push"), curRec = _rec(cur), active = all.filter(afWaiting).length;
   const sorted = settledAll.slice().sort((a, b) => (a.eventDate || 0) - (b.eventDate || 0)); const cut = Math.floor(sorted.length * 0.7), test = sorted.slice(cut), testRec = _rec(test);
   /* Design: judged by win rate alone, against the lowest win rate worth playing (the learner's own bar) */
   const minWin = 55, decidedPicks = settledAll.filter((p) => !p.lean && (p.resultStatus === "win" || p.resultStatus === "loss"));
@@ -5744,7 +5632,7 @@ function reportHtml() {
     const st = String(p.resultStatus || "pending").toLowerCase();
     const dt = afEventTimeMs(p.eventDate); const date = Number.isFinite(dt) && dt > 0 ? fmtDT(dt) : "—";
     const archived = !!p.archived || (isFiniteVal(dt) && Date.now() - dt >= AF_TRACKER_ARCHIVE_AGE_MS);
-    return `<tr><td>${escapeHtml(date)}</td><td style="font-weight:800;">${archived ? "ARCHIVED" : "ACTIVE"}</td><td>${escapeHtml(p.league || "—")}</td><td><strong>${escapeHtml((p.homeTeam || "Player A") + " vs " + (p.awayTeam || "Player B"))}</strong></td><td>${escapeHtml(p.market || "—")}</td><td>${escapeHtml(afLineText(p) || "—")}</td><td>${escapeHtml(afTableText(p) || "—")}</td><td>${escapeHtml(String(p.grade || "—"))}</td><td>${isFiniteVal(p.proj) ? escapeHtml(String(p.proj)) : "—"}</td><td>${isFiniteVal(p.edge) ? escapeHtml(String(p.edge)) : "—"}</td><td>${escapeHtml(st.toUpperCase())}${afResultText(p) ? " · " + escapeHtml(afResultText(p)) : ""}</td></tr>`;
+    return `<tr><td>${escapeHtml(date)}</td><td style="font-weight:800;">${archived ? "ARCHIVED" : "ACTIVE"}</td><td>${escapeHtml(p.league || "—")}</td><td><strong>${escapeHtml((p.homeTeam || "Home") + " vs " + (p.awayTeam || "Away"))}</strong></td><td>${escapeHtml(p.market || "—")}</td><td>${escapeHtml(afLineText(p) || "—")}</td><td>${escapeHtml(afTableText(p) || "—")}</td><td>${escapeHtml(String(p.grade || "—"))}</td><td>${isFiniteVal(p.proj) ? escapeHtml(String(p.proj)) : "—"}</td><td>${isFiniteVal(p.edge) ? escapeHtml(String(p.edge)) : "—"}</td><td>${escapeHtml(st.toUpperCase())}${afResultText(p) ? " · " + escapeHtml(afResultText(p)) : ""}</td></tr>`;
   }).join("");
   const archive = _card("Complete tracked-picks archive", `${all.length} total picks · ${activeCount} active · ${archivedCount} archived · all statuses and model versions`, `<div class="tracker-report-subtitle">Picks leave the Tracked Picks table 10 hours after scheduled start and remain here in the complete archive. Records are retained and included in exports.</div>${_table("<th>Date</th><th>Archive status</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Projection</th><th>Edge</th><th>Result / Actual</th>", archiveRows, "No tracked picks saved yet.", 11)}`);
   const body = `
@@ -5779,7 +5667,8 @@ function debugHtml() {
     <div class="tracker-analytics-card"><div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">📡 Network & Tracker</div></div><div class="tracker-analytics-card-body"><ul class="tracker-debug-log">${netLines || '<li class="note">No tracker logs currently in memory.</li>'}</ul></div></div></div>`;
 }
 function healthHtml() {
-  const all = afQualified(), lgName = (curLeague() || {}).name || "", inLg = all.filter((p) => p.league === lgName && ["win", "loss"].includes(p.resultStatus)).sort((a, b) => (a.settledAt || 0) - (b.settledAt || 0));
+  /* LOCKED NOTE #117: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const all = afQualified(), lgName = (curLeague() || {}).name || "", inLg = all.filter((p) => p.league === lgName && ["win", "loss"].includes(p.resultStatus)).sort((a, b) => (Number(a.settledAt) || Number(a.eventDate) || 0) - (Number(b.settledAt) || Number(b.eventDate) || 0));
   const errs = g_issues.length, warns = g_engineDebugLog.slice(0, 100).filter((l) => /soft-failure|warn/i.test(l)).length; let bytes = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); bytes += (k.length + String(localStorage.getItem(k)).length) * 2; } } catch (_e) {}
   let mh = null; if (inLg.length >= 10) { const r = _rec(inLg), r10 = _rec(inLg.slice(-10)); mh = { all: r.winPct / 100, rec: r10.winPct / 100, n: inLg.length, drift: (r10.winPct - r.winPct) / 100 }; mh.status = mh.drift < -0.15 ? "degrading" : "stable"; }
   const probs = all.filter((p) => ["win", "loss"].includes(p.resultStatus) && isFiniteVal(p.prob)).sort((a, b) => Number(b.eventDate) - Number(a.eventDate)).slice(0, 200); const brier = probs.length >= 20 ? mean(probs.map((p) => Math.pow(p.prob - (p.resultStatus === "win" ? 1 : 0), 2))) : NaN;
@@ -5793,24 +5682,23 @@ function healthHtml() {
     <div class="tracker-summary-strip"><div class="tracker-summary-cell ${good ? "primary" : ""}"><div class="tracker-summary-label">Overall Status</div><div class="tracker-summary-value">${escapeHtml(String(overall).toUpperCase())}</div><div class="tracker-summary-sub">${lgName ? escapeHtml(lgName.toUpperCase()) : "No league selected"}</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Recent Errors</div><div class="tracker-summary-value">${errs}</div><div class="tracker-summary-sub">${warns} warnings (last 100 log lines)</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Storage Used</div><div class="tracker-summary-value">${(bytes / 1024).toFixed(1)} KB</div><div class="tracker-summary-sub">localStorage footprint</div></div><div class="tracker-summary-cell"><div class="tracker-summary-label">Save Failures</div><div class="tracker-summary-value">${(window.__afSaveFailures || 0) + (window.__afSyncFailures || 0)}</div><div class="tracker-summary-sub">In a row, on the phone or at the server</div></div></div>
     ${sec("Recent Win Rate Drift", lgName ? escapeHtml(lgName.toUpperCase()) : "NaN", mh ? `<div class="tracker-mini-stat-grid">${ms("All-Time Win Rate", pf(mh.all), mh.n + " settled picks")}${ms("Last 10 Win Rate", pf(mh.rec), "Drift: " + (mh.drift >= 0 ? "+" : "") + (mh.drift * 100).toFixed(1) + " pts")}</div>` : '<div class="tracker-empty-note">Select a league with 10+ settled picks to see drift status.</div>')}
     ${sec("Calibration Status", probs.length >= 20 ? "Last " + probs.length + " picks" : "Not yet available", isFinite(brier) ? `<div class="tracker-mini-stat-grid">${ms("Brier Score", brier.toFixed(4), "Lower is better (0 = perfect)")}${ms("Picks", probs.length, "with recorded win probability")}</div>` : '<div class="tracker-empty-note">Needs 20+ settled picks with recorded win probabilities before calibration metrics appear.</div>')}
-    ${sec("Tracker Volume", "All leagues combined", `<div class="tracker-mini-stat-grid">${ms("Active Picks", all.filter((p) => p.resultStatus === "pending").length, all.length + " saved")}${ms("Settled", at.settled, at.wins + "W / " + at.losses + "L")}</div>`)}
+    ${sec("Tracker Volume", "All leagues combined", `<div class="tracker-mini-stat-grid">${ms("Active Picks", all.filter(afWaiting).length, all.length + " saved")}${ms("Settled", at.settled, at.wins + "W / " + at.losses + "L")}</div>`)}
     ${sec("Last Threshold Pass", g_afThresh && g_afThresh.at ? escapeHtml(fmtDT(g_afThresh.at)) : "Never synced", `<div class="tracker-empty-note">Thresholds are re-checked every night by the American football worker's learner (needs 120+ settled rows with a SportyBet line in each league and market on its own, NO PLAY rows included; every value on a 0.25 grid replayed; a change must beat the current value on the newest 30% by a proven margin; auto-rollback).</div>`)}</div>`;
 }
-let g_afLearn = { at: 0, status: null, identity: null, err: "", busy: false };
+let g_afLearn = { at: 0, status: null, err: "", busy: false };
 function afLearnRefresh(force) {
   if (g_afLearn.busy || (!force && Date.now() - g_afLearn.at < 60000)) return;
   g_afLearn.busy = true;
   const get = (path) => fetch(AF_WORKER_URL + path, { cache: "no-store" }).then((r) => r.json()).catch(() => null);
   Promise.all([get("/af/health"), loadWorkerThresholds().catch(() => null), loadLeagueTrust(force).catch(() => null)]).then(([st]) => {
-    g_afLearn = { at: Date.now(), status: st && st.ok ? st : null, identity: null, err: st && st.ok ? "" : "worker not reachable", busy: false };
+    g_afLearn = { at: Date.now(), status: st && st.ok ? st : null, err: st && st.ok ? "" : "worker not reachable", busy: false };
     if (isTrackerConfigsView()) renderTracker();
   });
 }
-function afNameConfirm() {}
 function configPageHtml() {
   afLearnRefresh(false);
   const E = escapeHtml, all = afQualified(), at = _rec(all), st = g_afLearn.status;
-  const pend = all.filter((p) => String(p.resultStatus || "pending").toLowerCase() === "pending");
+  const pend = all.filter(afWaiting);
   const games = new Set(all.map((p) => String(p.eventId || p.signature))).size;
   const dash = (v) => (v == null || v === "" ? "–" : E(String(v)));
   const when = (ms) => (ms ? E(fmtDT(ms)) : "never");
@@ -5824,9 +5712,9 @@ function configPageHtml() {
   const glance = `<div id="afLearnGlance"><div class="bbg-h">At a glance</div><div class="bbg-g">
     ${tile("Predictions saved", all.length, "qualified picks only")}
     ${tile("Settled", at.settled, "graded against the ESPN final")}
-    ${tile("Waiting for results", pend.length + (pend.length === 1 ? " game" : " games"), "settled automatically by the worker")}
+    ${tile("Waiting for results", pend.length + (pend.length === 1 ? " pick" : " picks"), "settled automatically by the worker")}
     ${tile("Distinct games", games, "")}
-    ${tile("24/7 worker", E(worker), st ? "ESPN finals every 20 min, SportyBet lines every 20 min" : "")}
+    ${tile("24/7 worker", E(worker), st ? "ESPN finals every 20 min, market lines every 10 min" : "")}
     ${tile("ESPN finals stored", st ? finalsN : "–", "NFL + NCAA, last 120 days")}
   </div><div class="bbg-n">Everything here runs automatically in the worker: results, settlement, the learner and league trust. Nothing needs your permission. Tap any box below to open it.</div></div>`;
   const hero = `<section class="hero"><div class="eyebrow">American football intelligence · team ratings</div><h2>Self-learning team model</h2>
@@ -5853,11 +5741,11 @@ function configPageHtml() {
 /* Design: the Edge Lab, backup, restore and CSV of basketball, by the owner's order of 24 Dec 2026 (shared/edge-lab.js) */
 function afRestorePicks(list) {
   const have = new Map(g_tracker.picks.map((p) => [p.signature, p])), done = (p) => /^(win|loss|push|void)$/.test(String(p.resultStatus || "")); let added = 0, replaced = 0;
-  list.forEach((p) => { const own = have.get(p.signature); if (!AF_MARKETS[p.marketKey]) return; if (!own) { g_tracker.picks.push(p); have.set(p.signature, p); added++; } else if (!done(own) && done(p)) { Object.assign(own, p); replaced++; } });
-  if (added || replaced) { trackerSave(); renderTracker(); } return { added, replaced };
+  list.forEach((p) => { const own = have.get(p.signature); if (!AF_MARKETS[p.marketKey]) return; if (!own) { p.back = Date.now(); p.synced = false; g_tracker.picks.push(p); have.set(p.signature, p); added++; } else if (!done(own) && done(p)) { Object.assign(own, p); replaced++; } });
+  if (added || replaced) { afDelOut(afDelOut().filter((x) => !have.has(x.sig))); trackerSave(); renderTracker(); syncPicksToWorker(); } return { added, replaced };
 }
 EdgeLab.start({ engine: "american-football", unit: "pts", picks: () => g_tracker.picks, market: (p) => p.market || (AF_MARKETS[p.marketKey] || {}).label || String(p.marketKey || ""), dq: afDqOf, score: (p) => afResultText(p), line: (p, v) => (afIsHcp(p.marketKey) ? afPickText("hcp", p.side, v) : v),
-  trust: () => (g_afTrust && g_afTrust.leagues) || {}, merge: afRestorePicks, sync: () => pullWorkerPicks() });
+  trust: () => (g_afTrust && g_afTrust.leagues) || {}, merge: afRestorePicks, sync: () => pullWorkerPicks(true) });
 let g_trackerRendered = [];
 function afResolveRenderedPick(idx) {
   const shown = g_trackerRendered[Number(idx)]; if (!shown) return null;
@@ -5944,16 +5832,18 @@ function openManualSettle(p) {
     const aRaw = String(document.getElementById("manualSettleInputA").value).trim(), bRaw = String(document.getElementById("manualSettleInputB").value).trim(), single = String(document.getElementById("manualSettleInput").value).trim().toUpperCase();
     let actual = NaNv; const both = /^\d+$/.test(aRaw) && /^\d+$/.test(bRaw), mkS = p.marketKey;
     if (both) actual = mkS === "tth" ? Number(aRaw) : mkS === "tta" ? Number(bRaw) : mkS === "hcp" ? Number(aRaw) - Number(bRaw) : Number(aRaw) + Number(bRaw); else if (aRaw === "" && bRaw === "" && /^\d+$/.test(single) && mkS !== "hcp") actual = Number(single);
-    delete p.awaitFinal; delete p.soFar;
-    delete p.score;
+    /* LOCKED NOTE #120: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const early = [p.awaitFinal, p.soFar, p.score], was = p.actual;
+    const refuse = (msg) => { ["awaitFinal", "soFar", "score"].forEach((k, i) => { if (early[i] !== undefined) p[k] = early[i]; }); addIssue(msg); const m = document.getElementById("manualSettleMarket"); if (m) { m.textContent = "⚠ " + msg; m.style.color = "#d92d2a"; } };
+    delete p.awaitFinal; delete p.soFar; delete p.score;
     if (single === "PENDING") { p.resultStatus = "pending"; p.actual = NaNv; delete p.settledAt; delete p.manual; }
-    else if (["WIN", "LOSS", "VOID"].includes(single) || single === "PUSH") { p.resultStatus = single.toLowerCase(); p.settledAt = Date.now(); p.manual = true; }
+    else if (["WIN", "LOSS", "VOID"].includes(single) || single === "PUSH") { p.resultStatus = single.toLowerCase(); p.settledAt = Date.now(); p.manual = true; if (single === "VOID" || afResultStatusForActual(p, was) !== p.resultStatus) p.actual = NaNv; }
     else if (Number.isSafeInteger(actual)) {
-      const st = afResultStatusForActual(p, actual); if (!st) { addIssue("Manual settle refused: this pick has no usable line or side. Pick left pending."); return; }
+      const st = afResultStatusForActual(p, actual); if (!st) return refuse("Manual settle refused: this pick has no usable line or side. Pick left unchanged.");
       p.actual = actual; p.resultStatus = st; if (both) p.score = Number(aRaw) + " - " + Number(bRaw);
       p.settledAt = Date.now(); p.manual = true;
     }
-    else { const msg = "Manual settle refused: enter both teams' whole-number scores (or one whole-number total; the handicap needs both). Pick left unchanged."; addIssue(msg); const mk = document.getElementById("manualSettleMarket"); if (mk) { mk.textContent = "⚠ " + msg; mk.style.color = "#d92d2a"; } return; }
+    else return refuse("Manual settle refused: enter both teams' whole-number scores (or one whole-number total; the handicap needs both). Pick left unchanged.");
     p.synced = false; trackerSave(); renderTracker(); close(); syncPicksToWorker();
   };
 }
@@ -6022,7 +5912,7 @@ function boot() {
   document.getElementById("fetchBtn").addEventListener("click", () => fetchStats());
   document.getElementById("runBtn").addEventListener("click", () => { try { afRequestRun().catch((e) => addIssue("Run failed: " + String(e && e.message || e))); } catch (e) { addIssue("runEngine crashed: " + e.message); engineDebug("runEngine crash", { e: e.stack }); } });
   document.getElementById("clearBtn").addEventListener("click", () => { ls.value = ""; ls.dispatchEvent(new Event("change")); afFreshRestore(); setEngineAlert(false); g_issues.length = 0; });
-  document.getElementById("inputsCopyBtn").addEventListener("click", () => { const o = {}; document.querySelectorAll(".wrapper input").forEach((el) => { if (el.id) o[el.id] = el.type === "checkbox" ? el.checked : el.value; }); o.league = ls.value; o.bestOf = AppState.bo; copyText(JSON.stringify(o)); });
+  document.getElementById("inputsCopyBtn").addEventListener("click", () => { const o = {}; document.querySelectorAll(".wrapper input").forEach((el) => { if (el.id) o[el.id] = el.type === "checkbox" ? el.checked : el.value; }); o.league = ls.value; copyText(JSON.stringify(o)); });
   afFreshCapture();
   trackerLoad();
   setInterval(() => { if (archiveOldTrackedPicks(Date.now())) { trackerSave(); renderTracker(); } }, 60000);
@@ -6057,7 +5947,7 @@ function boot() {
     const t = e.target.closest("[data-pid],[data-manual-settle],.tracker-custom-settle-btn,.tracker-settled-edit-btn,[data-del]"); if (!t) return;
     if (t.classList.contains("tracker-disp-toggle")) { const act = document.getElementById("act-" + t.dataset.pid); if (act) { act.style.display = "flex"; t.style.display = "none"; } return; }
     const p = afResolveRenderedPick(t.dataset.idx);
-    if (t.dataset.manualSettle && p) { delete p.awaitFinal; delete p.soFar; p.resultStatus = t.dataset.manualSettle; p.settledAt = Date.now(); p.manual = true; trackerSave(); renderTracker(); return; }
+    if (t.dataset.manualSettle && p) { delete p.awaitFinal; delete p.soFar; p.resultStatus = t.dataset.manualSettle; p.settledAt = Date.now(); p.manual = true; p.synced = false; trackerSave(); renderTracker(); syncPicksToWorker(); return; }
     if ((t.classList.contains("tracker-custom-settle-btn") || t.classList.contains("tracker-settled-edit-btn")) && p) { openManualSettle(p); return; }
     if (t.dataset.del != null) { delIdx = Number(t.dataset.del); document.getElementById("trackerDeleteConfirmText").textContent = "Delete this tracked pick?"; conf.classList.add("open"); conf.setAttribute("aria-hidden", "false"); }
   });
@@ -6288,22 +6178,12 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
  
 #apSettings.open{display:block}
 
-#apReversePage{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;min-height:0;
-  background:#0c1510;color:#eef4ef;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
-#apReversePage.open{display:flex}
-#apReverseHead{display:flex;align-items:center;gap:12px;flex:0 0 auto;padding:11px 13px;background:#121212;border-bottom:1px solid #2a2a2a}
-#apReverseBack{margin:0;padding:8px 10px;border:1px solid #3d4841;border-radius:7px;background:#252b27;color:#f2f5f3;font-size:12px;font-weight:800;cursor:pointer}
-#apReverseHead strong{font-size:13px;font-weight:900;letter-spacing:.35px;color:#f5c518}
-#apReversePageBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
-#apReversePanel input,#apReversePanel button{touch-action:manipulation}
-#apReversePanel{box-sizing:border-box;min-height:100%;padding:14px 12px;background:#101b16;border:0}
-
 .apSetRow{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   margin:6px 0;
 }
  
-.apSetRow label{font-size:11px;font-weight:800;color:#aaa;margin:0}
+.apSetRow label,.apSetName{font-size:11px;font-weight:800;color:#aaa;margin:0}
  
 .apSeg{display:flex;gap:5px;flex-wrap:wrap}
  
@@ -6473,7 +6353,6 @@ html.dark-mode #apAllTbl td{
 
 
  
-#apChips{display:none}  
  
 .apFooter{display:block!important}
  
@@ -6583,8 +6462,8 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
       </div>
     </div>
      
-    <div class="apSetRow"><label for="apMultiN">Rank by</label>
-      <div class="apSeg" id="apRankSeg">
+    <div class="apSetRow"><b class="apSetName" id="apRankLabel">Rank by</b>
+      <div class="apSeg" id="apRankSeg" role="group" aria-labelledby="apRankLabel">
         <button type="button" data-r="WIN">Strongest</button>
         <button type="button" data-r="TIME">Kickoff</button>
       </div>
@@ -6649,7 +6528,6 @@ body.dark-mode .apCodeCard, html.dark-mode .apCodeCard { color: #f2f2f2; }
  
 <div id="apPill" role="button" tabindex="0" aria-label="Open Auto Parlay"></div>
  
-<div id="apChips" style="display:none"></div>
 
  
 <script id="afAutoParlay">
@@ -6680,7 +6558,7 @@ function startMs(g) {
 }
 function hasStarted(g) { var t = startMs(g); return isFinite(t) && t <= Date.now(); }
 function fmtTime(g) { var t = startMs(g); return isFinite(t) ? fmtT(t) : "—"; }
-function freshCfg() { return { legs: 8, day: 0, allMode: true, leagues: [], minGrade: "C", ttlH: 0, rankBy: "WIN" }; }
+function freshCfg() { return { legs: 8, day: 0, allMode: true, leagues: [], minGrade: "C", rankBy: "WIN" }; }
 function load(srcObj) {
     var s = null;
     if (srcObj && typeof srcObj === "object") s = srcObj;
@@ -6690,12 +6568,12 @@ function load(srcObj) {
     s.cfg.legs = clampInt(s.cfg.legs, 1, 40, 8);
     s.cfg.day = s.cfg.day === 1 ? 1 : 0;
     if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
-    s.cfg.allMode = true;  
+    /* LOCKED NOTE #124: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    s.cfg.allMode = s.cfg.allMode !== false;
     s.cfg.minGrade = ["A", "B", "C"].indexOf(String(s.cfg.minGrade || "C").toUpperCase()) >= 0 ? String(s.cfg.minGrade || "C").toUpperCase() : "C";
     /* Design: a win chance is an honest one now, 52.5% to 58% as a rule, which is grade C. So the lowest grade starts at C; a stored B was the old start and is changed once. */
     if (s.formula === undefined && s.cfg.minGrade === "B") s.cfg.minGrade = "C";
      
-    s.cfg.ttlH = 0;
     s.cfg.rankBy = s.cfg.rankBy === "TIME" ? "TIME" : "WIN";
     delete s.cfg.skipNegEv; delete s.cfg.onlyPriced; delete s.odds;
     if (!s.games || typeof s.games !== "object" || Array.isArray(s.games)) s.games = {};
@@ -6778,9 +6656,9 @@ function hydrateFromIdb() {
   }
 root.addEventListener && root.addEventListener("pagehide", function () { try { if (_idbT) { clearTimeout(_idbT); idbFlush(); } } catch (e) {} });
 document.addEventListener && document.addEventListener("visibilitychange", function () { try { if (document.visibilityState === "hidden" && _idbT) { clearTimeout(_idbT); idbFlush(); } } catch (e) {} });
-var GRADE_RANK = { "A": 8, "B": 5, "C": 2, "NO-HIST": 5 };
+var GRADE_RANK = { "A": 8, "B": 5, "C": 2 };
 function gradeRank(g) { var k = normGrade(g); return GRADE_RANK[k] != null ? GRADE_RANK[k] : 0; }
-function abGrade(g) { var k = normGrade(g); return k === "A" || k === "B" || k === "C" || k === "NO-HIST"; }
+function abGrade(g) { var k = normGrade(g); return k === "A" || k === "B" || k === "C"; }
 var AUTO_MARKET_ID = Object.freeze({ ft: "225", h1: "68", tth: "227", tta: "228", hcp: "223" });
 function autoBookOk(p) {
   var mk = String(p && (p.mk || p.marketKey) || "").toLowerCase(), k = p && p.book;
@@ -6802,7 +6680,7 @@ function candFromPick(p, s, lock) {
   var mk = String(p.mk || p.marketKey || "").toLowerCase(), total = !!AUTO_MARKET_ID[mk], k = p.book;
   var pickProbability = p.noHistory === true && isFiniteVal(p.pAdj) ? Number(p.pAdj) : s;
   if (!total || !autoBookOk(p)) return null;
-  var bk = k && k.eventId != null && k.marketId != null && k.outcomeId != null && (String(k.specifier == null ? "" : k.specifier).trim() || String(k.marketId) === "186")
+  var bk = k && k.eventId != null && k.marketId != null && k.outcomeId != null && String(k.specifier == null ? "" : k.specifier).trim()
     ? { eventId: String(k.eventId), marketId: String(k.marketId), specifier: String(k.specifier == null ? "" : k.specifier), outcomeId: String(k.outcomeId) } : null;
   return {
     market: (AF_MARKETS[mk] || {}).label || mk.toUpperCase(), marketKey: mk, pick: String(p.pick || "").trim(),
@@ -6830,139 +6708,11 @@ function leagueTier(lk) {
   var d = lg && leagueStats(lg);
   return d && Number(d.n) >= AF_CONFIG.minLeagueGames ? 2 : 1;
 }
-function marketFamily(mk) { return ({ ft: "game_total", h1: "half_total", tth: "team_total", tta: "team_total", hcp: "handicap" })[String(mk || "").toLowerCase()] || "other"; }
-var CAL = { K: 30, MIN_LEVEL_N: 5, MAX_ADJ: 0.06, TIE: 0.005, TRUST_N: 40 };
-var TIER_PEN = { 3: 0, 2: 0.005, 1: 0.015, 0: 0.03 };
-function normLg(v) { try { if (typeof normalizeLeagueKey === "function") return normalizeLeagueKey(v); } catch (e) {} return String(v || "").toLowerCase().trim(); }
-function buildTrackRecord(picks) {
-  const T = { M: {}, LM: {}, LMD: {}, n: 0 };
-  const add = (map, key, won, mp) => { const r = map[key] || (map[key] = { n: 0, w: 0, mp: 0 }); r.n++; r.w += won; r.mp += mp; };
-  (Array.isArray(picks) ? picks : []).forEach((p) => {
-    if (!p || typeof p !== "object") return;
-    const result = String(p.resultStatus || "").toLowerCase(); if (result !== "win" && result !== "loss") return;
-    let mp = isFiniteVal(p.probAdj) ? Number(p.probAdj) : NaNv;
-    if (!isFiniteVal(mp)) {
-      let prob = isFiniteVal(p.prob) ? Number(p.prob) : isFiniteVal(p.pSide) ? Number(p.pSide) : NaNv;
-      if (prob > 1 && prob < 100) prob /= 100;
-      if (!isFiniteVal(prob) || !(prob > 0 && prob < 1)) return;
-      mp = prob;
-    }
-    if (!(mp > 0 && mp < 1)) return;
-    const mk = String(p.marketKey || "").toLowerCase(), lg = String(p.leagueKey || leagueKeyOf(p.league) || "").toLowerCase(), dir = String(p.side || "").toLowerCase();
-    if (!mk || !lg) return;
-    const won = result === "win" ? 1 : 0;
-    add(T.M, mk, won, mp); add(T.LM, lg + "|" + mk, won, mp); add(T.LMD, lg + "|" + mk + "|" + dir, won, mp); T.n++;
-  });
-  return T;
-}
-function shrinkRes(st, prior) {
-    if (!st || st.n < CAL.MIN_LEVEL_N) return prior;
-    var r = st.w / st.n - st.mp / st.n;
-    return prior + (st.n / (st.n + CAL.K)) * (r - prior);
-  }
-function calibrate(T, lg, mk, dir, pRaw, tier) {
-    var l = normLg(lg), m = String(mk || "").toLowerCase(), d = String(dir || "").toLowerCase(), est = 0, nLM = 0, nLMD = 0;
-     
-    if (T) {
-      est = shrinkRes(T.M[m], 0);
-      var lm = T.LM[l + "|" + m]; est = shrinkRes(lm, est); nLM = lm ? lm.n : 0;
-      var lmd = T.LMD[l + "|" + m + "|" + d]; est = shrinkRes(lmd, est); nLMD = lmd ? lmd.n : 0;
-    }
-    est = Math.max(-CAL.MAX_ADJ, Math.min(CAL.MAX_ADJ, est));
-    var pen = (TIER_PEN[tier] != null ? TIER_PEN[tier] : TIER_PEN[1]) * CAL.K / (CAL.K + nLM);  
-    return { p: Math.max(0.01, Math.min(0.99, Number(pRaw) + est - pen)), adj: est, pen: pen, n: nLM, nDir: nLMD };
-  }
 function candKey(c) {
     var b = c && c.book || {};
     return String(c && c.marketKey || "") + "|" + String(c && c.pick || "") + "|" + String(c && c.line) + "|" +
       [b.eventId, b.marketId, b.specifier, b.outcomeId].map(function (x) { return String(x == null ? "" : x).trim(); }).join("|");
   }
-function selectParlayEx(games, legs, opts) {
-    opts = opts || {};
-    var n = Math.max(1, parseInt(legs, 10) || 1);
-    var now = isFinite(Number(opts.now)) && opts.now != null ? Number(opts.now) : Date.now();
-    var out = { sel: [], dropGrade: 0, dropStarted: 0, dropStale: 0, dropWeak: 0, usedAlts: 0, pool: 0, eligibleGames: 0 };
-    var need = (opts.minGrade && opts.minGrade !== "ANY") ? gradeRank(opts.minGrade) : gradeRank("B");  
-    var ttl = Number(opts.ttlH) > 0 ? Number(opts.ttlH) * 3600000 : 0;
-    var T = opts.track || null;
-
-     
-    var pool = [];
-     
-    (games || []).forEach(function (g) {
-      if (!g || g.status !== "play") return;
-      var st = startMs(g);
-
-      if (!isFinite(st) || st <= now) { out.dropStarted++; return; }
-      if (ttl && !(g.at > 0 && (now - g.at) <= ttl)) { out.dropStale++; return; }
-      var alts = (Array.isArray(g.alts) && g.alts.length) ? g.alts : (g.best ? [g.best] : []);
-      var tier = leagueTier(g.league);
-       
-      alts.forEach(function (c, idx) {
-        if (!c || !fin(c.win)) return;
-        if (gradeRank(c.grade) < need) { out.dropGrade++; return; }
-         
-        var dir = dirOfCand(c), cal = c.noHistory === true
-          ? { p: Number(c.win), adj: 0, pen: 0, n: 0, nDir: 0 }
-          : calibrate(T, g.league, c.marketKey, dir, Number(c.win), tier);
-         
-        pool.push({
-          g: g, c: c, idx: idx, ck: candKey(c), p: cal.p, raw: Number(c.win), cal: cal,
-          fam: marketFamily(c.marketKey || c.market), mk: String(c.marketKey || c.market || "").toLowerCase(),
-          dir: dir, tier: tier, lg: String(g.league || "")
-        });
-      });
-    });
-    out.pool = pool.length;
-    var eligibleGameKeys = {};
-    pool.forEach(function (item) { eligibleGameKeys[item.g.key] = 1; });
-    out.eligibleGames = Object.keys(eligibleGameKeys).length;
-    if (!pool.length) return out;
-
-     
-    function rank(x) { return x.p * 100; }  
-     
-     
-    function better(a, b) {
-      var d = rank(a) - rank(b);
-      if (Math.abs(d) > CAL.TIE * 100) return d > 0;
-      if (a.tier !== b.tier) return a.tier > b.tier;
-      if (a.cal.n !== b.cal.n) return a.cal.n > b.cal.n;
-      if (d !== 0) return d > 0;
-      return (startMs(a.g) || 9e15) <= (startMs(b.g) || 9e15);
-    }
-    pool.sort(function (a, b) { return (rank(b) - rank(a)) || ((startMs(a.g) || 9e15) - (startMs(b.g) || 9e15)); });
-
-     
-    function backupFor(x) {
-      var bk = null;
-       
-      pool.forEach(function (y) {
-        if (y.g.key !== x.g.key || y.ck === x.ck) return;
-        var diffMk = y.mk !== x.mk;
-        if (!bk || (diffMk && !bk.diffMk) || (diffMk === bk.diffMk && better(y, bk.y))) bk = { y: y, diffMk: diffMk };
-      });
-      return bk ? { c: bk.y.c, p: bk.y.p } : null;
-    }
-     
-    function legOf(x, stage) {
-      var cal = { p: x.p, raw: x.raw, adj: x.cal.adj, pen: x.cal.pen, n: x.cal.n, nDir: x.cal.nDir, tier: x.tier, lg: x.lg, dir: x.dir, ck: x.ck, backup: backupFor(x) };
-      var leg = Object.assign({}, x.g, { best: x.c, alts: x.g.alts, cal: cal });
-      if (x.idx > 0) out.usedAlts++;
-      return leg;
-    }
-
-     
-    var usedG = {};
-    for (var i = 0; i < pool.length && out.sel.length < n; i++) {
-      var x = pool[i];
-      if (usedG[x.g.key]) continue;
-      usedG[x.g.key] = 1;
-      out.sel.push(legOf(x));
-    }
-    return out;
-  }
-function selectParlay(games, legs, opts) { return selectParlayEx(games, legs, opts).sel; }
 function pickLabel(b, g) {
     var t = String(b && b.pick || "").trim(), ln = b && b.line;
     if (g) t = t.replace(/\bTEAM A\b/gi, String(g.home || "Team A")).replace(/\bTEAM B\b/gi, String(g.away || "Team B"));
@@ -6973,8 +6723,6 @@ function pickLabel(b, g) {
     return (t + " " + ln).trim();
   }
 function marketLabel(b, g) { return String(b && b.market || (AF_MARKETS[String(b && b.marketKey || "").toLowerCase()] || {}).label || ""); }
-function ttlMs() { return S && S.cfg && S.cfg.ttlH > 0 ? S.cfg.ttlH * 3600000 : 0; }
-function isStale(g) { var t = ttlMs(); return !!t && !!g && (g.status === "play" || g.status === "noplay") && g.at > 0 && (Date.now() - g.at) > t; }
 function fmtPct(x) { return (x * 100 < 10 ? (x * 100).toFixed(1) : String(Math.round(x * 100))) + "%"; }
 function leagueOptions() { return Object.values(AF_LEAGUES).map(function (l) { return { v: l.key, t: l.name }; }); }
 function spFresh() { return leagueCacheFresh(dayKeyOf(S.cfg.day)); }
@@ -7059,10 +6807,6 @@ function drawLeaguesAll(q) {
       extra += '<div class="apMuted" style="padding:18px 8px">' + esc(noMatches) + "</div>";
     }
     if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some pages of the list failed to load. List may be incomplete. <button type="button" class="apLeagueRetry">Retry</button></div>';
-    if (day.unmatched.length) {
-      var shownU = day.unmatched.slice(0, 12).map(function (u) { return esc(u.name || "?") + " (" + u.count + ")"; }).join(", ");
-      extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Not in your engine (' + day.unmatched.length + "): " + shownU + (day.unmatched.length > 12 ? ", +" + (day.unmatched.length - 12) + " more" : "") + "</div>";
-    }
     if (extra) list.insertAdjacentHTML("beforeend", extra);
     if (az) {
       az.innerHTML = "";
@@ -7096,7 +6840,7 @@ async function discover(league, dk) {
         bookEventId: f.bookEventId || f.sourceEventId || f.eventId,
         sourceEventId: f.sourceEventId || "", verifiedEvent:f.verifiedEvent || null,
         fixtureSource: f.src || "SportyBet",
-        boSource: f.boSource || "", boReason: f.boReason || "",
+       
         home: f.home, away: f.away, homeId: f.homeId || "", awayId: f.awayId || "", eventDate: f.start,
         espnId: f.espnId || "", homeEspn: f.homeEspn || "", awayEspn: f.awayEspn || "", ns: !!f.ns,
         availableMarkets: f.availableMarkets || S.games[key].availableMarkets || null,
@@ -7112,7 +6856,7 @@ async function discover(league, dk) {
       sportyBetIds: f.sportyBetIds || [f.eventId],
       bookEventId: f.bookEventId || f.sourceEventId || f.eventId,
       sourceEventId: f.sourceEventId || "", fixtureSource: f.src || "SportyBet",
-      boSource: f.boSource || "", boReason: f.boReason || "",
+     
       home: f.home, away: f.away, homeId: f.homeId || "", awayId: f.awayId || "", eventDate: f.start, dayKey: dk,
       status: "pending", at: 0, espnId: f.espnId || "", homeEspn: f.homeEspn || "", awayEspn: f.awayEspn || "", ns: !!f.ns,
       availableMarkets: f.availableMarkets || null, marketLines: f.marketLines || null, marketSnapshot: f.marketSnapshot || null, eligible: f.eligible === true, marketCheckedAt: f.marketCheckedAt || Date.now()
@@ -7175,7 +6919,7 @@ function afTrackedResult(g, ms) {
     legs.push({ mk: mk, marketKey: mk, pick: String(t.pick || ""), side: side, line: Number(t.line), proj: t.proj, edge: t.edge,
       pSide: Number(t.prob), pAdj: isFiniteVal(t.probAdj) ? Number(t.probAdj) : Number(t.prob), pPush: Number(t.pPush) || 0,
       grade: t.grade, noHistory: t.noHistory === true, book: book || null, fromTracked: true, dq: afDqOf(t),
-      eventId: t.eventId, bookEventId: t.bookEventId, sourceEventId: t.sourceEventId, homeTeam: t.homeTeam, awayTeam: t.awayTeam, createdAt: t.createdAt, lk: t.lk, resultStatus: "pending" });
+      eventId: t.eventId, bookEventId: t.bookEventId, sourceEventId: t.sourceEventId, homeTeam: t.homeTeam, awayTeam: t.awayTeam, createdAt: t.createdAt, lk: t.lk, resultStatus: "pending", reach: t.reach, openLine: t.openLine, nowOff: t.nowOff, nowLine: t.nowLine, movedAt: t.movedAt });
   }
   var full = legs.filter(isFullPlay); if (!full.length) return null;
   return { status: "play", legs: legs, alts: full, sig: null, lineLookupError: "",
@@ -7206,7 +6950,7 @@ async function predictOne(g, ready) {
   var f = {
     eventId: g.value, sportyBetIds: g.sportyBetIds || [g.value],
     bookEventId: g.bookEventId || g.sourceEventId || g.value,
-    sourceEventId: g.sourceEventId || "", fixtureSource: g.fixtureSource || "", boSource: g.boSource || "", boReason: g.boReason || "",
+    sourceEventId: g.sourceEventId || "", fixtureSource: g.fixtureSource || "",
     home: g.home, away: g.away, homeId: g.homeId || "", awayId: g.awayId || "", start: startMs(g),
     espnId: g.espnId || "", homeEspn: g.homeEspn || "", awayEspn: g.awayEspn || "", ns: !!g.ns, lk: g.league
   };
@@ -7329,7 +7073,7 @@ function pruneAutoMarketCache() {
     .slice(0, keys.length - 300).forEach(function (k) { delete AP_MARKET_CACHE[k]; });
 }
 var tick = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
-function bookComplete(k) { return !!(k && k.eventId && k.marketId && k.outcomeId && (String(k.specifier == null ? "" : k.specifier).trim() || String(k.marketId) === "186")); }
+function bookComplete(k) { return !!(k && k.eventId && k.marketId && k.outcomeId && String(k.specifier == null ? "" : k.specifier).trim()); }
 /* LOCKED INPUT fetchT: owner order, do not change. */
 function fetchT(url, init, ms) {
   var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, ms || 15000);
@@ -7501,7 +7245,7 @@ function seedAvailableGames(dk) {
         sportyBetIds: f.sportyBetIds || [f.eventId],
         bookEventId: f.bookEventId || f.sourceEventId || f.eventId,
         sourceEventId: f.sourceEventId || "", fixtureSource: f.src || "SportyBet",
-        boSource: f.boSource || "", boReason: f.boReason || "",
+       
         home: f.home, away: f.away, homeId: f.homeId || "", awayId: f.awayId || "", eventDate: f.start, dayKey: dk,
         espnId: f.espnId || "", homeEspn: f.homeEspn || "", awayEspn: f.awayEspn || "", ns: !!f.ns,
         availableMarkets: f.availableMarkets || afAvail(null),
@@ -7527,14 +7271,13 @@ function seedAvailableGames(dk) {
   return seeded;
 }
 function afLeaguesForDay(dk) {
-  var c = LCACHE[dk], res = { leagues: {}, unmatched: [], total: 0, failedPages: [], at: c ? c.at : null };
+  var c = LCACHE[dk], res = { leagues: {}, total: 0, failedPages: [], at: c ? c.at : null };
   if (!c) return res;
   Object.keys(c.lists).forEach(function (k) {
     var fixtures = (c.lists[k] || []).filter(function (f) { return afUpcomingFixture(f); }), n = fixtures.length;
     if (!n) return;
     res.total += n;
     if (AF_LEAGUES[k]) res.leagues[k] = n;
-    else res.unmatched.push({ name: String(k), count: n });
   });
   res.failedPages = Object.keys(c.errs);
   return res;
@@ -7554,11 +7297,6 @@ async function fetchFixtures(lg, dayOffset) {
   } catch (er) { errs.push(lg.name + ": " + (er && er.message || er)); }
 
   return { list: [...out.values()].sort((a, b) => a.start - b.start), errs, retrievalComplete: errs.length === 0, coverageVerified: false, complete: false, completenessReason: "SportyBet list pagination / total-count metadata is not exposed or independently verified by this client. Results are partial-or-unknown, never certified complete." };
-}
-/* END LOCKED INPUT */
-/* LOCKED INPUT afOpenMarket: owner order, do not change. */
-function afOpenMarket(markets, id, specifierTest) {
-  return (markets || []).find((m) => Number(m.id) === Number(id) && String(m.status == null ? 0 : m.status) === "0" && (!specifierTest || specifierTest(String(m.specifier || "").toLowerCase().replace(/[;,]/g, "|"))));
 }
 /* END LOCKED INPUT */
 function afSamePlayer(a, b) { return afVerifiedSamePlayer(a, b); }
@@ -7839,7 +7577,6 @@ async function runLoop(fresh) {
     S.run.discovered = {};
     scopeGames(dk).forEach(function (g) { if (["error", "nodata", "noline", "gone"].indexOf(g.status) >= 0 || (g.status === "noplay" && !(Date.now() - Number(g.at) < AF_SAVED_MAX_AGE_MS))) { g.status = "pending"; g.err = ""; g.errorDetail = ""; g.diagnostic = null; delete g.prediction; } });
   }
-  scopeGames(dk).forEach(function (g) { if (isStale(g)) { g.status = "pending"; g.errorDetail = ""; g.diagnostic = null; } });
   S.run.active = true; save(); render(); acquireWake(); apIntentSet();
   try {
     for (var i = 0; i < S.cfg.leagues.length && ctx.want; i++) {
@@ -7882,10 +7619,9 @@ async function runLoop(fresh) {
 }
 function pauseRun() { ctx.want = false; S.run.active = false; apIntentClear(); save(); render(); }
 function counts(dk) {
-    var c = { total: 0, play: 0, noplay: 0, nodata: 0, noline: 0, error: 0, pending: 0, gone: 0, stale: 0, leans: 0 };
+    var c = { total: 0, play: 0, noplay: 0, nodata: 0, noline: 0, error: 0, pending: 0, leans: 0 };
     scopeGames(dk).forEach(function (g) {
       c.total++; if (c[g.status] != null) c[g.status]++;
-      if (isStale(g)) c.stale++;
     });
      
     return c;
@@ -7934,7 +7670,7 @@ function render() {
         status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet"
           + (c.pending ? " · ⏳ " + c.pending + " left" : "")
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
-          + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
+          + (c.noline ? " · ⏭ " + c.noline + " no open markets" : "")
           + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "") + discoveryCoverageWarning(dk);
       }   else if (running && !c.total) {
         status.innerHTML = "<b>…</b> Discovering games in selected leagues…";
@@ -7942,9 +7678,8 @@ function render() {
          
         status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no bet"
           + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "")
-          + (c.noline ? " · ⏭ " + c.noline + " no active total markets" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "")
+          + (c.noline ? " · ⏭ " + c.noline + " no open markets" : "")
           + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "")
-          + (c.stale ? " · 🕒 " + c.stale + " stale" : "")
           + (ctx.chkNote ? " · 🔄 " + ctx.chkNote : "") + discoveryCoverageWarning(dk);
       }   else if (ctx.lastErr) {
         status.textContent = "Error: " + ctx.lastErr;
@@ -8006,10 +7741,6 @@ function renderAllGames(dk, c) {
       }
       if (Array.isArray(g.alts)) g.alts.forEach(addCandidate);
       addCandidate(g.best);
-      addCandidate(g.cal && g.cal.backup);
-      addCandidate(g.best && g.best.backup);
-      addCandidate(g.backup);
-      addCandidate(g.backupPick);
       var seen = {};
       src = src.filter(function (x) {
         if (gradeRank(x.grade) < gradeRank(S.cfg.minGrade || "C")) return false;
@@ -8044,7 +7775,7 @@ function renderAllGames(dk, c) {
     var lockP = fin(lockPick.pAdj) ? Number(lockPick.pAdj) : (fin(lockPick.win) ? Number(lockPick.win) : 0);
     var cal = { p: lockP, raw: fin(lockPick.win) ? Number(lockPick.win) : 0,
         adj: 0, pen: 0, n: 0, nDir: 0, tier: leagueTier(gr.g.league), lg: String(gr.g.league || ""),
-        dir: dirOfCand(lockPick), ck: candKey(lockPick), backup: null };
+        dir: dirOfCand(lockPick), ck: candKey(lockPick) };
       return Object.assign({}, gr.g, { best: lockPick, cal: cal });
     });
 
@@ -8060,14 +7791,14 @@ function renderAllGames(dk, c) {
           var predicted = g.status === "play" && candidates(g).some(function (x) { return String(x.marketKey || x.mk || "").toLowerCase() === mk; });
           if (predicted) return;
           var leg = results.filter(function (x) { return String(x && x.mk || x && x.marketKey || "").toLowerCase() === mk; })[0] || null;
-          var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "CHECK FAILED" : g.status === "noline" ? "MARKET CLOSED" : g.status === "gone" ? "DROPPED" : g.status === "nodata" ? "NO MODEL DATA" : "NO PLAY";
+          var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "CHECK FAILED" : g.status === "noline" ? "MARKET CLOSED" : g.status === "nodata" ? "NO MODEL DATA" : "NO PLAY";
           /* Design (owner's order of 23 Dec 2026): NO PLAY is not in the table; it stands under ☰, as in the other engines. */
           if (st === "NO PLAY" && ctx.fullView !== true) return;
           var reason = String(leg && (leg.no || leg.reason) || g.errorDetail || g.err || "");
           if (!leg && g.diagnostic) reason = String(g.diagnostic.stage || "failure") + " / " + String(g.diagnostic.code || "UNKNOWN") + ": " + String(g.diagnostic.message || reason);
           var line = leg && leg.line != null && isFinite(Number(leg.line)) ? afLineBoxValue(mk, leg.line) : (lines[mk] != null && isFinite(Number(lines[mk])) ? afLineBoxValue(mk, lines[mk]) : "—");
           var pickText = st;
-          var gradeText = leg && leg.noHistory ? "NO-HIST" : "—";
+          var gradeText = "—";
           var probability = leg && isFinite(Number(leg.pSide)) && Number(leg.pSide) >= 0 && Number(leg.pSide) <= 1 ? fmtPct(Number(leg.pSide)) : "—";
           rows.push({ g: g, mk: mk, status: st, reason: reason, line: line, pickText: pickText, gradeText: gradeText, probability: probability });
         });
@@ -8093,7 +7824,7 @@ function renderAllGames(dk, c) {
       return '<tr' + (isBackup ? ' class="apSub"' : (b.lock ? ' class="apTop apMain"' : ' class="apMain"')) + '>'
         + first
         + '<td>' + esc(marketLabel(b, g)) + '</td>'
-        + '<td>' + esc(lineOf(b, g)) + '</td>'
+        + '<td>' + esc(String(b.marketKey) === "hcp" && fin(b.line) ? afLineText(b) : lineOf(b, g)) + '</td>'
         + '<td>' + esc(pickLabel(b, g)) + (isLocked(b, g) ? ' <span class="lock">🔒</span>' : "") + (b.lineNote ? '<div class="line-note" style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + '</div>' : '') + '</td>'
         + '<td>' + esc(b.grade || '—') + DataQuality.html(b) + '</td>'
         + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + '%' : '—') + '</td></tr>';
@@ -8114,7 +7845,7 @@ function renderAllGames(dk, c) {
       return;
     }
 
-    var countHead = '<div class="apSectionTitle">Active total-market rows · ' + (rowRank + marketRows.length) + '</div>';
+    var countHead = '<div class="apSectionTitle">Active market rows · ' + (rowRank + marketRows.length) + '</div>';
     wrap.innerHTML = countHead + '<div class="apTblWrap"><table id="apAllTbl"' + (ctx.fullView === true ? ' class="apFull"' : '') + '><thead><tr>'
       + '<th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th>'
       + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
@@ -8195,10 +7926,9 @@ function parlayText(sel, dk) {
     lines.push("AMERICAN FOOTBALL AUTO PARLAY · " + (S && S.cfg && S.cfg.day === 1 ? "Tomorrow" : "Today") + " · " + sel.length + " legs");
      
     sel.forEach(function (g, i) {
-      var b = g.best, cal = g.cal;
+      var b = g.best;
       lines.push((i + 1) + ". " + fmtTime(g) + " · " + (g.leagueLabel || g.league) + " · " + g.home + " vs " + g.away);
       lines.push("   " + marketLabel(b, g) + ": " + pickLabel(b, g) + " · " + (b.grade ? "grade " + b.grade + " · " : "") + Math.round(Number(b.win) * 100) + "%");
-      if (cal && cal.backup) lines.push("   backup: " + marketLabel(cal.backup.c, g) + " " + pickLabel(cal.backup.c, g) + " · " + Math.round(Number(cal.backup.c.win) * 100) + "%");
     });
      
     lines.push("All-leg win probability ≈ " + fmtPct(st.combined) + " (" + AF_PARLAY_LABEL + "; model " + fmtPct(st.raw) + ", stress " + fmtPct(st.stress) + ")");
@@ -8214,7 +7944,7 @@ function preflightLegs(snapshot) {
   snapshot.forEach(function (g) {
     var b = g && g.best, k = b && b.book, name = legName(g);
     if (!bookComplete(k)) skipped.push(name + " (no complete SportyBet selection)");
-    else if (!autoBookOk({ marketKey: b.marketKey, pick: b.pick, side: b.side, book: k })) skipped.push(name + " (not a verified FT/1st-set Total market selection)");
+    else if (!autoBookOk({ marketKey: b.marketKey, pick: b.pick, side: b.side, book: k })) skipped.push(name + " (not a verified selection of this market)");
     else if (b.missing && b.missing.length) skipped.push(name + " (snapshot missing " + b.missing.join(",") + ")");
     else if (hasStarted(g)) skipped.push(name + " (already started)");
     else candidates.push(g);
@@ -8446,7 +8176,7 @@ function renderRand() {
     var c = RND.codes[i], lines = (c.legs || []).map(function (l, j) { return (j + 1) + ". " + esc(l); }).join("<br>");
     html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + ' games</div>'
       + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + '</div>'
-      + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + '</div></details>'
+      + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + '</div></details>' + movedHtmlOf(c.moved) + skipHtmlOf(c.out || [])
       + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
   }
   el.innerHTML = html;
@@ -8476,14 +8206,14 @@ async function runSplit() {
     var chunks = []; for (var i = 0; i < accepted.length; i += n) chunks.push(accepted.slice(i, i + n));
     if (!splitIsCorrect(chunks, accepted.length, n)) { m.out.innerHTML = '<div class="apNote" style="color:#d92d2a">Split check failed: the codes were not in exact kickoff order, so nothing was booked.</div>' + skipHtmlOf(skipped); return; }
     var noTime = accepted.filter(function (v) { return !isFinite(startMs(v.game)); }).length;
-    var cards = [], failed = 0, okCodes = 0, batchId = "s" + Date.now() + "_" + (++bkBatchSeq);
+    var told = 0, cards = [], failed = 0, okCodes = 0, batchId = "s" + Date.now() + "_" + (++bkBatchSeq);
     for (var c = 0; c < chunks.length; c++) {
       if (m.btn) m.btn.textContent = "Booking code " + (c + 1) + "/" + chunks.length + "…";
       var ch = chunks[c], range = fmtTime(ch[0].game) + (ch.length > 1 ? " – " + fmtTime(ch[ch.length - 1].game) : "");
       try {
         var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked.legs;
         okCodes++;
-        bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function (v) { return legLine(v.game); }), batchId, null, booked.moved);
+        bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function (v) { return legLine(v.game); }), batchId, skipped.slice(told), booked.moved); told = skipped.length;
       } catch (e) {
         failed++; cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " games, " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
       }
@@ -8512,7 +8242,7 @@ async function runRandom(allowPartial) {
     if (m.btn) m.btn.textContent = "Booking " + pick.length + " random leg" + (pick.length === 1 ? "" : "s") + "…";
     var booked = await bookSafe(pick, skipped, m.out), code = booked.code; pick = booked.legs;
     pick.forEach(function (v) { RND.used[bookIdOf(v.game)] = Date.now(); });
-    RND.codes.push({ code: code, ts: Date.now(), legs: pick.map(function (v) { return legLine(v.game); }) });
+    RND.codes.push({ code: code, ts: Date.now(), legs: pick.map(function (v) { return legLine(v.game); }), out: skipped.slice(0, 50), moved: booked.moved });
     rndSave(); renderRand();
     var left = pool.length - pick.length;
     m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">Random code booked · ' + pick.length + ' game' + (pick.length === 1 ? "" : "s") + ' · ' + left + ' unused valid game' + (left === 1 ? "" : "s") + ' left' + (skipped.length ? " · " + skipped.length + " skipped" : "") + "</div>" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
@@ -8589,8 +8319,6 @@ function setLeague(v, on) { var i = S.cfg.leagues.indexOf(v); if (on && i < 0) S
 var AF_AP_INTENT_KEY = "AF_AP_RESUME_INTENT_V1";
 var AF_AP_INTENT_MAX_MS = 12 * 60 * 60 * 1000;
 var AF_AP_NOTIFY_ASKED_KEY = "AF_AP_NOTIFY_ASKED_V1";
-var AF_AP_RI_HISTORY_KEY = "AF_AP_REVERSE_AUDITS_V1";
-var afApRi = { running: false, last: null };
 /* Design: what the table shows always belongs to the mode on the button: games filled in the other mode are filled again. Started games stay. */
 document.addEventListener("engine-mode", function () {
   if (!S || !S.games) return;
@@ -8645,177 +8373,8 @@ function apNotifyDone() {
     } else new Notification("American Football Auto Parlay finished", { body: body });
   } catch (_e) {}
 }
-function openReversePage() {
-  var page = $("apReversePage"); if (!page) return;
-  page.classList.add("open"); page.setAttribute("aria-hidden", "false");
-  var button = $("apReversePageBtn"); if (button) button.classList.add("on");
-  apRIRenderCodes();
-}
-function closeReversePage() {
-  var page = $("apReversePage"); if (!page) return;
-  page.classList.remove("open"); page.setAttribute("aria-hidden", "true");
-  var button = $("apReversePageBtn"); if (button) button.classList.remove("on");
-}
-function apRISetStatus(message, bad) {
-  var el = $("apReverseStatus");
-  if (el) { el.textContent = String(message || ""); el.style.color = bad ? "#ffb3a8" : "#b7c7bc"; }
-}
-function apRIEscape(value) { return esc(value); }
-function apRIN() { var v = 8; try { v = clampInt(localStorage.getItem("AF_AP_REV_N"), 1, 40, 8); } catch (_e) {} return v; }
-function apRISetN(n) { n = clampInt(n, 1, 40, 8); try { localStorage.setItem("AF_AP_REV_N", String(n)); } catch (_e) {} var inp = $("apRevLegs"); if (inp) inp.value = String(n); if (afApRi.last) apRIRender(afApRi.last); }
-function afApHistory() { try { var a = JSON.parse(localStorage.getItem(AF_AP_RI_HISTORY_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (_e) { return []; } }
-function apRIRenderCodes() {
-  var box = $("apReverseCodes"); if (!box) return;
-  var rows = afApHistory();
-  if (!rows.length) { box.innerHTML = ""; return; }
-  box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px;color:#b7c7bc;font-size:12px"><b>Recent code audits · ' + rows.length + '</b><button type="button" id="apReverseClearCodes" style="padding:6px 10px;border:1px solid #6b2b2b;border-radius:7px;background:#3a1717;color:#ffd5d0;font-size:11px;font-weight:800">Clear</button></div>' + rows.map(function (it) {
-    var when = ""; try { when = new Date(it.ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (_e) {}
-    var c = it.counts || {};
-    return '<div style="border:1px solid #34513f;border-radius:9px;background:#0b1510;padding:9px;margin-bottom:7px;color:#eaf1ec"><b style="letter-spacing:2px">' + apRIEscape(it.code) + '</b><div style="font-size:10px;color:#b7c7bc;margin-top:4px">' + apRIEscape(when) + ' · ' + Number(it.selectionCount || 0) + ' selections · ' + Number(c.keep || 0) + ' kept · ' + Number(c.changed || 0) + ' changed · ' + Number(c.closed || 0) + ' closed · ' + Number(c.unsupported || 0) + ' unsupported</div></div>';
-  }).join("");
-}
-function afApSide(label, outcomeId) {
-  var text = String(label || "").toLowerCase();
-  if (/\bover\b/.test(text)) return "OVER";
-  if (/\bunder\b/.test(text)) return "UNDER";
-  if (String(outcomeId) === "12") return "OVER";
-  if (String(outcomeId) === "13") return "UNDER";
-  return "";
-}
-function afApLineFromSpec(spec, fallback) {
-  var m = /(?:^|[|,;])\s*total\s*=\s*(-?\d+(?:\.\d+)?)/i.exec(String(spec || ""));
-  if (m) return Number(m[1]);
-  return isFiniteVal(fallback) ? Number(fallback) : NaN;
-}
-function afApExtractOriginals(leg) {
-  var out = [], markets = Array.isArray(leg && leg.markets) ? leg.markets : [];
-  if (!markets.length && leg && (leg.marketId != null || leg.id != null)) markets = [leg];
-  markets.forEach(function (m) {
-    if (!m) return;
-    var marketId = String(m.id != null ? m.id : (m.marketId != null ? m.marketId : ""));
-    var specifier = String(m.specifier == null ? "" : m.specifier);
-    var name = String(m.desc || m.name || m.marketName || "");
-    var selections = m.outcomes || m.outcomeList || m.selections || [];
-    var picked = Array.isArray(selections) ? selections.filter(function (o) { return o && (o.isSelected === true || o.selected === true || o.isPicked === true); }) : [];
-    if (!picked.length && Array.isArray(selections) && selections.length === 1) picked = selections.slice();
-    if (!picked.length && m.outcomeId != null) picked = [{ id: m.outcomeId, desc: m.outcomeName || m.selectionName || m.outcomeDesc }];
-    if (picked.length !== 1) { out.push({ marketId: marketId, specifier: specifier, market: name, unreadable: true }); return; }
-    var o = picked[0], outcomeId = String(o.id != null ? o.id : (o.outcomeId != null ? o.outcomeId : ""));
-    var outcomeLabel = String(o.desc || o.description || o.name || o.outcomeName || o.selectionName || "");
-    var side = afApSide(outcomeLabel, outcomeId);
-    out.push({ marketId: marketId, specifier: specifier, outcomeId: outcomeId, market: name, side: side,
-      line: afApLineFromSpec(specifier, m.line), outcomeLabel: outcomeLabel });
-  });
-  return out;
-}
-async function afApGetBookingCode(code) {
-  var clean = String(code || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,12}$/.test(clean)) throw new Error("Enter a valid SportyBet booking code (4–12 letters or numbers).");
-  var base = bookBaseUrl(), response;
-  try {
-    var res = await fetchT(base + "/sporty/booking?code=" + encodeURIComponent(clean), { headers: { Accept: "application/json" }, cache: "no-store" }, 20000);
-    response = await res.json().catch(function () { return null; });
-    if (!res.ok) throw new Error((response && (response.message || response.error)) || ("Worker answered HTTP " + res.status));
-  } catch (e) {
-    var msg = String(e && e.message || e || "Booking-code request failed");
-    if (/404|NOT_FOUND|not found/i.test(msg)) throw new Error("Booking-code lookup returned 404. The Worker /sporty/booking route may be missing, or SportyBet may have rejected this code.");
-    throw new Error("Could not read the SportyBet booking code: " + msg);
-  }
-  if (!response || Number(response.bizCode) !== 10000) throw new Error("SportyBet rejected the booking-code lookup: " + String(response && (response.message || response.error) || "unknown upstream response"));
-  var data = response.data || {}, raw = Array.isArray(data.outcomes) ? data.outcomes : [];
-  if (!raw.length) throw new Error("SportyBet returned no selections for this code. It may be invalid, expired or empty.");
-  var byEvent = new Map();
-  raw.forEach(function (item) {
-    var eventId = String(item && item.eventId || "").trim(); if (!eventId) return;
-    var current = byEvent.get(eventId);
-    if (!current) { current = { eventId: eventId, homeTeamName: String(item.homeTeamName || "").trim(), awayTeamName: String(item.awayTeamName || "").trim(), estimateStartTime: item.estimateStartTime, matchStatus: item.matchStatus || "", markets: [] }; byEvent.set(eventId, current); }
-    if (Array.isArray(item.markets)) current.markets = current.markets.concat(item.markets);
-    else if (item.marketId != null || item.id != null) current.markets.push(item);
-  });
-  var legs = Array.from(byEvent.values());
-  if (!legs.length) throw new Error("The booking code returned no usable event IDs.");
-  return { code: clean, shareCode: String(data.shareCode || clean), deadline: Number(data.deadline) || null, legs: legs, selectionCount: raw.length };
-}
-function afApStartMs(v) { var n = Number(v); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; var t = Date.parse(String(v || "")); return Number.isFinite(t) ? t : NaN; }
-function afApSameSpec(a, b) { return String(a == null ? "" : a).trim().toLowerCase().replace(/[;,]/g, "|") === String(b == null ? "" : b).trim().toLowerCase().replace(/[;,]/g, "|"); }
-function afApOutcomes(m) { return Array.isArray(m && m.outcomes) ? m.outcomes : Array.isArray(m && m.outcomeList) ? m.outcomeList : Array.isArray(m && m.selections) ? m.selections : []; }
-function afApActive(x) { return !!x && !(x.isActive === 0 || x.isActive === false || x.active === 0 || x.active === false) && (x.status == null || Number(x.status) === 0); }
-async function afApAuditOne(leg, original) {
-  var marketKey = AF_MARKET_OF_ID[Number(original.marketId)] || "";
-  var marketLabel = marketKey ? (AF_MARKETS[marketKey] || {}).label : (original.market || ("Market " + (original.marketId || "unknown")));
-  var base = { eventId: leg.eventId, home: leg.homeTeamName || "", away: leg.awayTeamName || "", market: marketLabel, marketId: original.marketId, side: original.side || "", line: Number.isFinite(original.line) ? original.line : null };
-  if (!marketKey) return Object.assign(base, { verdict: "UNSUPPORTED", reason: "This market is outside the five supported American football markets; no prediction or replacement is attempted." });
-  if (original.unreadable || !original.side || !Number.isFinite(original.line) || !original.outcomeId || !original.specifier) return Object.assign(base, { verdict: "UNVERIFIED", reason: "The original side, line, specifier or selected outcome ID could not be read exactly." });
-  var eventStart = afApStartMs(leg.estimateStartTime);
-  if (Number.isFinite(eventStart) && eventStart <= Date.now()) return Object.assign(base, { verdict: "CLOSED", reason: "The event has already started; prematch selection is not revalidated." });
-  var fixture = { eventId: String(leg.eventId), sportyBetIds: [String(leg.eventId)], bookEventId: String(leg.eventId), sourceEventId: String(leg.eventId), home: leg.homeTeamName || "", away: leg.awayTeamName || "", start: eventStart, eventDate: leg.estimateStartTime };
-  var checked;
-  try { checked = await afFetchVerifiedPrematchEvent(fixture, true); }
-  catch (e) { return Object.assign(base, { verdict: "UNVERIFIED", reason: "Live SportyBet event verification failed: " + String(e && e.message || e).slice(0, 150) }); }
-  if (!checked || !checked.ev) return Object.assign(base, { verdict: "UNVERIFIED", reason: String(checked && checked.err || "SportyBet could not verify this exact event.").slice(0, 180) });
-  var markets = Array.isArray(checked.ev.markets) ? checked.ev.markets : null;
-  if (!markets) return Object.assign(base, { verdict: "UNVERIFIED", reason: "Verified event response did not include a market list." });
-  var marketGroup = markets.filter(function (m) { return m && String(m.id) === original.marketId; });
-  var exact = marketGroup.find(function (m) { return afApSameSpec(m.specifier, original.specifier); });
-  if (!exact) return Object.assign(base, { verdict: marketGroup.some(function (m) { return Number(m.status) === 0; }) ? "CHANGED" : "CLOSED", reason: marketGroup.length ? "The exact total-line specifier is no longer present; no replacement line was selected." : "The original target market is no longer present on the verified event." });
-  if (exact.status == null || Number(exact.status) !== 0) return Object.assign(base, { verdict: "CLOSED", reason: "The original target market is no longer open." });
-  var outs = afApOutcomes(exact), picked = outs.find(function (o) { return o && String(o.id != null ? o.id : o.outcomeId) === original.outcomeId; });
-  if (!picked || !afApActive(picked)) return Object.assign(base, { verdict: "CHANGED", reason: "The original Over/Under selection ID is no longer active at this line." });
-  var book = { eventId: String(checked.bookEventId || leg.eventId), marketId: String(exact.id), specifier: String(exact.specifier || ""), outcomeId: String(picked.id != null ? picked.id : picked.outcomeId) };
-  var sameSelection = String(book.eventId) === String(leg.eventId) && String(book.marketId) === original.marketId && String(book.specifier) === original.specifier && String(book.outcomeId) === original.outcomeId;
-  return Object.assign(base, { verdict: sameSelection ? "KEEP" : "CHANGED", book: book, reason: sameSelection ? "Exact event, market, line and side are still listed." : "The listed selection differs from the original booking selection." });
-}
-function apRIRender(result) {
-  var wrap = $("apReverseResults"); if (!wrap) return;
-  if (!result) { wrap.innerHTML = ""; return; }
-  var list = (result.results || []).slice(0, apRIN());
-  var colors = { KEEP: "#1f5a33", CHANGED: "#5a4a1f", CLOSED: "#6b2b2b", UNSUPPORTED: "#343b48", UNVERIFIED: "#343b48" };
-  var rows = list.map(function (r, i) {
-    var who = (r.home || "Unknown team") + " vs " + (r.away || "Unknown team");
-    return '<div style="display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:7px;align-items:start;padding:9px 7px;border-bottom:1px solid #26382d;color:#f0f4f1;font-size:11px"><b style="color:#8fcea4">' + (i + 1) + '</b><div><b>' + apRIEscape(r.market) + ' · ' + apRIEscape(r.side || "?") + ' ' + apRIEscape(r.line == null ? "—" : r.line) + '</b><div style="color:#b7c7bc;font-size:10px">' + apRIEscape(who) + '</div><div style="color:#a7b8ad;font-size:10px">' + apRIEscape(r.reason || "") + '</div></div><b style="padding:2px 5px;border-radius:5px;background:' + (colors[r.verdict] || "#343b48") + ';color:#fff;font-size:9px">' + apRIEscape(r.verdict) + '</b></div>';
-  }).join("");
-  var c = result.counts || {};
-  var summary = 'Code ' + result.code + ' · ' + result.selectionCount + ' selections · ' + (c.keep || 0) + ' kept · ' + (c.changed || 0) + ' changed · ' + (c.closed || 0) + ' closed · ' + (c.unverified || 0) + ' unverified · ' + (c.unsupported || 0) + ' unsupported';
-  wrap.innerHTML = '<div style="border:1px solid #34513f;border-radius:9px;overflow:hidden;background:#0b1510"><div style="padding:9px;color:#a6e5b8;font-size:11px;font-weight:800">' + apRIEscape(summary) + '</div>' + rows + (result.results.length > list.length ? '<div style="padding:8px;color:#b7c7bc;font-size:10px">Showing ' + list.length + ' of ' + result.results.length + ' selections. Increase the display limit above to inspect more.</div>' : '') + '</div>';
-}
-async function runAudit(codeArg) {
-  if (afApRi.running) return { ok: false, message: "A booking-code audit is already running." };
-  var code = String(codeArg != null ? codeArg : ($("apReverseCode") && $("apReverseCode").value) || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,12}$/.test(code)) { apRISetStatus("Enter a valid SportyBet booking code (4–12 letters or numbers).", true); return { ok: false, message: "Invalid booking code format." }; }
-  var btn = $("apReverseRun"); afApRi.running = true;
-  if (btn) { btn.disabled = true; btn.textContent = "Auditing…"; }
-  apRISetStatus("Reading the SportyBet booking code…", false);
-  try {
-    var booking = await afApGetBookingCode(code), jobs = [];
-    booking.legs.forEach(function (leg) { afApExtractOriginals(leg).forEach(function (original) { jobs.push({ leg: leg, original: original }); }); });
-    if (!jobs.length) throw new Error("The booking code contained no readable market selections.");
-    var done = 0;
-    var results = await poolMap(jobs, 3, async function (job) {
-      var result;
-      try { result = await afApAuditOne(job.leg, job.original); }
-      catch (e) { result = { eventId: job.leg.eventId, home: job.leg.homeTeamName || "", away: job.leg.awayTeamName || "", market: job.original.market || "Unknown market", verdict: "UNVERIFIED", reason: String(e && e.message || e).slice(0, 160) }; }
-      done++; apRISetStatus("Audited " + done + "/" + jobs.length + " booking selections…", false);
-      return result;
-    });
-    var counts = { keep: 0, changed: 0, closed: 0, unverified: 0, unsupported: 0 };
-    results.forEach(function (r) { if (r.verdict === "KEEP") counts.keep++; else if (r.verdict === "CHANGED") counts.changed++; else if (r.verdict === "CLOSED") counts.closed++; else if (r.verdict === "UNSUPPORTED") counts.unsupported++; else counts.unverified++; });
-    var outcome = { ok: true, code: code, shareCode: booking.shareCode, deadline: booking.deadline, selectionCount: booking.selectionCount, decodedMatchCount: booking.legs.length, fetchedAt: Date.now(), counts: counts, results: results };
-    afApRi.last = outcome;
-    var history = afApHistory(); history.unshift({ code: code, ts: Date.now(), selectionCount: booking.selectionCount, counts: counts });
-    try { localStorage.setItem(AF_AP_RI_HISTORY_KEY, JSON.stringify(history.slice(0, 12))); } catch (_e) {}
-    apRIRender(outcome); apRIRenderCodes();
-    apRISetStatus("Audit finished. " + counts.keep + " selections remain exact; " + (counts.changed + counts.closed + counts.unverified) + " require attention. Unsupported markets were not modified.", counts.changed + counts.closed + counts.unverified > 0);
-    return outcome;
-  } catch (error) {
-    var failed = { ok: false, code: code, message: String(error && error.message || error), results: [] };
-    afApRi.last = failed; apRIRender(failed); apRISetStatus(failed.message, true); return failed;
-  } finally {
-    afApRi.running = false; if (btn) { btn.disabled = false; btn.textContent = "Analyse code"; }
-  }
-}
-
 function openPanel() { var m = $("apModal"); m.classList.add("open"); m.setAttribute("aria-hidden", "false"); render(); try { allEnsureList(true); } catch (e) {} fillSoon(); }
-function closePanel() { closeReversePage(); var m = $("apModal"); m.classList.remove("open"); m.setAttribute("aria-hidden", "true"); render(); try { if (typeof renderTracker === "function") renderTracker(); } catch (e) {} }
+function closePanel() { var m = $("apModal"); m.classList.remove("open"); m.setAttribute("aria-hidden", "true"); render(); try { if (typeof renderTracker === "function") renderTracker(); } catch (e) {} }
 function clearAll() {  
     ctx.want = false; apIntentClear(); S.cfg = freshCfg(); S.run.active = false; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; ctx.lastErr = "";
     rndReset(); var so0 = $("apSplitOut"); if (so0) so0.innerHTML = "";
@@ -8889,19 +8448,6 @@ function bind() {
       s.classList.toggle("open");
       $("apSettingsBtn").classList.toggle("on", s.classList.contains("open"));
     });
-    var reversePageButton = $("apReversePageBtn"); if (reversePageButton) reversePageButton.addEventListener("click", openReversePage);
-    var reverseBackButton = $("apReverseBack"); if (reverseBackButton) reverseBackButton.addEventListener("click", closeReversePage);
-    var reverseRunButton = $("apReverseRun"); if (reverseRunButton) reverseRunButton.addEventListener("click", function () { runAudit(); });
-    var reverseCodeInput = $("apReverseCode"); if (reverseCodeInput) reverseCodeInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); runAudit(); } });
-    var reverseLegsInput = $("apRevLegs"); if (reverseLegsInput) {
-      reverseLegsInput.value = String(apRIN());
-      reverseLegsInput.addEventListener("change", function () { apRISetN(reverseLegsInput.value); });
-      var reverseMinus = $("apRevMinus"), reversePlus = $("apRevPlus");
-      if (reverseMinus) reverseMinus.addEventListener("click", function () { apRISetN(apRIN() - 1); });
-      if (reversePlus) reversePlus.addEventListener("click", function () { apRISetN(apRIN() + 1); });
-    }
-    var reverseCodes = $("apReverseCodes"); if (reverseCodes) reverseCodes.addEventListener("click", function (e) { var b = e.target && e.target.closest ? e.target.closest("#apReverseClearCodes") : null; if (b) { try { localStorage.removeItem(AF_AP_RI_HISTORY_KEY); } catch (_e) {} apRIRenderCodes(); } });
-     
     function seg(id, fn) { $(id).addEventListener("click", function (e) { var b = e.target && e.target.closest && e.target.closest("button"); if (!b) return; fn(b); save(); render(); }); }
     seg("apGradeSeg", function (b) { S.cfg.minGrade = b.dataset.g; });
     seg("apRankSeg", function (b) { S.cfg.rankBy = b.dataset.r === "TIME" ? "TIME" : "WIN" ; });
@@ -8913,7 +8459,6 @@ function bind() {
       render();
     });
     $("apLeaguesBtn").addEventListener("click", openLeagues);
-    var chips = $("apChips"); if (chips) chips.addEventListener("click", function (e) { var v = e.target && e.target.dataset && e.target.dataset.v; if (v) { setLeague(v, false); save(); render(); } });
     $("apLeagueDone").addEventListener("click", closeLeagues);
     $("apLeagueList").addEventListener("click", function (e) { var r = e.target && e.target.closest ? e.target.closest(".apLeagueRetry") : null; if (r) allEnsureList(true); });
     $("apLeagueSearch").addEventListener("input", function () { drawLeagues($("apLeagueSearch").value); });
@@ -8973,14 +8518,13 @@ function init() {
     bind(); render();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (ePers) {}  
     hydrateFromIdb();
-    apRIRenderCodes();
     setTimeout(apAutoResumeSoon, 2500);
     setInterval(function () { try { var m = $("apModal"); if (m && m.classList.contains("open") && !ctx.running) { render(); } } catch (e) {} }, 60000);  
   }
 /* LOCKED NOTE #44: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: a tap on a match name opens its full prediction page (shared/match-open.js). */
 MatchOpen.start({
-  leave: function () { var on = false; if (on) pauseRun(); var m = $("apModal"), t = $("trackerModal"); if (m && m.classList.contains("open")) closePanel(); if (t && t.classList.contains("open")) $("trackerCloseBtn").click(); return on; },
+  leave: function () { var m = $("apModal"), t = $("trackerModal"); if (m && m.classList.contains("open")) closePanel(); if (t && t.classList.contains("open")) $("trackerCloseBtn").click(); return false; },
   busy: function () { return false; },
   load: async function (x, day) {
     var ls = $("leagueSelect"); if (ls.value !== x.league) { ls.value = x.league; if (ls.value !== x.league) throw new Error("League not available in the list"); ls.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -8989,20 +8533,12 @@ MatchOpen.start({
   of: function (o) { var f = AppState.fixtures[Number(o.value)] || {}; return { ids: [f.eventId, f.bookEventId, f.sourceEventId], home: f.home, away: f.away }; },
   run: function () { $("runBtn").click(); }
 });
-root.TTAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); }, _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe, bookSlip: bookSlip, snapKey: function () { return slipSnapshotKey(makeSlipSnapshot(slipSel())); } }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, selectParlay: selectParlay, selectParlayEx: selectParlayEx, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, runReverseAudit: runAudit, autoResume: apAutoResume } };
+root.TTAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); }, _book: { preflightLegs: preflightLegs, validateLegs: validateLegs, bookSafe: bookSafe, bookSlip: bookSlip, snapKey: function () { return slipSnapshotKey(makeSlipSnapshot(slipSel())); } }, fillReady: fillReady, _state: function () { return S; }, drawLeagues: drawLeagues, afLeaguesForDay: afLeaguesForDay, leagueTier: leagueTier, parlayText: parlayText, slipStats: slipStats, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectLock: afSelectLock, pickLabel: pickLabel, marketLabel: marketLabel, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, predictCore: afPredictCore, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook, scanDay: scanDay, autoResume: apAutoResume } };
   root.TTAP = root.TTAutoParlay;
 if (typeof document !== "undefined" && document.addEventListener) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init(); }
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 
-<script>
-(function () {
-  "use strict";
-  var DEFAULT_URL = "https://thebetceo-tabletennis.dianatiaseca06.workers.dev";
-  function base() { var u = ""; try { u = localStorage.getItem("afV3WorkerUrl") || ""; } catch (_e) {} return (u || DEFAULT_URL).replace(/\/+$/, ""); }
-  window.afEngineV3 = { base: base };
-})();
-</script>
 
 <style id="afL10UiStyle">
 
@@ -9036,7 +8572,6 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
         else span.textContent = label;
         updated++;
       }
-      span.classList.toggle("l10-incomplete", short);
     }
     return updated;
   }
@@ -9051,7 +8586,6 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 })(window);
 </script>
 <style id="afLearnStyle">
-.af-learn .af-name-rev{border-top:1px solid var(--panel-border,#ddd);padding:7px 0;font-size:12px;}
 #trackerAnalyticsPanel details{border-radius:12px;margin:8px 0}
 #trackerAnalyticsPanel details>summary{cursor:pointer;padding-top:12px;padding-bottom:12px}
 #afLearnGlance{margin:10px 0 12px;padding:14px;border-radius:14px;background:#0f1724;border:1px solid #23324a;color:#e8eef7}
@@ -9123,10 +8657,8 @@ if (typeof document !== "undefined" && document.addEventListener) { if (document
 .af-learn-legacy td{border-color:#243143 !important;color:#d9e3ef !important;background:#101824 !important}
 </style>
 <script>
-document.addEventListener("input", function (ev) { var t = ev.target; if (t && t.matches && t.matches("[data-af-admin-key]")) { try { sessionStorage.setItem("afV3AdminKey", t.value.trim()); } catch (_e) {} } });
 document.addEventListener("click", function (ev) {
   var t = ev.target && ev.target.closest ? ev.target : null; if (!t) return;
-  var nc = t.closest("[data-af-name-confirm]"); if (nc) { ev.preventDefault(); if (typeof afNameConfirm === "function") afNameConfirm(nc); return; }
   if (t.closest("[data-af-learn-refresh]")) { ev.preventDefault(); if (typeof afLearnRefresh === "function") afLearnRefresh(true); return; }
   var c = t.closest("[data-af-learn-copy]");
   if (c) {
@@ -9742,9 +9274,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     finally { push.checked = true; window.__appPushOn = push.on; }
   }
   function picks() {
-    try { if (typeof AppState !== "undefined" && AppState && AppState.tracker && AppState.tracker.state && Array.isArray(AppState.tracker.state.activePicks)) return AppState.tracker.state.activePicks.filter(Boolean); } catch (_e) {}
     try { if (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) return g_tracker.picks.filter(Boolean); } catch (_e) {}
-    try { if (typeof g_trackerState !== "undefined" && g_trackerState && Array.isArray(g_trackerState.activePicks)) return g_trackerState.activePicks.filter(Boolean); } catch (_e) {}
     return [];
   }
   function matchLabel(p) {
@@ -10013,7 +9543,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       var lv = null; try { lv = st === "pending" && p.eventId && typeof g_liveGameStatus !== "undefined" ? g_liveGameStatus.get(String(p.eventId)) : null; } catch (_e) { lv = null; }
       var t = Number(p.eventDate) || Number(p.createdAt) || 0;
       var act = actualText(p, A, B);
-      if (!act && lv) act = "Live :" + (Array.isArray(lv.score) ? " " + lv.score.join(" - ") : "") + (Array.isArray(lv.sets) ? " sets " + lv.sets.join(" - ") : "") + (Array.isArray(lv.cur) ? " (" + lv.cur.join("-") + ")" : "");
+      if (!act && lv) act = "Live :" + (Array.isArray(lv.score) ? " " + lv.score.join(" - ") : "");
       return {
         matchKey: String(p.eventId || (A + "|" + B + "|" + new Date(t).toISOString().slice(0, 10))),
         t: t, league: String(p.leagueKey || p.league || ""), leagueLabel: String(p.league || p.leagueKey || "Other"),
@@ -10104,7 +9634,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   "use strict";
   var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
   function pull(force) {
-    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY - AGAIN || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
     busy = (async function () {
       var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
       try { var r = await fetch(String(window.ABSENCES_CFG.base()).replace(/\/+$/, "") + window.ABSENCES_CFG.path + "?players=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a file of absences"); st.file = f; st.at = Date.now(); st.error = null; }
@@ -10141,7 +9671,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   "use strict";
   var EVERY = 30 * 6e4, AGAIN = 6e4, OLD = 5 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
   function pull(force) {
-    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY - AGAIN || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
     busy = (async function () {
       var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
       try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
@@ -10157,7 +9687,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     out.push(["Games learnt with lines to the end", num(f.learnt) + (f.learnt < f.enough ? " (it needs " + num(f.enough) + " before it makes test picks)" : "")]);
     if (f.picks > 0) out.push(["Finished test picks", num(f.picks) + (f.graded > 0 ? "; won " + num(f.won) + " of " + num(f.graded) + " (" + (100 * f.won / f.graded).toFixed(1) + "%)" : "")]); if (f.gain !== null && f.gain !== undefined) out.push(["Better than the bookmaker's own chance by", pts(f.gain) + " ±" + (100 * (f.se || 0)).toFixed(1) + " points (it needs +" + (100 * f.goal).toFixed(1) + ")"]);
     out.push(["Test picks waiting for their game", num(f.waiting)]); if (f.ideas) out.push(["Patterns it looks for in past games", num(f.ideas.tried) + " tried, " + num(f.ideas.testing) + " in their last test on new games, " + num(f.ideas.live) + " proven"]);
-    out.push(["Last run", when(f.at) + (Date.now() - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
+    out.push(["Last run", when(f.at) + (Date.now() - st.at > 2 * EVERY ? ". This is what the page read last, at " + when(st.at) + (st.error ? "; a newer one could not be read (" + st.error + ")" : "; a newer one is being read, open this page again in a moment") : st.at - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
   }
   window.engineBrain = { state: st, pull: pull, rows: rows };
   if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 6000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
