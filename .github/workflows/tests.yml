@@ -54,6 +54,13 @@ jobs:
           node tests/locked-notes.test.mjs
           node tests/workflows.test.mjs
           node tests/proven-fixes.test.mjs
+          node tests/cross-engine-a.test.mjs
+          node tests/phase5-af-b.test.mjs
+          node tests/cross-fixes-c.test.mjs
+          node tests/cross-151-200.test.mjs
+          node tests/af-cross-e.test.mjs
+          node tests/phase5-f.test.mjs
+          node tests/phase5-locked-behaviour.test.mjs
   page:
     runs-on: ubuntu-latest
     steps:
