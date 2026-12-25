@@ -3951,6 +3951,7 @@ const AF_MARKETS = Object.assign(Object.create(null), {
   tta: { id: 228, label: "Away Team Total" },
   hcp: { id: 223, label: "Handicap" }
 });
+/* LOCKED NOTE #259: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const AF_ACTIVE_MARKETS = Object.freeze(["ft", "h1", "tth", "tta", "hcp"]);
 const AF_MARKET_OF_ID = Object.freeze(Object.assign(Object.create(null), { 225: "ft", 68: "h1", 227: "tth", 228: "tta", 223: "hcp" }));
 /* Design: how far a line usually has to stand from the fair one for a win chance of 52.5%. The edge that a game needs is worked out for that game by the formula; the learner makes it
@@ -6946,6 +6947,8 @@ function discoveryCoverageWarning(dk) {
   }).length;
   return unverified ? " · ⚠ fixture coverage not certified for " + unverified + " selected league" + (unverified === 1 ? "" : "s") : "";
 }
+/* a game that was moved to another day goes to the list of that day and is predicted anew */
+function apToDay(g, dk) { if (g.dayKey === dk) return false; apWaitAgain(g); g.dayKey = dk; return true; }
 async function discover(league, dk) {
   var off = keyToOffset(dk); if (!isFinite(off) || off < 0) return 0;
   var lg = AF_LEAGUES[league]; if (!lg) throw new Error("League not available in the engine");
@@ -6969,6 +6972,8 @@ async function discover(league, dk) {
         marketCheckedAt: f.marketCheckedAt || Date.now()
       });
       delete S.games[key].prediction;
+      /* LOCKED NOTE #263: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (apToDay(S.games[key], dk)) fresh++;
       return;
     }
     S.games[key] = {
@@ -7129,7 +7134,6 @@ async function predictOneOnce(g, ready) {
     g.status = "nodata"; g.err = String(r.reason || "No recent stats found").slice(0, 160); g.errorDetail = String(r.reason || "No recent stats found").slice(0, 1200); g.best = null; g.alts = []; g.nPlays = 0; return;
   }
   var res = bestOfGame(Array.isArray(r.alts) ? r.alts : []);
-  g.nPlays = res.n;
   if (res.best) {
     g.status = "play"; g.best = res.best; g.alts = res.alts && res.alts.length ? res.alts : [res.best];
   } else {
@@ -7140,7 +7144,7 @@ async function predictOneOnce(g, ready) {
   }
   return true;
 }
-function apWaitAgain(g) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; g.nPlays = 0; g.src = ""; delete g.projections; delete g.prediction; delete g.marketResults; delete g.pub; delete g.svAt; delete g.sig; }
+function apWaitAgain(g) { g.status = "pending"; g.at = 0; g.err = ""; g.best = null; g.alts = []; delete g.nPlays; g.src = ""; delete g.projections; delete g.prediction; delete g.marketResults; delete g.pub; delete g.svAt; delete g.sig; }
 async function predictOne(g, ready) {
   for (var tries = 0; tries < 3; tries++) {
     /* LOCKED NOTE #193: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -8377,7 +8381,8 @@ async function runSplit() {
       } catch (e) {
         failed++; cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " games, " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
       }
-      m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + " · codes are in Booked codes below</div>" + cards.join("") + skipHtmlOf(skipped);
+      /* LOCKED NOTE #260: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + cards.join("") + skipHtmlOf(skipped);
     }
   } catch (e) {
     m.out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not split: ' + esc(e && e.message ? e.message : e) + "</div>" + skipHtmlOf(skipped);
@@ -9424,7 +9429,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     } catch (e) { return { ok: false, error: "network" }; }
   }
   function keyBytes(s) { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); var b = atob(s + "===".slice((s.length + 3) % 4)), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
-  var push = { on: false, err: "", checked: false };
+  var push = { on: false, err: "", checked: false }, redraw = null; /* redraw: brings the open panel up to date */
   function saved() { try { return JSON.parse(localStorage.getItem(SUBKEY) || "null"); } catch (_e) { return null; } }
   async function ensurePush(force) {
     try {
@@ -9441,7 +9446,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       if (push.on) { try { localStorage.setItem(SUBKEY, JSON.stringify({ ep: sub.endpoint, key: k.key, at: Date.now() })); } catch (_e) {} }
       return push.on;
     } catch (e) { push.on = false; push.err = "Could not turn on background notifications: " + String(e && e.message || e).slice(0, 120); return false; }
-    finally { push.checked = true; window.__appPushOn = push.on; }
+    finally { push.checked = true; window.__appPushOn = push.on; if (redraw) redraw(); }
   }
   function picks() {
     try { if (typeof g_tracker !== "undefined" && g_tracker && Array.isArray(g_tracker.picks)) return g_tracker.picks.filter(Boolean); } catch (_e) {}
@@ -9477,21 +9482,27 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   window[P + "ApDone"] = function (body) { show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), P + "-ap-done"); };
   setTimeout(function () { if (perm() === "granted") ensurePush(false); }, 6000);
   function panel() {
-    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); return; }
-    var c = cfg(), p = perm(), d = document.createElement("div");
+    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); redraw = null; return; }
+    var c = cfg(), d = document.createElement("div");
     d.id = "appNotifyPanel";
     d.setAttribute("style", "position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2147483001;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:14px;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)");
-    var bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+    var stateHtml = function () {
+      var p = perm(), bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+      return "Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg;
+    };
+    var goText = function () { var p = perm(); return p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications"; };
     d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
-      "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg + "</div>" +
+      "<div data-st style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">" + stateHtml() + "</div>" +
       /* LOCKED NOTE #13: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"settled\"" + (c.settled ? " checked" : "") + "> Pick settled (win / loss / push)</label>" +
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"ap\"" + (c.ap ? " checked" : "") + "> Auto Parlay finished</label>" +
-      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + (p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications") + "</button>" +
+      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + goText() + "</button>" +
       "<div data-msg style=\"font-size:12px;color:#cbd5e1;margin-top:8px\"></div>";
     document.body.appendChild(d);
     var msg = d.querySelector("[data-msg]");
-    d.querySelector("[data-x]").onclick = function () { d.remove(); };
+    /* LOCKED NOTE #262: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    redraw = function () { d.querySelector("[data-st]").innerHTML = stateHtml(); d.querySelector("[data-go]").textContent = goText(); };
+    d.querySelector("[data-x]").onclick = function () { d.remove(); redraw = null; };
     Array.prototype.forEach.call(d.querySelectorAll("[data-k]"), function (el) { el.onchange = function () { var o = cfg(); o[el.getAttribute("data-k")] = el.checked; saveCfg(o); if (el.getAttribute("data-k") === "settled" && push.on) ensurePush(true); }; });
     d.querySelector("[data-go]").onclick = async function () {
       var b = this; b.disabled = true;
@@ -9504,7 +9515,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
           var r = await api("test", {});
           msg.textContent = r && r.ok ? "Sent from the server ✓ — it also arrives with the app closed." : "The server could not deliver it (" + (r && (r.error || (r.codes || []).join(",")) || "?") + ").";
         } else { var ok = await show("test", NAME, "Notifications are working (in the app only).", "test"); msg.textContent = (ok ? "Shown in the app. " : "") + (push.err || "Background notifications are off."); }
-      } finally { b.disabled = false; }
+      } finally { b.disabled = false; if (redraw) redraw(); }
     };
   }
   window.appNotifyPanel = panel;

@@ -39,7 +39,7 @@ ctx = { console, hasStarted: () => false }; vm.createContext(ctx);
 vm.runInContext(cut("apWaitAgain") + ";this.f=apWaitAgain;", ctx);
 const g = { status: "play", best: {}, alts: [1], src: "tracked", pub: 5, svAt: 6, sig: {}, nPlays: 2, marketResults: [1] };
 ctx.f(g);
-ok("114 apWaitAgain clears shadow identity", g.status === "pending" && g.src === "" && g.pub === undefined && g.svAt === undefined && g.sig === undefined && g.nPlays === 0 && g.best === null);
+ok("114 apWaitAgain clears shadow identity", g.status === "pending" && g.src === "" && g.pub === undefined && g.svAt === undefined && g.sig === undefined && g.nPlays === undefined && g.best === null);
 
 /* 117: a booking with every leg dropped is an error, not a code */
 ok("117 bookSafe refuses zero legs", /if \(!r\.legs\.length\) throw new Error\("SportyBet left out every game/.test(html));
