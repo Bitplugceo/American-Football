@@ -1,4 +1,5 @@
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
+/* LOCKED NOTE #282 (LOCKED #282): issue 168, two records of one Cloudbet game. */
 /* LOCKED NOTE #281 (LOCKED #281): issue 1, no zoom on a tap. */
 /* LOCKED NOTE #280 (LOCKED #280): issue 13, the battery of Engine Health. */
 /* LOCKED NOTE #279 (LOCKED #279): issue 12, the big table on a phone. */
@@ -27,4 +28,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok("the battery fill is a block", /\.engine-battery-fill \{\s*display: block;/.test(css));
   const at = css.indexOf(".tracker-analytics-table.tracker-gods-eye-table {"); ok("the phone size of the big table wins over the common one", at > 0 && /max-width: 560px/.test(css.slice(css.lastIndexOf("@media", at), at)) && /font-size: 8\.5px/.test(css.slice(at, at + 200))); }
 ok("no zoom on a tap", /<meta[^>]*maximum-scale=1/.test(html));
+
+/* two records of one Cloudbet game */
+{ const { joinCloudbet } = await import("../tools/lines-core.mjs"), T0 = Date.UTC(2026, 11, 20, 18), day = "2026-12-20", base = { t: T0, h: "Dallas Cowboys", a: "Buffalo Bills", l: "X" };
+  const go = (n1, n2) => { const days = new Map([[day, { 77: { ...base, cb: { n: n1, seen: 9e15, last: 9e15, first: 1, m: { 1: { o: [1, 5] } } } }, cb5: { ...base, cb: { n: n2, seen: 1, last: 1, first: 1, m: { 18: { o: [1, 6] } } } } }]]), st = { days, at: new Map([["77", day], ["cb5", day]]), alias: new Map(), changed: new Set() }; const r = joinCloudbet(st, { 5: "77" }); return [r.joined, Object.keys((days.get(day)[77].cb || {}).m).sort()]; };
+  same("lines that only the smaller record has are kept", [go(5, 2), go(2, 5)], [[1, ["1", "18"]], [1, ["1", "18"]]]); }
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

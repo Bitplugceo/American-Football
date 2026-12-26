@@ -3089,5 +3089,16 @@
    "maximum-scale=1"
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 282,
+  "title": "Audit issue 168: two records of one Cloudbet game",
+  "was": "When two records of the same Cloudbet game are joined, lines that only the smaller one has are thrown away.",
+  "now": "The lines that only the smaller one has are kept. Football joins its games another way.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "/* the lines only the smaller record has are kept */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
