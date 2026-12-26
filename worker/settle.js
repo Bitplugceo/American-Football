@@ -19,6 +19,8 @@ export function actualOf(mk, f, hid) {
 /* the score of the part a market is about, home side of the pick first: "24 - 17" */
 /* LOCKED NOTE #100: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function scoreOf(mk, f, hid) {
+  /* LOCKED NOTE #305: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (String(f.h && f.h.id) !== String(hid) && String(f.a && f.a.id) !== String(hid)) return undefined;
   const isH = String(f.h && f.h.id) === String(hid), part = mk === "h1" ? f.q.slice(0, 2) : null, sum = (i) => part.reduce((n, x) => n + Number(x[i]), 0), h = part ? sum(0) : Number(f.hs), a = part ? sum(1) : Number(f.as);
   return Number.isInteger(h) && Number.isInteger(a) ? (isH ? h + " - " + a : a + " - " + h) : undefined;
 }

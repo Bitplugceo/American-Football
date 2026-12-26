@@ -42,6 +42,9 @@ export async function learnPost(request, env, now) {
   if (!raw) return { status: 400, body: { ok: false, error: "rows_array_required" } };
   const byDay = new Map(); let bad = Math.max(0, body.rows.length - 400); /* over the cap is refused, never silently dropped */
   raw.forEach((x) => { const r = cleanLearnRow(x, now); if (!r) { bad++; return; } const d = dayOf(r.t); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(r); });
+  /* a good row of a game more than eight days away is not lost: the page keeps it and sends it again */
+  /* LOCKED NOTE #300: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const later = raw.filter((x) => x && Number(x.t) > now + 8 * DAY && cleanLearnRow(x, Number(x.t) - DAY)).map((x) => x.id + "|" + x.mk);
   let added = 0, updated = 0;
   for (const [d, rows] of byDay) {
     await update(env, key(d), { rows: {} }, (doc) => {
@@ -54,7 +57,7 @@ export async function learnPost(request, env, now) {
       return n ? doc : false;
     });
   }
-  return { status: 200, body: { ok: true, added, updated, refused: bad } };
+  return { status: 200, body: { ok: true, added, updated, refused: bad, later } };
 }
 
 export async function savedPredictions(env, now) {

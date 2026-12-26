@@ -85,7 +85,8 @@
     }
   };
   function print() {
-    var h = 0x811c9dc5, o = { n: 0, w: 0, l: 0, p: 0, open: 0 }, s = C.picks().map(function (p) { var st = low(p.resultStatus || "pending"); o.n++; if (st === "win") o.w++; else if (st === "loss") o.l++; else if (st === "push") o.p++; else if (st === "pending") o.open++; return JSON.stringify([p.signature, st, p.marketKey, p.side, p.pick, p.line, p.openLine, p.nowLine, p.actual, p.edge, p.proj, p.prob, p.grade, p.eventDate, C.score ? C.score(p) : ""].map(function (v) { return v == null ? "" : String(v); })); }).sort().join("|");
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var h = 0x811c9dc5, o = { n: 0, w: 0, l: 0, p: 0, open: 0 }, s = C.picks().map(function (p) { var st = low(p.resultStatus || "pending"); o.n++; if (st === "win") o.w++; else if (st === "loss") o.l++; else if (st === "push") o.p++; else if (st === "pending") o.open++; return JSON.stringify([p.signature, st, p.marketKey, p.side, p.pick, p.line, p.openLine, p.nowLine, p.actual, p.edge, p.proj, p.prob, p.grade, p.eventDate, C.score ? C.score(p) : ""].map(function (v) { return v == null || v !== v ? "" : String(v); })); }).sort().join("|");
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } o.code = ("0000000" + h.toString(16).toUpperCase()).slice(-8); return o;
   }
   /* a name that starts like a formula stays text in a spreadsheet */
@@ -128,7 +129,8 @@
   async function press(b) {
     var k = b.getAttribute("data-el"), old = b.getAttribute("data-label") || b.textContent; if (!DO[k] || b.disabled) return; b.setAttribute("data-label", old); b.disabled = k !== "restore";
     try { msg = await DO[k](); } catch (e) { msg = "Failed: " + String(e && e.message || e).slice(0, 160); } b.disabled = false;
-    if (k === "open") return; if (b.closest("#edgeLab")) { render(); return; } b.textContent = msg; setTimeout(function () { b.textContent = old; }, 4000);
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (k === "open") return; if (b.closest("#edgeLab")) { render(); return; } b.textContent = msg; clearTimeout(b.elBack); b.elBack = setTimeout(function () { b.textContent = old; }, 4000);
   }
   function render() { var b = $("elBody"); if (!b) return; Array.prototype.forEach.call($("elTabs").children, function (x) { x.classList.toggle("on", x.getAttribute("data-t") === tab); }); try { b.innerHTML = PAGES[tab](); } catch (e) { b.innerHTML = card("", para("This view could not be built: " + esc(e && e.message || e))); } }
   function show(which) {

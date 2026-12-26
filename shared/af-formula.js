@@ -109,7 +109,12 @@
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h.toString(36);
   }
+  /* Design: What was left out of that code: every number and function here plays a part too. The last word is the code of their text of today, so nothing that was
+     learnt is lost now, and any change of them from now on makes a new version. */
+  function plus(id, more, known) { var c = codeId(more); return c === known ? id : id + "." + c; }
   var NO = 2, ID = NO + "." + codeId([SHAPE, PLAY, weights, spread, scores, halfOf, listOf, chance, over, bookNumbers, even, trustOf, honest, honestOver, overAt, lineAt, view]);
+  /* LOCKED NOTE #293: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  ID = plus(ID, [MARKETS, MAX, TRUST, SIDES, OPEN, opened, expected, fin, mean, sd], "1ffhff3");
   return { NO: NO, ID: ID, MARKETS: MARKETS, MAX: MAX, SHAPE: SHAPE, TRUST: TRUST, fin: fin, mean: mean, sd: sd, scores: scores, chance: chance, expected: expected, over: over, bookNumbers: bookNumbers, honest: honest, honestOver: honestOver, trustOf: trustOf, lineAt: lineAt, view: view, PLAY: PLAY, OPEN: OPEN, opened: opened, codeId: codeId };
 });
 /* === AF-FORMULA END === */

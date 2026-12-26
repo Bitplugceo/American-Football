@@ -1463,3 +1463,123 @@ Where: `shared/raid.js`
 Before: After a deploy the check only prints the server's answer. An error answer still counts as good.  
 Now: A server that answers with an error makes the deploy red. Tennis had this right already.  
 Where: `.github/workflows/deploy-af-worker.yml`
+
+**#293 Audit issue 277: the number of the formula**  
+Before: Every pick carries the number of the formula that made it. When the trust shares or the list of open markets change, that number stays the same, so old and new picks are counted together.  
+Now: A change of any number or function of the formula makes a new version, also of the trust shares and the open markets. The number of today stays, so nothing learnt is lost. Tennis has no number of this kind: its picks carry the build of the app.  
+Where: `shared/af-formula.js`
+
+**#294 Audit issue 278: the line under the title of the PIN screen**  
+Before: After one lost connection the PIN screen keeps saying "lock server not reachable", also when it is reachable again.  
+Now: It is plain again as soon as the server answers. Basketball had this right already.  
+Where: `tools/engine-lock.client.js`
+
+**#295 Audit issue 280: a second press of a backup or export button**  
+Before: Press a backup button twice within 4 seconds and the second answer disappears too early.  
+Now: Its answer stays its full time. Basketball, ice hockey and football have other buttons, which do not do this.  
+Where: `shared/edge-lab.js`
+
+**#296 Audit issue 283: the sync code and an open pick**  
+Before: Two devices with the same picks can show a different sync code, because an open pick's empty score is counted differently after saving.  
+Now: An open pick counts the same before and after it is saved. Football shows no such code.  
+Where: `shared/edge-lab.js`
+
+**#297 Audit issue 284: line 0 on the crash page**  
+Before: The crash screen shows nothing where line 0 and column 0 should stand.  
+Now: It shows 0, not nothing. Football has no such page.  
+Where: `index.html`
+
+**#298 Audit issue 288: a result you correct by hand**  
+Before: A result you correct by hand still says "(server)" in the report.  
+Now: The report no longer says that the server settled it. Tennis wrote "manual" already; the others do not show who settled.  
+Where: `index.html`
+
+**#299 Audit issue 289: a result typed without a score**  
+Before: A result you typed as WIN without a score is taken over on your other device with a made-up score of 0 (for UNDER picks).  
+Now: It comes over to the other device without a made-up score, also for an OVER. Tennis takes no result without a score; the others do not settle this way.  
+Where: `index.html`
+
+**#300 Audit issue 290: rows for the learner that the server refuses**  
+Before: Rows for the learner that the server refuses are deleted on the phone as if they had been accepted, so they are lost.  
+Now: A game more than eight days away is kept and sent again; broken rows go. The number of the game is written in small letters. The others send no such rows.  
+Where: `worker/learn.js`
+
+**#301 Audit issue 291: a game refused as broken data**  
+Before: A game refused as "broken data" (win chance above 85%) still counts in what the engine learns from.  
+Now: Nothing is learnt from it. The others have no such refusal.  
+Where: `index.html`
+
+**#302 Audit issue 294: the mark that all days were read**  
+Before: The mark "the full 30 days were loaded" is set before the picks are really saved. If saving fails, older picks are missing for a week.  
+Now: It is set only when the picks are saved. The others do not read their picks this way.  
+Where: `index.html`
+
+**#303 Audit issue 295: a pick deleted on two devices**  
+Before: A pick deleted on another device can come back when this phone deleted it earlier as well.  
+Now: The newest deletion counts. Tennis and football had this right already; basketball and ice hockey keep no such list.  
+Where: `index.html`
+
+**#304 Audit issue 296: Military Raid and picks the server did not take**  
+Before: Military Raid says COMPLETE also when the picks could not be sent to the server.  
+Now: The raid says so. The others send no picks in their raid.  
+Where: `index.html`
+
+**#305 Audit issue 297: the live score when the home side is not known**  
+Before: When the home team is not recognised, the live score can stand the wrong way round.  
+Now: No score is shown, rather than one the wrong way round. The page does the same. Basketball, ice hockey, tennis and football take both sides from the source of the game itself.  
+Where: `worker/settle.js`
+
+**#306 Audit issue 300: a handicap with a minus line**  
+Before: Between two picks with equal chance and grade, a handicap with a minus line always loses, because its edge counts as zero.  
+Now: Its edge counts like that of a plus line when two picks are equal. The others do not compare the edge this way.  
+Where: `index.html`
+
+**#307 Audit issue 301: pause and start again quickly**  
+Before: Pause and start again quickly, and the phone may go to sleep during a run.  
+Now: The screen stays on. Basketball, ice hockey and baseball had this right already; football does not keep the screen on.  
+Where: `index.html`
+
+**#308 Audit issue 302: a game that starts while its line is looked at**  
+Before: When a game starts exactly while its line is checked, a saved pick can still be tracked after the start.  
+Now: It is not tracked any more. Tennis and football had this right already.  
+Where: `index.html`
+
+**#309 Audit issue 306: the second storage after six failed saves**  
+Before: After six failed saves the second storage is not tried again by itself.  
+Now: Every new save gives it new tries. Tennis tries with every save already; football stores in another way. Basketball has its own note.  
+Where: `index.html`
+
+**#310 Audit issue 307: a new key for notifications**  
+Before: If the server's notification key changes and the phone lost its note of the old key, notifications never come back.  
+Now: The phone asks the browser which key it was signed up with, and signs up anew when it is another one.  
+Where: `index.html`
+
+**#311 Audit issue 308: Split and Shuffle during a booking**  
+Before: Switch between Split and Shuffle during a booking, and the button then names the wrong one: you can book the other kind of code.  
+Now: The button names what it will do. Football has no such buttons.  
+Where: `index.html`
+
+**#312 Audit issue 309: the time range of a split code**  
+Before: The time range of a split code can name a game that was left out of the code.  
+Now: It is that of the games on the code. Football has no split.  
+Where: `index.html`
+
+**#313 Audit issue 310: a tap on Split or Shuffle while a booking runs**  
+Before: Tap Split or Shuffle while a booking runs, and nothing happens and nothing is said.  
+Now: It is answered. Football has no such buttons.  
+Where: `index.html`
+
+**#314 Audit issue 311: an empty box "games per code"**  
+Before: Empty the box "games per code" and tap elsewhere, and it silently becomes 1.  
+Now: It keeps the number it had. Football has no such box.  
+Where: `index.html`
+
+**#315 Audit issue 314: a slip of games that were all refused before**  
+Before: When every game of a slip was refused before, the message does not name them.  
+Now: The message names them.  
+Where: `shared/slip-book.js`
+
+**#316 Audit issue 315: a pick that goes to a whole line**  
+Before: A pick on a .5 line can be booked on a whole line when the bookmaker has only whole lines, and the possible "money back" is then not counted.  
+Now: It is said that the money comes back when the game lands exactly on it, and the chance of that is shown as not known rather than as nothing.  
+Where: `shared/slip-book.js`

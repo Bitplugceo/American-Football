@@ -54,12 +54,15 @@
   function show(msg) {
     clearTok();
     var o = overlay(); if (!o) { pendingShow = msg || ""; return; }
-    var wasHidden = o.classList.contains("hidden"), inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError");
+    plain(); var wasHidden = o.classList.contains("hidden"), inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError");
     o.classList.remove("hidden");
     if (wasHidden) { if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) { } } if (er) er.textContent = msg || ""; }
     else if (er && msg && !er.textContent) er.textContent = msg;
   }
-  function hide() { pendingShow = null; var o = document.getElementById("engineLockOverlay"); if (o) o.classList.add("hidden"); }
+  function hide() { pendingShow = null; plain(); var o = document.getElementById("engineLockOverlay"); if (o) o.classList.add("hidden"); }
+  /* the server answered: the line under the title no longer says that it did not */
+  /* LOCKED NOTE #294: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function plain() { var o = document.getElementById("engineLockOverlay"), s = o && o.querySelector(".engine-lock-sub"); if (s) s.textContent = "Enter PIN to unlock"; }
   function sub(t) { var o = overlay(); var s = o && o.querySelector(".engine-lock-sub"); if (s) s.textContent = t; }
   function waitOpen(init) {
     return new Promise(function (res, rej) {

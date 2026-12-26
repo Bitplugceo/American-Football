@@ -3210,5 +3210,269 @@
    "curl -fsS --retry "
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 293,
+  "title": "Audit issue 277: the number of the formula",
+  "was": "Every pick carries the number of the formula that made it. When the trust shares or the list of open markets change, that number stays the same, so old and new picks are counted together.",
+  "now": "A change of any number or function of the formula makes a new version, also of the trust shares and the open markets. The number of today stays, so nothing learnt is lost. Tennis has no number of this kind: its picks carry the build of the app.",
+  "file": "shared/af-formula.js",
+  "has": [
+   "ID = plus(ID, [MARKETS, MAX, TRUST, SIDES, OPEN, opened"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 294,
+  "title": "Audit issue 278: the line under the title of the PIN screen",
+  "was": "After one lost connection the PIN screen keeps saying \"lock server not reachable\", also when it is reachable again.",
+  "now": "It is plain again as soon as the server answers. Basketball had this right already.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "if (s) s.textContent = \"Enter PIN to unlock\"; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 295,
+  "title": "Audit issue 280: a second press of a backup or export button",
+  "was": "Press a backup button twice within 4 seconds and the second answer disappears too early.",
+  "now": "Its answer stays its full time. Basketball, ice hockey and football have other buttons, which do not do this.",
+  "file": "shared/edge-lab.js",
+  "has": [
+   "clearTimeout(b.elBack); b.elBack = setTimeout("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 296,
+  "title": "Audit issue 283: the sync code and an open pick",
+  "was": "Two devices with the same picks can show a different sync code, because an open pick's empty score is counted differently after saving.",
+  "now": "An open pick counts the same before and after it is saved. Football shows no such code.",
+  "file": "shared/edge-lab.js",
+  "has": [
+   "C.score ? C.score(p) : \"\"].map(function (v) { return v == null || v !== v ? \"\" :"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 297,
+  "title": "Audit issue 284: line 0 on the crash page",
+  "was": "The crash screen shows nothing where line 0 and column 0 should stand.",
+  "now": "It shows 0, not nothing. Football has no such page.",
+  "file": "index.html",
+  "has": [
+   "      String(s == null ? \"\" : s).replace("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 298,
+  "title": "Audit issue 288: a result you correct by hand",
+  "was": "A result you correct by hand still says \"(server)\" in the report.",
+  "now": "The report no longer says that the server settled it. Tennis wrote \"manual\" already; the others do not show who settled.",
+  "file": "index.html",
+  "has": [
+   "const by = p.settledBy; delete p.settledBy;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 299,
+  "title": "Audit issue 289: a result typed without a score",
+  "was": "A result you typed as WIN without a score is taken over on your other device with a made-up score of 0 (for UNDER picks).",
+  "now": "It comes over to the other device without a made-up score, also for an OVER. Tennis takes no result without a score; the others do not settle this way.",
+  "file": "index.html",
+  "has": [
+   "if ((x.actual == null || x.actual === \"\") && [\"win\", \"loss\", \"push\"].includes(st))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 300,
+  "title": "Audit issue 290: rows for the learner that the server refuses",
+  "was": "Rows for the learner that the server refuses are deleted on the phone as if they had been accepted, so they are lost.",
+  "now": "A game more than eight days away is kept and sent again; broken rows go. The number of the game is written in small letters. The others send no such rows.",
+  "file": "worker/learn.js",
+  "has": [
+   "const later = raw.filter((x) => x && Number(x.t) > now + 8 * DAY"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 301,
+  "title": "Audit issue 291: a game refused as broken data",
+  "was": "A game refused as \"broken data\" (win chance above 85%) still counts in what the engine learns from.",
+  "now": "Nothing is learnt from it. The others have no such refusal.",
+  "file": "index.html",
+  "has": [
+   "base.broken = true;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 302,
+  "title": "Audit issue 294: the mark that all days were read",
+  "was": "The mark \"the full 30 days were loaded\" is set before the picks are really saved. If saving fails, older picks are missing for a week.",
+  "now": "It is set only when the picks are saved. The others do not read their picks this way.",
+  "file": "index.html",
+  "has": [
+   "if (!known && !(window.__afSaveFailures > 0))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 303,
+  "title": "Audit issue 295: a pick deleted on two devices",
+  "was": "A pick deleted on another device can come back when this phone deleted it earlier as well.",
+  "now": "The newest deletion counts. Tennis and football had this right already; basketball and ice hockey keep no such list.",
+  "file": "index.html",
+  "has": [
+   "const gone = new Map(); (j.deleted || []).concat(afDelOut())"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 304,
+  "title": "Audit issue 296: Military Raid and picks the server did not take",
+  "was": "Military Raid says COMPLETE also when the picks could not be sent to the server.",
+  "now": "The raid says so. The others send no picks in their raid.",
+  "file": "index.html",
+  "has": [
+   "throw new Error(\"the server did not take the picks; they are sent again by themselves\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 305,
+  "title": "Audit issue 297: the live score when the home side is not known",
+  "was": "When the home team is not recognised, the live score can stand the wrong way round.",
+  "now": "No score is shown, rather than one the wrong way round. The page does the same. Basketball, ice hockey, tennis and football take both sides from the source of the game itself.",
+  "file": "worker/settle.js",
+  "has": [
+   "if (String(f.h && f.h.id) !== String(hid) && String(f.a && f.a.id) !== String(hid)) return undefined;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 306,
+  "title": "Audit issue 300: a handicap with a minus line",
+  "was": "Between two picks with equal chance and grade, a handicap with a minus line always loses, because its edge counts as zero.",
+  "now": "Its edge counts like that of a plus line when two picks are equal. The others do not compare the edge this way.",
+  "file": "index.html",
+  "has": [
+   "return isFinite(l) && l !== 0 && isFinite(e) ? Math.abs(e / l) * 100 : 0; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 307,
+  "title": "Audit issue 301: pause and start again quickly",
+  "was": "Pause and start again quickly, and the phone may go to sleep during a run.",
+  "now": "The screen stays on. Basketball, ice hockey and baseball had this right already; football does not keep the screen on.",
+  "file": "index.html",
+  "has": [
+   "if (_wakeP && _wakeP.gen === _wakeGen) return _wakeP;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 308,
+  "title": "Audit issue 302: a game that starts while its line is looked at",
+  "was": "When a game starts exactly while its line is checked, a saved pick can still be tracked after the start.",
+  "now": "It is not tracked any more. Tennis and football had this right already.",
+  "file": "index.html",
+  "has": [
+   "if (Number(f.start) <= Date.now()) return;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 309,
+  "title": "Audit issue 306: the second storage after six failed saves",
+  "was": "After six failed saves the second storage is not tried again by itself.",
+  "now": "Every new save gives it new tries. Tennis tries with every save already; football stores in another way. Basketball has its own note.",
+  "file": "index.html",
+  "has": [
+   "_idbDirty = true; _idbTries = 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 310,
+  "title": "Audit issue 307: a new key for notifications",
+  "was": "If the server's notification key changes and the phone lost its note of the old key, notifications never come back.",
+  "now": "The phone asks the browser which key it was signed up with, and signs up anew when it is another one.",
+  "file": "index.html",
+  "has": [
+   "var want = keyBytes(k.key), had = sub && sub.options"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 311,
+  "title": "Audit issue 308: Split and Shuffle during a booking",
+  "was": "Switch between Split and Shuffle during a booking, and the button then names the wrong one: you can book the other kind of code.",
+  "now": "The button names what it will do. Football has no such buttons.",
+  "file": "index.html",
+  "has": [
+   "multiMode ? multiGoText() : m.old"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 312,
+  "title": "Audit issue 309: the time range of a split code",
+  "was": "The time range of a split code can name a game that was left out of the code.",
+  "now": "It is that of the games on the code. Football has no split.",
+  "file": "index.html",
+  "has": [
+   "ch = booked.legs; range = times(ch);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 313,
+  "title": "Audit issue 310: a tap on Split or Shuffle while a booking runs",
+  "was": "Tap Split or Shuffle while a booking runs, and nothing happens and nothing is said.",
+  "now": "It is answered. Football has no such buttons.",
+  "file": "index.html",
+  "has": [
+   "if (ctx.bookBusy && !ctx.multiBusy) out.innerHTML"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 314,
+  "title": "Audit issue 311: an empty box \"games per code\"",
+  "was": "Empty the box \"games per code\" and tap elsewhere, and it silently becomes 1.",
+  "now": "It keeps the number it had. Football has no such box.",
+  "file": "index.html",
+  "has": [
+   "if (multiMode && el && !String(el.value).trim()) return RND[multiKey()];"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 315,
+  "title": "Audit issue 314: a slip of games that were all refused before",
+  "was": "When every game of a slip was refused before, the message does not name them.",
+  "now": "The message names them.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "none.out = out; throw none;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 316,
+  "title": "Audit issue 315: a pick that goes to a whole line",
+  "was": "A pick on a .5 line can be booked on a whole line when the bookmaker has only whole lines, and the possible \"money back\" is then not counted.",
+  "now": "It is said that the money comes back when the game lands exactly on it, and the chance of that is shown as not known rather than as nothing.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "(money back when it lands exactly on it)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
