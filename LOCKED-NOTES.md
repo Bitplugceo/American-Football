@@ -1338,3 +1338,8 @@ Where: `index.html`
 Before: SportyBet writes LA Rams, LA Chargers, NY Giants and NY Jets; ESPN writes the city in full. The game was not found in ESPN's list, so it got no rating and no prediction (Seattle v LA Rams, 25 December 2026).  
 Now: The four short names are read as the full ones. Opened by the owner's order of 25 December 2026. Baseball has this for its own teams already. Not needed elsewhere: basketball reads such short names in shared/bb-teams.js, ice hockey finds a team by its number, tennis has no teams.  
 Where: `worker/espn.js`
+
+**#268 Baseball has its private brain too**  
+Before: Baseball was the only one of the five engines without the private brain; tools/brain-open.mjs refused the sport baseball.  
+Now: All five engines open the private brain the same way, baseball included. The brain changes no pick the app shows; it only tests itself. TheBetCeo-Football is only a price recorder, so it gets nothing.  
+Where: `tools/brain-open.mjs`
