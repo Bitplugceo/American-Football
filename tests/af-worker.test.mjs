@@ -32,6 +32,10 @@ ok(E.validFinal(otRow), "an overtime final (periods add up with the overtime) is
 /* 2. names: SportyBet's team name -> ESPN team, never a guess */
 ok(E.sameTeam("Jacksonville Jaguars", g.h) && E.sameTeam("jacksonville", g.h) && E.sameTeam("JAX", g.h) && !E.sameTeam("Pittsburgh Steelers", g.h), "any ESPN name of the team matches; the other team does not");
 ok(E.normTeam("San Jose St.") === "san jose state" && E.normTeam("San José State") === "san jose state" && E.normTeam("Texas A&M") === "texas a and m", "accents, 'St.' and '&' are folded");
+/* LOCKED NOTE #267: the short names of the bookmaker for the four teams that share a city */
+const four = [["LA Rams", "14", "Los Angeles", "Rams", "LAR"], ["LA Chargers", "24", "Los Angeles", "Chargers", "LAC"], ["NY Giants", "19", "New York", "Giants", "NYG"], ["NY Jets", "20", "New York", "Jets", "NYJ"]].map(([sb, id, loc, nm, ab]) => ({ sb, t: { id, n: loc + " " + nm, sh: nm, loc, nm, ab } })), sea = { id: "26", n: "Seattle Seahawks", sh: "Seahawks", loc: "Seattle", nm: "Seahawks", ab: "SEA" };
+ok(four.every((x) => four.every((y) => E.sameTeam(x.sb, y.t) === (x === y))), "LA Rams, LA Chargers, NY Giants and NY Jets: each finds its own team and no other");
+ok((E.matchGame([{ id: "401873143", h: sea, a: four[0].t, t: g.t }], "Seattle", "LA Rams", g.t) || { g: {} }).g.id === "401873143" && !E.sameTeam("LA Tech", four[0].t) && E.normTeam("LA Tech") === "la tech" && E.normTeam("LA Monroe") === "la monroe", "Seattle v LA Rams is found; the college names that begin with LA stay as they are");
 const t = g.t;
 ok(E.matchGame(rows, "Jacksonville Jaguars", "Pittsburgh Steelers", t + 3600e3).swapped === false, "same teams within 6 h: matched");
 ok(E.matchGame(rows, "Pittsburgh Steelers", "Jacksonville Jaguars", t).swapped === true, "listed the other way round: matched, swapped");
