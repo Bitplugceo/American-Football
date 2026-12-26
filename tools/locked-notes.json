@@ -2147,7 +2147,7 @@
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 119): 'afSavedRowsFor()' chose one id form; saved under numeric id + fixture with 'sr:match:' id (or vice versa) missed. Now tries sr and bare forms of book/event/source ids per market.",
   "file": "index.html",
   "has": [
-   "const x = ids.map((id) => m[id + \"|\" + mk]).find((y) => y && y.fin), z = x && x.fin;"
+   "const x = afNewestSaved(ids, mk), z = x && x.fin;"
   ],
   "test": "tests/cross-fixes-c.test.mjs"
  },
@@ -3472,6 +3472,204 @@
   "file": "shared/slip-book.js",
   "has": [
    "(money back when it lands exactly on it)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 317,
+  "title": "Audit issue 328: the ratings after the PIN",
+  "was": "After you enter the PIN the ratings can come a minute later, though the engine means to ask again after 5 seconds.",
+  "now": "They are asked for five seconds after the PIN, not a minute; while the PIN screen stands nothing is asked. The others fetch no such file at the start.",
+  "file": "index.html",
+  "has": [
+   "later(/HTTP 40[13]/.test(st.error) ? 5e3 : AGAIN_MS + 1000)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 318,
+  "title": "Audit issue 331: Run pressed while a game loads, and then another game and back",
+  "was": "Press Run while a game loads, go to another game and back again quickly, and the run can start before the new numbers are there.",
+  "now": "That Run is over: press it again. It no longer starts before the new numbers are there. Ice hockey and basketball had this right already; football has no Run of this kind.",
+  "file": "index.html",
+  "has": [
+   "gen !== (window.__afMatchGen || 0)) return false; runEngine(); return true; });"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 319,
+  "title": "Audit issue 332: a game saved under two forms of its number",
+  "was": "The same game can be saved under two forms of its number, and then the older prediction may be shown.",
+  "now": "The newest prediction is shown. The others save a game under one number.",
+  "file": "index.html",
+  "has": [
+   "const x = afNewestSaved(ids, mk), z = x && x.fin;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 320,
+  "title": "Audit issue 334: the data quality of a tracked pick",
+  "was": "For some tracked picks the DQ badge is not found, because the game number is saved in another form.",
+  "now": "It is found by every form of the number of its game. The others save a game under one number.",
+  "file": "index.html",
+  "has": [
+   "if (b) ids.push(\"sr:match:\" + b, b); }); const x = ids.length ?"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 321,
+  "title": "Audit issue 337: a new prediction that failed",
+  "was": "When a new prediction fails, the old reasons and chances stay in the table as if they were of now.",
+  "now": "The old reasons and chances no longer stand in the table as if they were of now. The others keep no such list of all markets.",
+  "file": "index.html",
+  "has": [
+   "g.marketResults = []; g.best = null; g.alts = [];\n  g.diagnostic = diagnostic"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 322,
+  "title": "Audit issue 339: a pick that your grade setting hides",
+  "was": "A pick you hide with the grade setting is called NO PLAY in the full view, though the engine did play it.",
+  "now": "The full view says so, with the pick, instead of NO PLAY. The others do not list the markets without a pick in the table.",
+  "file": "index.html",
+  "has": [
+   "if (hidden) { st = \"HIDDEN BY YOUR GRADE\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 323,
+  "title": "Audit issue 342: the last column in Results",
+  "was": "In Results the column is called \"Grade\" but it shows WON or LOST. The same in ALL FIVE engines.",
+  "now": "It is called Result: it shows WON or LOST, not the grade.",
+  "file": "index.html",
+  "has": [
+   "<th>Actual result</th><th>Result</th>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 324,
+  "title": "Audit issue 347: a late job that could not be started",
+  "was": "When a late job can not be started, GitHub still shows green.",
+  "now": "The clock run turns red.",
+  "file": ".github/workflows/clock.yml",
+  "has": [
+   "if: steps.late.outcome == 'failure' ||"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 325,
+  "title": "Audit issue 349: the menus of the jobs",
+  "was": "A typing mistake in the backtest menu does nothing and shows green, and a mistake in \"dry\" stores after all.",
+  "now": "What to run, and dry or write, are chosen from a list, so a typing mistake can not run nothing or store by accident. Football's jobs have no such menu; its look job only reads.",
+  "file": ".github/workflows/backtest.yml",
+  "has": [
+   "options: [\"dry\", \"write\"]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 326,
+  "title": "Audit issue 352: a tap on a match while the engine works on another one",
+  "was": "Open a match from the slip while the engine is still busy: after 20 seconds it starts anyway, so two runs work at the same time.",
+  "now": "It is not opened beside that one: it says to try again. Football has no such page of one match.",
+  "file": "shared/match-open.js",
+  "has": [
+   "if (conf.busy && conf.busy()) { say(\"The engine is still working"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 327,
+  "title": "Audit issue 370: league records and minimum edges in a page that stays open",
+  "was": "When the page stays open for many hours without reaching the server, old league records and minimum edges are used without end.",
+  "now": "Too old means not loaded, there too: six hours for the records, a day for the edges. Basketball, ice hockey and football work with settings that stay valid until newer ones come.",
+  "file": "index.html",
+  "has": [
+   "- Number(g_afTrust.fetchedAt) > 6 * 3600000)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 328,
+  "title": "Audit issue 383: the league list: search and letters",
+  "was": "The league picker keeps its old place when you search, so the first hits can be out of sight.",
+  "now": "A search begins at the top, and the letters let go when the phone takes the finger away.",
+  "file": "index.html",
+  "has": [
+   "\"touchcancel\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 329,
+  "title": "Audit issue 389: another day or other leagues while the ready games are filled in",
+  "was": "Change the day or the leagues while the ready matches are being filled in, and the new choice is not filled until you tap again.",
+  "now": "The new choice is filled too, also after a mode that went there and back. Basketball and football fill in another way.",
+  "file": "index.html",
+  "has": [
+   "else if (S && !S.run.forgot && asked !== wish()) fillSoon();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 330,
+  "title": "Audit issue 397: booking codes that the phone can not save",
+  "was": "When a booking code can not be saved because the phone is full, nothing is said, and the code is gone after a reload.",
+  "now": "It is said above them, so you can copy them. Football has no booking codes on the phone.",
+  "file": "index.html",
+  "has": [
+   "function codesLostHtml() { return codesLost.bk"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 331,
+  "title": "Audit issue 400: the games left out of a split code that failed",
+  "was": "If the first split code fails, its left-out games are shown under the second code after a reload.",
+  "now": "They do not go under the next code. Football has no split.",
+  "file": "index.html",
+  "has": [
+   "told = skipped.length; /* its games belong to this code"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 332,
+  "title": "Audit issue 410: forgetting the predictions, and clearing the slip",
+  "was": "\"Forget all predictions\" also deletes your booking codes and the random codes, and the question before it does not say so.",
+  "now": "Your booking codes and random codes stay. They were deleted without a word. Football has no booking codes on the phone.",
+  "file": "index.html",
+  "has": [
+   "Your selected leagues, settings and booking codes stay."
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 333,
+  "title": "Audit issue 418: a result that was called too early",
+  "was": "When a pick is first called won and the final score makes it lost, the phone is only told about the win.",
+  "now": "When the final score changes it, the phone is told. Your own corrections are not told.",
+  "file": "index.html",
+  "has": [
+   "\"Corrected: \" + (st === \"win\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 334,
+  "title": "Audit issue 421: the leagues you chose in Results",
+  "was": "In Results: choose only ATP, and on a day without ATP it shows all leagues, as if you had chosen nothing.",
+  "now": "They stay chosen on a day without their games.",
+  "file": "index.html",
+  "has": [
+   "S.leagues.slice() : []; /* a league you chose stays chosen"
   ],
   "test": "tests/list-fixes.test.mjs"
  }

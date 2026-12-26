@@ -305,12 +305,14 @@
       try {
         var gz = typeof DecompressionStream === "function", r = await fetch(AF_WORKER_URL + "/af/ratings" + (gz ? "" : "?plain=1"), { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status);
         take(gz ? await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json() : await r.json());
-      } catch (e) { st.error = String(e && e.message || e); if (!st.file && !timer) timer = setTimeout(function () { timer = 0; pull(false); }, AGAIN_MS + 1000); } finally { clearTimeout(stop); busy = null; }
+      /* LOCKED NOTE #317: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      } catch (e) { st.error = String(e && e.message || e); if (!st.file && !timer) later(/HTTP 40[13]/.test(st.error) ? 5e3 : AGAIN_MS + 1000); } finally { clearTimeout(stop); busy = null; }
       return st.file;
     })();
     return busy;
   }
-  /* the server refuses while the app is locked; then it is asked again five seconds later, so it is there right after the PIN */
+  /* the server refuses while the app is locked; then it is asked again five seconds later, so it is there right after the PIN. While the PIN screen stands nothing is asked */
+  function later(ms) { timer = setTimeout(function () { timer = 0; var o = document.getElementById("engineLockOverlay"); if (o && !o.classList.contains("hidden")) later(5e3); else pull(false); }, ms); }
   function take(f) {
     if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a ratings file"); if (String(f.id).split("/")[1] !== RATING_ID) throw new Error("ratings of another version");
     var first = !st.file; st.byId = new Map(f.games.map(function (g) { return [String(g[0]), g]; })); st.file = f; st.at = Date.now(); st.error = null;
@@ -1001,6 +1003,8 @@
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment."); return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
@@ -4606,14 +4610,15 @@ function afHomeEligible(rows, lg, A, B) {
   });
 }
 function afRequestRun() {
-  const f0 = AppState.fixture, lf0 = AppState.lastFetch, id = ++g_afRunQueued;
+  const f0 = AppState.fixture, lf0 = AppState.lastFetch, id = ++g_afRunQueued, gen = window.__afMatchGen || 0;
   if (!g_afLoad && f0 && lf0 && lf0.failed) { const load = withErrorBoundary(fetchStats, "fetchStats_runRetry")(); g_afLoad = { f: f0, load }; load.then(() => { if (g_afLoad && g_afLoad.load === load) g_afLoad = null; }); }
   const L = g_afLoad;
   if (!L || L.f !== AppState.fixture) { runEngine(); return Promise.resolve(true); }
   const table = document.getElementById("results"), saved = afHomeEligible(afSavedRowsFor(L.f, AppState.odds, curLeague()), curLeague(), L.f.home, L.f.away);
   if (table && saved) { table.style.display = "table"; table.innerHTML = "<tr><th>Pick</th><th>Projection</th><th>Edge</th><th>Model Grade</th><th>Prediction</th></tr>"; renderRows(table, saved, curLeague(), L.f.home, L.f.away, leagueStats(curLeague())); }
   else if (table) { table.style.display = "table"; table.innerHTML = '<tr><td colspan="5"><span class="spinner"></span>Predicting as soon as the last 10 are in…</td></tr>'; }
-  return Promise.race([L.load, new Promise((r) => setTimeout(r, AF_RUN_WAIT_MS))]).then(() => { if (id !== g_afRunQueued || AppState.fixture !== L.f) return false; runEngine(); return true; });
+  /* LOCKED NOTE #318: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return Promise.race([L.load, new Promise((r) => setTimeout(r, AF_RUN_WAIT_MS))]).then(() => { if (id !== g_afRunQueued || AppState.fixture !== L.f || gen !== (window.__afMatchGen || 0)) return false; runEngine(); return true; });
 }
 window.afRequestRun = afRequestRun;
 function relabel() {
@@ -4863,7 +4868,10 @@ const AF_SAVED_KEY = "AF_SAVED_PRED_V1", AF_SAVED_MAX_AGE_MS = 6 * 3600000, AF_S
 let g_afSaved = null, g_afSavedPullAt = 0;
 function afSavedMap() { if (!g_afSaved) { try { const v = JSON.parse(localStorage.getItem(AF_SAVED_KEY) || "{}"); g_afSaved = v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (_e) { g_afSaved = {}; } } return g_afSaved; }
 /* a pick that was tracked before the DQ was saved shows that of its newest saved prediction */
-function afDqOf(p) { const x = p && !p.dq && afSavedMap()[p.eventId + "|" + p.marketKey]; return p && p.dq || x && x.fin && x.fin.dq || null; }
+/* a game can be saved under more than one form of its number: the newest prediction counts */
+function afNewestSaved(ids, mk) { const m = afSavedMap(); return ids.map((id) => m[id + "|" + mk]).filter((y) => y && y.fin).sort((a, b) => Number(b.at) - Number(a.at))[0] || null; }
+/* LOCKED NOTE #320: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function afDqOf(p) { const ids = []; if (p && !p.dq) [p.bookEventId, p.eventId, p.sourceEventId].forEach((v) => { const b = String(v || "").trim().replace(/^sr:match:/i, ""); if (b) ids.push("sr:match:" + b, b); }); const x = ids.length ? afNewestSaved(ids, p.marketKey) : null; return p && p.dq || x && x.fin && x.fin.dq || null; }
 function afSavedPut(rows) {
   const m = afSavedMap(), now = Date.now(); let n = 0;
   (rows || []).forEach((x) => { if (!x || !x.id || !x.mk || !x.fin || !(Number(x.t) > now)) return; const k = x.id + "|" + x.mk; if (!m[k] || Number(x.at) > Number(m[k].at)) { m[k] = x; n++; } });
@@ -4884,7 +4892,8 @@ function afSavedRowsFor(f, lines, lg) {
   for (const mk of AF_ACTIVE_MARKETS) {
     const q = lines[mk]; if (!q) continue;
     /* LOCKED NOTE #198: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    const x = ids.map((id) => m[id + "|" + mk]).find((y) => y && y.fin), z = x && x.fin;
+    /* LOCKED NOTE #319: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const x = afNewestSaved(ids, mk), z = x && x.fin;
     if (!z || x.mv !== AF_MODEL_VERSION || x.mode !== mode || Number(x.line) !== Number(q.line) || now - Number(x.at) > AF_SAVED_MAX_AGE_MS) return null;
     /* LOCKED NOTE #140: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (Math.abs(Number(x.thr) - Number(effectiveEdge(L, mk))) > 1e-3 || (paused ? z.pick : /^LEAGUE (PAUSED|TRUST NOT LOADED)/.test(String(z.why || "")))) return null;
@@ -4908,7 +4917,8 @@ function afFinalOf(p) {
 const AF_TRUST_KEY = "AF_LEAGUE_TRUST_V1";
 let g_afTrust = (() => { try { const v = JSON.parse(localStorage.getItem(AF_TRUST_KEY) || "null"); return v && v.leagues && Date.now() - Number(v.fetchedAt || 0) < 6 * 3600000 ? v : null; } catch (_e) { return null; } })();
 let g_afTrustAt = 0, g_afTrustP = null, g_afTrustTries = 0, g_afTrustT = null;
-const afTrustKnown = () => !!(g_afTrust && g_afTrust.leagues && typeof g_afTrust.leagues === "object" && !Array.isArray(g_afTrust.leagues));
+/* LOCKED NOTE #327: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const afTrustKnown = () => !!(g_afTrust && g_afTrust.leagues && typeof g_afTrust.leagues === "object" && !Array.isArray(g_afTrust.leagues) && !(Date.now() - Number(g_afTrust.fetchedAt) > 6 * 3600000)); /* records older than six hours count as not loaded, also in a page that stays open */
 /* Design: while the league records are missing every pick is held as NO PLAY, so they are asked for again after half a minute, not after a quarter of an hour, and what was held is predicted again as soon as they are there. */
 function loadLeagueTrust(force) {
   if (g_afTrustP) return g_afTrustP;
@@ -6180,7 +6190,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     btn.addEventListener("click", open);
     modal.querySelector("#afLeagueClose").addEventListener("click", close);
     modal.addEventListener("click", function (e) { if (e.target === modal) close(); });
-    search.addEventListener("input", function () { render(search.value); measure(); });
+    search.addEventListener("input", function () { render(search.value); list.scrollTop = 0; measure(); });
     list.addEventListener("click", function (e) {
       var d = e.target.closest ? e.target.closest(".tto") : null; if (!d) return;
       if (sel.value !== d.dataset.v) { sel.value = d.dataset.v; sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -6192,10 +6202,13 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     az.addEventListener("touchstart", function (e) { var t = e.touches && e.touches[0]; if (t) { dragging = true; lastJ = ""; go(t.clientY); } }, { passive: true });
     az.addEventListener("touchmove", function (e) { var t = e.touches && e.touches[0]; if (t && dragging) go(t.clientY); }, { passive: true });
     az.addEventListener("touchend", function () { dragging = false; }, { passive: true });
+    /* LOCKED NOTE #328: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    az.addEventListener("touchcancel", function () { dragging = false; }, { passive: true });
     if (window.PointerEvent) {
       az.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") return; dragging = true; lastJ = ""; try { az.setPointerCapture(e.pointerId); } catch (_e) {} go(e.clientY); }, { passive: true });
       az.addEventListener("pointermove", function (e) { if (e.pointerType !== "touch" && dragging) go(e.clientY); }, { passive: true });
       az.addEventListener("pointerup", function () { dragging = false; }, { passive: true });
+      az.addEventListener("pointercancel", function () { dragging = false; }, { passive: true });
     }
     sel.addEventListener("change", label);
     var lastV = null; setInterval(function () { if (sel.value !== lastV) { lastV = sel.value; label(); } }, 700);
@@ -7045,6 +7058,8 @@ function afDiagnostic(stage, message, retryable, code) {
 }
 function setErr(g, msg, diagnostic) {
   g.status = "error"; g.err = String(msg || "failed").slice(0, 160); g.errorDetail = String(msg || "failed").slice(0, 1200);
+  /* LOCKED NOTE #321: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  g.marketResults = []; g.best = null; g.alts = [];
   g.diagnostic = diagnostic || afDiagnostic("autop-run", g.errorDetail, /timeout|network|HTTP (408|429|5\d\d)/i.test(g.errorDetail));
   g.at = Date.now();
 }
@@ -7144,7 +7159,7 @@ async function predictOneOnce(g, ready) {
     g.lineErr = message; g.err = message.slice(0, 160); g.errorDetail = message;
     g.diagnostic = afDiagnostic(marketState && marketState.stage || "sportybet-market-preflight", message, retryable,
       retryable ? "SPORTYBET_TRANSIENT" : (g.status === "noline" ? "NO_OPEN_TARGET_MARKET" : "SPORTYBET_PREFLIGHT_FAILED"));
-    g.at = Date.now(); g.prediction = null; delete g.projections; g.best = null; g.alts = []; return;
+    g.at = Date.now(); g.prediction = null; delete g.projections; g.marketResults = []; g.best = null; g.alts = []; return;
   }
 
   if (hasStarted(g)) { if (!ready) { g.status = "gone"; g.err = "Already started"; g.at = Date.now(); } return; }
@@ -7155,7 +7170,7 @@ async function predictOneOnce(g, ready) {
   if (!ready && !ctx.want) return;
   try { r = afPublishLegs(r, g, marketState, _ran); } catch (_pub) {}
   g.at = Date.now(); g.err = ""; g.errorDetail = ""; g.diagnostic = r.diagnostic || null; g.eventId = String(g.value);
-  if (r.status === "started") { g.status = "gone"; g.err = String(r.reason || "Already started").slice(0, 160); return; }
+  if (r.status === "started") { g.marketResults = []; g.best = null; g.alts = []; g.status = "gone"; g.err = String(r.reason || "Already started").slice(0, 160); return; }
   if (r.status === "noline" || r.status === "error") {
     var confirmedNoLines = r.status === "noline" && !/do not match/i.test(String(r.reason || ""));
     g.status = confirmedNoLines ? "noline" : "error";
@@ -7163,7 +7178,7 @@ async function predictOneOnce(g, ready) {
     g.lineErr = String(r.reason || "No verified active market line").slice(0, 1200);
     g.err = g.lineErr.slice(0, 160); g.errorDetail = g.lineErr;
     if (!g.diagnostic) g.diagnostic = afDiagnostic("sportybet-market-lookup", g.lineErr, !!r.retry, r.status === "noline" ? "NO_OPEN_TARGET_MARKET" : "SPORTYBET_LOOKUP_FAILED");
-    g.prediction = null; delete g.projections; g.best = null; g.alts = []; return;
+    g.prediction = null; delete g.projections; g.marketResults = []; g.best = null; g.alts = []; return;
   }
   g.lineErr = r.lineLookupError || "";
   var legs = Array.isArray(r.legs) ? r.legs : [];
@@ -7201,9 +7216,10 @@ async function predictOne(g, ready) {
 }
 /* Design: a chosen league fills the table by itself with what is ready: the background run's predictions and the open picks. Nothing is predicted here, and a game without
    anything ready waits for Predict without being shown as unfinished. */
+var fillTurn = 0; document.addEventListener("engine-mode", function () { fillTurn++; });
 async function fillReady() {
   if (!S || S.run.forgot || ctx.running || ctx.filling || !S.cfg.leagues.length || !$("apModal").classList.contains("open")) return 0;
-  ctx.filling = true; var dk = dayKeyOf(S.cfg.day), n = 0, had = {}, fillTag = engineRule.tag(), stop = function () { return ctx.running || S.run.forgot || dk !== dayKeyOf(S.cfg.day); };
+  ctx.filling = true; var dk = dayKeyOf(S.cfg.day), n = 0, had = {}, fillTag = engineRule.tag(), wish = function () { return [dayKeyOf(S.cfg.day), S.cfg.leagues.join(), engineRule.tag(), fillTurn].join("|"); }, asked = wish(), stop = function () { return ctx.running || S.run.forgot || dk !== dayKeyOf(S.cfg.day); };
   try {
     try { await Promise.race([pullSavedPredictions(false), sleep(4000)]); } catch (_p) {}
     Object.keys(S.games).forEach(function (k) { had[k] = 1; });
@@ -7220,6 +7236,8 @@ async function fillReady() {
   } finally { ctx.filling = false; if (S && S.run.forgot) S.games = {}; if (S) render(); }
   /* LOCKED NOTE #256: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (fillTag !== engineRule.tag() && S && !S.run.forgot) fillSoon(); /* the mode changed while filling: what it reset waits to be filled in the new mode */
+  /* LOCKED NOTE #329: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  else if (S && !S.run.forgot && asked !== wish()) fillSoon(); /* another day, other leagues or a mode that went there and back while filling: the new choice is filled too */
   return n;
 }
 function fillSoon() { fillReady().catch(function (e) { ctx.lastErr = String(e && e.message || e); }); }
@@ -7995,10 +8013,13 @@ function renderAllGames(dk, c) {
           if (predicted) return;
           var leg = results.filter(function (x) { return String(x && x.mk || x && x.marketKey || "").toLowerCase() === mk; })[0] || null;
           var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "CHECK FAILED" : g.status === "noline" ? "MARKET CLOSED" : g.status === "nodata" ? "NO MODEL DATA" : "NO PLAY";
+          var hidden = g.status === "play" && (g.alts || []).filter(function (x) { return String(x && (x.marketKey || x.mk) || "").toLowerCase() === mk; })[0];
           /* Design (owner's order of 23 Dec 2026): NO PLAY is not in the table; it stands under ☰, as in the other engines. */
           if (st === "NO PLAY" && ctx.fullView !== true) return;
           var reason = String(leg && (leg.no || leg.reason) || g.errorDetail || g.err || "");
           if (!leg && g.diagnostic) reason = String(g.diagnostic.stage || "failure") + " / " + String(g.diagnostic.code || "UNKNOWN") + ": " + String(g.diagnostic.message || reason);
+          /* LOCKED NOTE #322: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          if (hidden) { st = "HIDDEN BY YOUR GRADE"; reason = hidden.pick + ", grade " + (hidden.grade || "—"); }
           var line = leg && leg.line != null && isFinite(Number(leg.line)) ? afLineBoxValue(mk, leg.line) : (lines[mk] != null && isFinite(Number(lines[mk])) ? afLineBoxValue(mk, lines[mk]) : "—");
           var pickText = st;
           var gradeText = "—";
@@ -8295,7 +8316,11 @@ function bkLoad() {
     if (o && Array.isArray(o.codes)) BK.codes = o.codes.filter(function (c) { return c && typeof c === "object" && typeof c.code === "string" && c.code; }).slice(-BK_MAX).map(bkClean);
   } catch (_e) { BK.codes = []; }
 }
-function bkSave() { try { if (root.localStorage) root.localStorage.setItem(BK_KEY, JSON.stringify(BK)); } catch (_e) {} }
+/* a phone that is full cannot keep the codes: that is said above them */
+var codesLost = {};
+/* LOCKED NOTE #330: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function codesLostHtml() { return codesLost.bk || codesLost.rnd ? '<div class="apNote" style="color:#d92d2a">This phone could not save the codes (its storage is full or closed). Copy them now: they are gone after a reload.</div>' : ""; }
+function bkSave() { try { if (root.localStorage) root.localStorage.setItem(BK_KEY, JSON.stringify(BK)); codesLost.bk = false; } catch (_e) { codesLost.bk = true; } }
 /* out: the games that are not on the code, with the reason; moved: the legs whose line has moved. Both stay with the code, also after a reload. */
 function bkAdd(code, label, legs, batch, out, moved) {
   BK.codes.push({ code: String(code), ts: Date.now(), batch: batch || ("b" + Date.now() + "_" + (++bkBatchSeq)), label: String(label || "SportyBet booking code"), legs: Array.isArray(legs) ? legs : [], out: Array.isArray(out) ? out.slice(0, 50) : [], moved: Array.isArray(moved) ? moved.slice(0, 50) : [] });
@@ -8324,7 +8349,7 @@ function renderBookings() {
         + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
     });
   }
-  el.innerHTML = html;
+  el.innerHTML = codesLostHtml() + html;
 }
 var RND = { used: {}, codes: [], splitN: 8, randN: 8 }, RND_KEY = "AF_AP_RANDOM_V1", multiMode = "";
 function rndLoad() {
@@ -8341,7 +8366,7 @@ function rndLoad() {
     }
   } catch (_e) {}
 }
-function rndSave() { try { if (root.localStorage) root.localStorage.setItem(RND_KEY, JSON.stringify(RND)); } catch (_e) {} }
+function rndSave() { try { if (root.localStorage) root.localStorage.setItem(RND_KEY, JSON.stringify(RND)); codesLost.rnd = false; } catch (_e) { codesLost.rnd = true; } }
 function rndReset() { RND.used = {}; RND.codes = []; rndSave(); renderRand(); updateMultiHint(); }
 function multiKey() { return multiMode === "rand" ? "randN" : "splitN"; }
 /* LOCKED NOTE #314: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -8392,7 +8417,7 @@ function renderRand() {
       + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + '</div></details>' + movedHtmlOf(c.moved) + skipHtmlOf(c.out || [])
       + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
   }
-  el.innerHTML = html;
+  el.innerHTML = codesLostHtml() + html;
 }
 function multiBegin() {
   var out = $("apSplitOut"), btn = $("apMultiGo"); if (!out) return null;
@@ -8433,7 +8458,8 @@ async function runSplit() {
         okCodes++;
         bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function (v) { return legLine(v.game); }), batchId, skipped.slice(told), booked.moved); told = skipped.length;
       } catch (e) {
-        failed++; cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " games, " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
+        /* LOCKED NOTE #331: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        failed++; told = skipped.length; /* its games belong to this code, not to the next */ cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " games, " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
       }
       /* LOCKED NOTE #260: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + cards.join("") + skipHtmlOf(skipped);
@@ -8603,13 +8629,14 @@ function openPanel() { var m = $("apModal"); m.classList.add("open"); m.setAttri
 function closePanel() { var m = $("apModal"); m.classList.remove("open"); m.setAttribute("aria-hidden", "true"); render(); try { if (typeof renderTracker === "function") renderTracker(); } catch (e) {} }
 function clearAll() {  
     ctx.want = false; apIntentClear(); S.cfg = freshCfg(); S.run.active = false; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; ctx.lastErr = "";
-    rndReset(); var so0 = $("apSplitOut"); if (so0) so0.innerHTML = "";
+    var so0 = $("apSplitOut"); if (so0) so0.innerHTML = "";
     save(); render();
   }
 /* LOCKED NOTE #39: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function forgetAll() {
 
-    if (!root.confirm("Delete ALL saved predictions? The table is empty then, and stays empty until you tap Predict or choose leagues. Your selected leagues and settings stay. (Your tracker is not touched.)")) return;
+    /* LOCKED NOTE #332: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!root.confirm("Delete ALL saved predictions? The table is empty then, and stays empty until you tap Predict or choose leagues. Your selected leagues, settings and booking codes stay. (Your tracker is not touched.)")) return;
     ctx.want = false; apIntentClear();
     var keepCfg = JSON.parse(JSON.stringify(S.cfg));
     S.games = {}; S.run.discovered = {}; S.run.info = {}; S.run.available = {}; S.run.active = false;
@@ -8618,7 +8645,7 @@ function forgetAll() {
     S.cfg = keepCfg;
     ctx.tableSel = []; ctx.chkNote = ""; ctx.bookKey = ""; ctx.loadedKey = ""; ctx.check = null;
     var bo = $("apBookOut"); if (bo) bo.innerHTML = "";
-    rndReset(); var so1 = $("apSplitOut"); if (so1) so1.innerHTML = "";
+    var so1 = $("apSplitOut"); if (so1) so1.innerHTML = "";
     save(); render();
   }
 function bind() {
@@ -8710,10 +8737,12 @@ function bind() {
       az.addEventListener("touchstart", function (e) { var t = e.touches && e.touches[0]; if (t) { dragging = true; lastJ = ""; go(t.clientY); } }, { passive: true });
       az.addEventListener("touchmove", function (e) { var t = e.touches && e.touches[0]; if (t && dragging) go(t.clientY); }, { passive: true });
       az.addEventListener("touchend", function () { dragging = false; lastJ = ""; }, { passive: true });
+      az.addEventListener("touchcancel", function () { dragging = false; lastJ = ""; }, { passive: true });
       if (window.PointerEvent) {
         az.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") return; dragging = true; lastJ = ""; try { az.setPointerCapture(e.pointerId); } catch (_e) {} go(e.clientY); }, { passive: true });
         az.addEventListener("pointermove", function (e) { if (e.pointerType !== "touch" && dragging) go(e.clientY); }, { passive: true });
         az.addEventListener("pointerup", function () { dragging = false; lastJ = ""; }, { passive: true });
+        az.addEventListener("pointercancel", function () { dragging = false; lastJ = ""; }, { passive: true });
       }
     })();
     $("apLeagueAll").addEventListener("click", function () {
@@ -9534,6 +9563,8 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
         if (!p || p.lean) return;
         var k = keyOf(p), st = statusOf(p); cur[k] = st;
         if (!first && seen[k] === "pending" && /^(win|loss|push)$/.test(st)) show("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), P + "-settled-" + k);
+        /* LOCKED NOTE #333: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        else if (!first && /^(win|loss|push)$/.test(String(seen[k])) && /^(win|loss|push)$/.test(st) && seen[k] !== st && !/manual|^$/i.test(String(p.settledBy || p.settlementSource || ""))) show("settled", "Corrected: " + (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p) + " · the final score changed an early result", P + "-settled-" + k);
       });
       seen = cur;
     } catch (_e) {}
@@ -9695,7 +9726,8 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       var lgCount = {}, lgLabel = {};
       games.forEach(function (g) { lgCount[g.league] = (lgCount[g.league] || 0) + 1; lgLabel[g.league] = g.leagueLabel; });
       var lgs = Object.keys(lgCount).sort(function (a, b) { return String(lgLabel[a]).localeCompare(String(lgLabel[b])); });
-      var sel = Array.isArray(S.leagues) ? S.leagues.filter(function (x) { return lgCount[x]; }) : [];
+      /* LOCKED NOTE #334: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var sel = Array.isArray(S.leagues) ? S.leagues.slice() : []; /* a league you chose stays chosen on a day without its games */
       var useSel = sel.length > 0, selSet = new Set(sel), all = S.mode === "all";
       var shownGames = useSel ? games.filter(function (g) { return selSet.has(g.league); }) : games;
       var c = { win: 0, loss: 0, push: 0, pending: 0, void: 0 };
@@ -9714,9 +9746,10 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
       html += '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + c.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + c.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + c.pending + "</b></div></div>";
       html += '<div class="rv-sub">Today, ' + esc(dayLabel(Date.now())) + " · " + (all ? "all picks" : "main picks") + ": " + (hit == null ? "none settled yet" : hit + "% won of " + dec + " settled") + (c.push ? " · " + c.push + " push" : "") + (c.void ? " · " + c.void + " void" : "") +
         /* LOCKED NOTE #14: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]]) : sel.length + " leagues") : "") + "</div>";
+        " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]] || sel[0]) : sel.length + " leagues") : "") + "</div>";
       if (!shownGames.length) { body.innerHTML = html + '<div class="rv-empty">No tracked games today' + (useSel ? " in the selected leagues" : "") + ".</div>"; return; }
-      html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Grade</th></tr></thead><tbody>";
+      /* LOCKED NOTE #323: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Result</th></tr></thead><tbody>";
       shownGames.slice(0, S.shown).forEach(function (g, gi) {
         (all ? g.picks : g.picks.slice(0, 1)).forEach(function (p, i) {
           html += '<tr class="' + (i ? "rv-bk" : "rv-main") + '"><td>' + (i ? "Backup" : "#" + (gi + 1) + " " + esc(g.match) + (useSel && sel.length === 1 ? "" : '<span class="rv-lg">' + esc(g.leagueLabel) + "</span>")) + "</td><td>" + esc(p.pick) + (p.isLock ? ' <span class="lock">🔒</span>' : "") + "</td><td>" + esc(p.actual || "—") + "</td><td>" + badge(p.status) + "</td></tr>";

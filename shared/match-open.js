@@ -31,6 +31,8 @@
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment."); return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }

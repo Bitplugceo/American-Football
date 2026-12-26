@@ -1583,3 +1583,93 @@ Where: `shared/slip-book.js`
 Before: A pick on a .5 line can be booked on a whole line when the bookmaker has only whole lines, and the possible "money back" is then not counted.  
 Now: It is said that the money comes back when the game lands exactly on it, and the chance of that is shown as not known rather than as nothing.  
 Where: `shared/slip-book.js`
+
+**#317 Audit issue 328: the ratings after the PIN**  
+Before: After you enter the PIN the ratings can come a minute later, though the engine means to ask again after 5 seconds.  
+Now: They are asked for five seconds after the PIN, not a minute; while the PIN screen stands nothing is asked. The others fetch no such file at the start.  
+Where: `index.html`
+
+**#318 Audit issue 331: Run pressed while a game loads, and then another game and back**  
+Before: Press Run while a game loads, go to another game and back again quickly, and the run can start before the new numbers are there.  
+Now: That Run is over: press it again. It no longer starts before the new numbers are there. Ice hockey and basketball had this right already; football has no Run of this kind.  
+Where: `index.html`
+
+**#319 Audit issue 332: a game saved under two forms of its number**  
+Before: The same game can be saved under two forms of its number, and then the older prediction may be shown.  
+Now: The newest prediction is shown. The others save a game under one number.  
+Where: `index.html`
+
+**#320 Audit issue 334: the data quality of a tracked pick**  
+Before: For some tracked picks the DQ badge is not found, because the game number is saved in another form.  
+Now: It is found by every form of the number of its game. The others save a game under one number.  
+Where: `index.html`
+
+**#321 Audit issue 337: a new prediction that failed**  
+Before: When a new prediction fails, the old reasons and chances stay in the table as if they were of now.  
+Now: The old reasons and chances no longer stand in the table as if they were of now. The others keep no such list of all markets.  
+Where: `index.html`
+
+**#322 Audit issue 339: a pick that your grade setting hides**  
+Before: A pick you hide with the grade setting is called NO PLAY in the full view, though the engine did play it.  
+Now: The full view says so, with the pick, instead of NO PLAY. The others do not list the markets without a pick in the table.  
+Where: `index.html`
+
+**#323 Audit issue 342: the last column in Results**  
+Before: In Results the column is called "Grade" but it shows WON or LOST. The same in ALL FIVE engines.  
+Now: It is called Result: it shows WON or LOST, not the grade.  
+Where: `index.html`
+
+**#324 Audit issue 347: a late job that could not be started**  
+Before: When a late job can not be started, GitHub still shows green.  
+Now: The clock run turns red.  
+Where: `.github/workflows/clock.yml`
+
+**#325 Audit issue 349: the menus of the jobs**  
+Before: A typing mistake in the backtest menu does nothing and shows green, and a mistake in "dry" stores after all.  
+Now: What to run, and dry or write, are chosen from a list, so a typing mistake can not run nothing or store by accident. Football's jobs have no such menu; its look job only reads.  
+Where: `.github/workflows/backtest.yml`
+
+**#326 Audit issue 352: a tap on a match while the engine works on another one**  
+Before: Open a match from the slip while the engine is still busy: after 20 seconds it starts anyway, so two runs work at the same time.  
+Now: It is not opened beside that one: it says to try again. Football has no such page of one match.  
+Where: `shared/match-open.js`
+
+**#327 Audit issue 370: league records and minimum edges in a page that stays open**  
+Before: When the page stays open for many hours without reaching the server, old league records and minimum edges are used without end.  
+Now: Too old means not loaded, there too: six hours for the records, a day for the edges. Basketball, ice hockey and football work with settings that stay valid until newer ones come.  
+Where: `index.html`
+
+**#328 Audit issue 383: the league list: search and letters**  
+Before: The league picker keeps its old place when you search, so the first hits can be out of sight.  
+Now: A search begins at the top, and the letters let go when the phone takes the finger away.  
+Where: `index.html`
+
+**#329 Audit issue 389: another day or other leagues while the ready games are filled in**  
+Before: Change the day or the leagues while the ready matches are being filled in, and the new choice is not filled until you tap again.  
+Now: The new choice is filled too, also after a mode that went there and back. Basketball and football fill in another way.  
+Where: `index.html`
+
+**#330 Audit issue 397: booking codes that the phone can not save**  
+Before: When a booking code can not be saved because the phone is full, nothing is said, and the code is gone after a reload.  
+Now: It is said above them, so you can copy them. Football has no booking codes on the phone.  
+Where: `index.html`
+
+**#331 Audit issue 400: the games left out of a split code that failed**  
+Before: If the first split code fails, its left-out games are shown under the second code after a reload.  
+Now: They do not go under the next code. Football has no split.  
+Where: `index.html`
+
+**#332 Audit issue 410: forgetting the predictions, and clearing the slip**  
+Before: "Forget all predictions" also deletes your booking codes and the random codes, and the question before it does not say so.  
+Now: Your booking codes and random codes stay. They were deleted without a word. Football has no booking codes on the phone.  
+Where: `index.html`
+
+**#333 Audit issue 418: a result that was called too early**  
+Before: When a pick is first called won and the final score makes it lost, the phone is only told about the win.  
+Now: When the final score changes it, the phone is told. Your own corrections are not told.  
+Where: `index.html`
+
+**#334 Audit issue 421: the leagues you chose in Results**  
+Before: In Results: choose only ATP, and on a day without ATP it shows all leagues, as if you had chosen nothing.  
+Now: They stay chosen on a day without their games.  
+Where: `index.html`

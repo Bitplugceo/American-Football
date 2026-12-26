@@ -104,7 +104,7 @@ const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + 
 /* LOCKED NOTE #100: a settled pick shows the score of the game. */
 {
   const { scoreOf } = await import("../worker/settle.js");
-  const f = { h: { id: "30" }, hs: 27, as: 20, q: [[7, 3], [10, 7], [3, 7], [7, 3]] };
+  const f = { h: { id: "30" }, a: { id: "23" }, hs: 27, as: 20, q: [[7, 3], [10, 7], [3, 7], [7, 3]] };
   ok("LOCKED #100 full-time score from the picked team's side",
     scoreOf("ft", f, "30") === "27 - 20" && scoreOf("ft", f, "23") === "20 - 27");
   ok("LOCKED #100 first-half score adds the first two quarters",
@@ -135,7 +135,7 @@ const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + 
 {
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const trustSeg = html.slice(html.indexOf("const AF_TRUST_KEY"), html.indexOf("function leagueTrustHtml"));
-  const savedSeg = html.slice(html.indexOf("function afSavedRowsFor"), html.indexOf("function afFinalOf"));
+  const savedSeg = html.slice(html.indexOf("function afNewestSaved"), html.indexOf("function afFinalOf"));
   let fetches = 0;
   const saved = {};
   const cx = vm.createContext({ console, localStorage: { getItem: () => null, setItem: () => {} },
