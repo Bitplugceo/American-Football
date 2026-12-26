@@ -1673,3 +1673,73 @@ Where: `index.html`
 Before: In Results: choose only ATP, and on a day without ATP it shows all leagues, as if you had chosen nothing.  
 Now: They stay chosen on a day without their games.  
 Where: `index.html`
+
+**#335 Audit issue 428: a second Military Raid while a slow part of the first still runs**  
+Before: Military Raid can be started a second time while a slow part of the first is still running.  
+Now: It does not start: the message says that the raid is still in progress. A part that hangs lets go after a minute.  
+Where: `shared/raid.js`
+
+**#336 Audit issue 429: Military Raid and a phone that thinks it is offline**  
+Before: Military Raid says FAILED when the phone thinks it is offline, though the server did answer.  
+Now: A raid that got its answers says COMPLETE, whatever the phone thinks of its connection.  
+Where: `shared/raid.js`
+
+**#337 Audit issue 436: a deleted pick of a match that was moved over midnight**  
+Before: When a match moves over midnight, a settled copy of a pick can win from your later deletion, so the pick comes back.  
+Now: The deletion wins from a settled copy in the other file; only a pick brought back later stays. Basketball and ice hockey keep their picks in one list, without day files.  
+Where: `worker/picks.js`
+
+**#338 Audit issue 437: an older copy of a pick from a phone that was offline**  
+Before: An older copy of a pick from another phone can replace the newer one (chance, grade), as long as its line did not move.  
+Now: It changes nothing any more; only a result you typed in counts from it. A phone whose clock is ahead no longer blocks later moves. American football and baseball kept the first copy already, only the clock was open there. The others keep what was made first.  
+Where: `worker/picks.js`
+
+**#339 Audit issue 478: a league with exactly 55%**  
+Before: A league with exactly 55% (11 of 20) does not pass its probation, because of a rounding fault in the 15th digit. Your rule is "at or above 55%".  
+Now: It passes its probation: at or above 55% is good enough, and a rounding fault in the fifteenth digit no longer counts. Basketball and ice hockey compare the share itself with a limit that 20 picks can not hit exactly; football judges by value, not by a share.  
+Where: `worker/league-trust.js`
+
+**#340 Audit issue 516: the price in the money check**  
+Before: The money check can use the price of a closed line that nobody could bet on. The predictions do not use it.  
+Now: A closed line has no price: the next one that was really open is taken. Football takes its price from the pick itself.  
+Where: `tools/money-core.mjs`
+
+**#341 Audit issue 517: the two halves of a Cloudbet record**  
+Before: When two halves of a Cloudbet history are joined in the wrong order, the older half is thrown away.  
+Now: They are joined in the right order, whichever comes first, so the older half is kept. Basketball has no such file. Football's file is a locked input: that waits for the owner.  
+Where: `tools/lines-core.mjs`
+
+**#342 Audit issue 522: the good last looks in the recorder's report**  
+Before: A figure in the recorder's report counts a look after the start as a good last look.  
+Now: A look after the start is not counted as one. Basketball has no such report. Football's file is a locked input: that waits for the owner.  
+Where: `tools/lines-core.mjs`
+
+**#343 Audit issue 528: the picks of the background run**  
+Before: When a phone's older picks were still waiting, the background run can wrongly say that nothing was saved.  
+Now: Only those of this run count when it says whether they were saved. Ice hockey and basketball count by the answer of the server; football works on the server itself.  
+Where: `tools/shadow-run.js`
+
+**#344 Audit issue 529: a background run that could choose no match**  
+Before: When the background run can choose no match at all, it ends green.  
+Now: It ends red. Basketball counts these as errors already; football works on the server itself.  
+Where: `tools/shadow-run.js`
+
+**#345 Audit issue 541: two pushes shortly after each other**  
+Before: Two pushes shortly after each other can end with the older version live. Only ice hockey is protected.  
+Now: One deploy at a time, so the older one never ends last. Ice hockey had this right already.  
+Where: `.github/workflows/deploy-af-worker.yml`
+
+**#346 Audit issue 542: the tests before a deploy**  
+Before: The deploy waits for 15 of the tests, not for all.  
+Now: Every test that needs no browser runs first; one that fails stops the deploy. Basketball had this right already.  
+Where: `.github/workflows/deploy-af-worker.yml`
+
+**#347 Audit issue 543: a key that you delete on GitHub**  
+Before: When you delete the PIN or the Cloudbet key on GitHub, the old one keeps working on the server. Only basketball and ice hockey also clear it.  
+Now: The Cloudbet key leaves the server at the next deploy too. A PIN given earlier stays on, so the engine is never open by accident, and the message now says so.  
+Where: `.github/workflows/deploy-af-worker.yml`
+
+**#348 Audit issue 548: jobs on GitHub that hang**  
+Before: Several GitHub jobs have no time limit; one that hangs runs for up to 6 hours.  
+Now: Every job and every question to a server has a time limit.  
+Where: `.github/workflows/deploy-af-worker.yml`

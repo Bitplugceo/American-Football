@@ -34,7 +34,8 @@ export function cleanPick(p) {
 }
 /* Design: a pick moves with the bookmaker's line until the game starts, or is NO PLAY. open: the first line, off: NO PLAY now, offLine: the line it was taken off at */
 function movedOf(p, line) {
-  const n = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null), at = n(p.movedAt); if (!(at > 0)) return {};
+  /* LOCKED NOTE #338: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const n = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null), said = n(p.movedAt), at = said > Date.now() + 60e3 && said < Number(p.eventDate) ? Date.now() : said /* a phone whose clock is ahead */; if (!(at > 0)) return {};
   return Object.assign({ moved: at, open: n(p.openLine) === null ? line : n(p.openLine) }, p.nowOff === true ? { off: true, offLine: n(p.nowLine) } : {});
 }
 const sameBet = (a, b) => a && b && a.eventId === b.eventId && a.marketKey === b.marketKey && a.side === b.side && Number(a.line) === Number(b.line);
@@ -72,9 +73,9 @@ export async function picksPost(request, env) {
       rows.forEach((c) => {
         const ex = doc.rows[c.sig];
         /* LOCKED NOTE #112: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        if (ex && ex.status === "deleted") { if (!(c.back > Number(ex.del)) && (c.p.src === "shadow" || !(Number(c.p.created) > Number(ex.del)))) { kept++; return; } doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; return; }
+        if (ex && ex.status === "deleted") { if (!(c.back > Number(ex.del)) && (c.p.src === "shadow" || !(Number(c.p.created) > Number(ex.del)))) { kept++; return; } doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, ...(c.back ? { back: c.back } : {}) }; byHand(doc.rows[c.sig], c); added++; return; }
         if (byHand(ex, c)) { updated++; return; }
-        if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p }; byHand(doc.rows[c.sig], c); added++; }
+        if (!ex) { doc.rows[c.sig] = { sig: c.sig, status: "pending", actual: null, settled: 0, at: Date.now(), p: c.p, ...(c.back ? { back: c.back } : {}) }; byHand(doc.rows[c.sig], c); added++; }
         /* the newest move counts, and only one made before the start; it keeps its name, its birth and who made it */
         else if ((Number(ex.p.moved) || 0) !== (Number(c.p.moved) || 0)) {
           if (ex.status === "pending" && c.p.side === ex.p.side && Number(c.p.moved) > (Number(ex.p.moved) || 0) && c.p.moved < Number(ex.p.eventDate)) { doc.rows[c.sig] = Object.assign(ex, { at: Date.now(), p: Object.assign({}, c.p, { created: ex.p.created, eventDate: ex.p.eventDate, src: ex.p.src || c.p.src }) }); updated++; } else kept++;
@@ -90,8 +91,10 @@ export async function picksPost(request, env) {
   if (byDay.size) await update(env, "picks/users.json", { users: {} }, (u) => { u.users = u.users || {}; u.users[user] = Date.now(); return u; });
   return { status: 200, body: { ok: true, added, updated, kept, refused: bad } };
 }
-/* Design: a game moved to another day leaves its pick in two files. A result counts first, then a deletion, then the newest move, then the time of storing */
-export const newerPick = (a, b) => ((Number(a.settled) > 0) - (Number(b.settled) > 0) || (Number(a.del) > 0) - (Number(b.del) > 0) || (Number(a.p && a.p.moved) || 0) - (Number(b.p && b.p.moved) || 0) || (Number(a.at) || 0) - (Number(b.at) || 0)) >= 0;
+/* Design: a game moved to another day leaves its pick in two files. A deletion counts first, unless the pick was brought back after it; then a result, then the newest move, then the time of storing */
+/* LOCKED NOTE #337: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const goneNow = (x, y) => Number(x.del) > 0 && !(Number(y.del) >= Number(x.del)) && !(!y.del && Math.max(Number(y.back) || 0, Number(y.p && y.p.created) || 0) > Number(x.del));
+export const newerPick = (a, b) => (goneNow(a, b) - goneNow(b, a) || (Number(b.del) > 0) - (Number(a.del) > 0) || (Number(a.settled) > 0) - (Number(b.settled) > 0) || (Number(a.p && a.p.moved) || 0) - (Number(b.p && b.p.moved) || 0) || (Number(a.at) || 0) - (Number(b.at) || 0)) >= 0;
 const newestOf = (docs) => { const out = new Map(); docs.forEach((doc) => Object.entries(doc && doc.rows || {}).forEach(([sig, r]) => { const ex = out.get(sig); if (!ex || newerPick(r, ex)) out.set(sig, r); })); return out; };
 export async function picksGet(request, url, env) {
   const user = await userOf(request), now = Date.now();

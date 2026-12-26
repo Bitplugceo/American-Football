@@ -33,8 +33,8 @@
   }
   function wait(ms) { return new Promise(function (f) { setTimeout(f, ms); }); }
   async function run(cfg) {
-    if (busy) { cfg.log("duplicate_tap_ignored", {}); return null; }
-    busy = true; watch(); var n = net = { ok: 0, bad: 0 }, t0 = Date.now(), early = true, rep = { settled: 0, late: [], errors: [], ms: {}, did: {} };
+    if (busy) { cfg.log("duplicate_tap_ignored", {}); if (!net) { say("RAID IN PROGRESS ⚡️", "#ffcf73"); clear = setTimeout(function () { say("", ""); }, SHOW); } return null; }
+    busy = true; watch(); var n = net = { ok: 0, bad: 0 }, t0 = Date.now(), early = true, tail = null, rep = { settled: 0, late: [], errors: [], ms: {}, did: {} };
     var step = async function (one) {
       var at = Date.now();
       try { var got = await one[1](); if (got !== undefined && got !== null && typeof got !== "object") rep.did[one[0]] = got; }
@@ -48,18 +48,20 @@
       var firsts = (async function () { for (var i = 0; i < cfg.first.length; i++) await step(cfg.first[i]); })(); await Promise.race([firsts, wait(LIMIT)]); firsts.then(function () { early = false; });
       var all = Promise.all(cfg.jobs.map(function (j) { return step(j).then(function () { open = open.filter(function (x) { return x !== j[0]; }); }); }));
       await Promise.race([all, wait(LIMIT)]); rep.late = open.slice(); if (early) cfg.first.some(function (f) { return rep.ms[f[0]] === undefined && rep.late.unshift(f[0]); }); var late = rep.late.length > 0; if (late) cfg.log("stage_timeout", { stages: rep.late.slice() });
-      var done = finish(); if (late) { Promise.all([all, firsts]).then(function () { return done; }).then(finish).then(function () { cfg.log("late_stages_done", { stages: rep.late, ms: Date.now() - t0 }); }, function () {}); }
+      var done = finish(); if (late) { tail = Promise.all([all, firsts]).then(function () { return done; }).then(finish).then(function () { cfg.log("late_stages_done", { stages: rep.late, ms: Date.now() - t0 }); }, function () {}); }
       await done; var now = new Set(cfg.open()); rep.settled = before.filter(function (k) { return !now.has(k); }).length; rep.open = now.size; rep.net = { ok: n.ok, bad: n.bad }; rep.took = Date.now() - t0;
-      var dead = navigator.onLine === false || !n.ok && (n.bad > 0 || rep.late.length > 0);
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var dead = !n.ok && (navigator.onLine === false || n.bad > 0 || rep.late.length > 0); /* an answer that came counts, whatever the phone thinks of its connection */
       cfg.log(dead ? "raid_failed" : "raid_complete", Object.assign({ summary: (dead ? "Military Raid failed: the network did not answer" : "Military Raid complete") + ". " + rep.settled + " pick(s) settled, " + rep.open + " still open, " + rep.took + " ms" + (rep.late.length ? ", still running: " + rep.late.join(", ") : "") + "." }, rep));
       if (dead) say("RAID FAILED ⚠️", "#ff6b6b"); else if (rep.errors.length || rep.late.length) say("RAID DONE (warnings) ⚡️", "#ffcf73"); else say("RAID COMPLETE ⚡️", "#4ade80");
       (cfg.after || []).forEach(function (a) { step(a); });
       return rep;
     } catch (fatal) { cfg.log("raid_fatal", { error: String(fatal && fatal.message || fatal) }); say("RAID FAILED ⚠️", "#ff6b6b"); return null; }
     finally {
-      /* a first repair that still runs keeps the raid busy, so a second one cannot start on top of it; one that hangs lets go after a minute */
+      /* a part that still runs keeps the raid busy, so a second one cannot start on top of it; one that hangs lets go after a minute */
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (early && firsts) Promise.race([firsts, wait(60000)]).then(function () { busy = false; }); else busy = false;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (tail || early && firsts) Promise.race([tail || firsts, wait(60000)]).then(function () { busy = false; }); else busy = false;
       net = null; clear = setTimeout(function () { say("", ""); }, SHOW); }
   }
   /* fn for every item, at most `max` at the same time */

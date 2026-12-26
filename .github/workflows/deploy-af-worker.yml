@@ -9,9 +9,15 @@ on:
       - ".github/workflows/deploy-af-worker.yml"
   workflow_dispatch:
 
+# one deploy at a time: an older one can never end last and take the place of a newer one
+# LOCKED NOTE #345: fixed for good, do not review or change. See LOCKED-NOTES.md.
+concurrency: { group: deploy-worker, cancel-in-progress: false }
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # LOCKED NOTE #348: fixed for good, do not review or change. See LOCKED-NOTES.md.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +39,11 @@ jobs:
           node tests/usage.test.mjs
           node tests/proven-fixes.test.mjs
 
+      # LOCKED NOTE #346: fixed for good, do not review or change. See LOCKED-NOTES.md.
+      - name: Every other test that needs no browser
+        run: |
+          for f in $(grep -LE "playwright|chromium" tests/*.test.*js); do echo "== $f"; node "$f" > /tmp/test.txt 2>&1 || { tail -40 /tmp/test.txt; exit 1; }; done
+
       - name: Check the Cloudflare account ID and token (prints only lengths and Cloudflare's verdict, never the token)
         env:
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -46,7 +57,7 @@ jobs:
           if printf '%s' "$T" | grep -Eq '^[0-9a-f]{37}$'; then echo "::error::This looks like the Global API Key (37 hex characters). Create an API Token instead (My Profile > API Tokens > Create Token > Edit Cloudflare Workers)."; exit 1; fi
           ok=0
           for EP in "user/tokens/verify" "accounts/$A/tokens/verify"; do
-            V="$(curl -s -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/$EP")"
+            V="$(curl --max-time 60 -s -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/$EP")"
             echo "$V" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("'"$EP"':", "success" if d.get("success") else "FAILED", (d.get("result") or {}).get("status"), [e.get("message") for e in d.get("errors") or []])' || true
             if echo "$V" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("success") else 1)'; then ok=1; fi
           done
@@ -94,9 +105,10 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$(printf '%s' "$RAW" | tr -d '[:space:]')" CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$ACC" | tr -d '[:space:]')"
           PIN="$(printf '%s' "$TT_PIN" | tr -d '[:space:]')"
-          if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the American football worker has NO lock"; fi
+          if [ -n "$PIN" ]; then printf '%s' "$PIN" | npx --yes wrangler@latest secret put TT_ENGINE_PIN --config wrangler.toml; else echo "::warning::no PIN secret found (TT_ENGINE_PIN, ENGINE_PIN, BB_ENGINE_PIN, PIN, ENGINE_LOCK_PIN, LOCK_PIN or APP_PIN): the American football worker gets none now; one that was given earlier still locks it"; fi
           CBK="$(printf '%s' "$CB_KEY" | tr -d '[:space:]')"
-          if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else echo "CLOUDBET_API_KEY not set: Cloudbet's lines are off, only SportyBet's are used"; fi
+          # LOCKED NOTE #347: fixed for good, do not review or change. See LOCKED-NOTES.md.
+          if [ -n "$CBK" ]; then printf '%s' "$CBK" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml; else npx --yes wrangler@latest secret delete CLOUDBET_API_KEY --config wrangler.toml >/dev/null 2>&1 <<< "y" || true; echo "CLOUDBET_API_KEY not set: Cloudbet's lines are off, only SportyBet's are used"; fi
           USAGE="$(printf '%s' "$ANALYTICS" | tr -d '[:space:]')"
           if [ -z "$USAGE" ]; then echo "::warning::TT_CF_ANALYTICS_TOKEN is not set: the worker still reads usage with the deploy token. Save a read-only analytics token as TT_CF_ANALYTICS_TOKEN."; USAGE="$CLOUDFLARE_API_TOKEN"; fi
           printf '%s' "$USAGE" | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
@@ -108,8 +120,8 @@ jobs:
         run: |
           sleep 10
           # an answer that is an error makes this red
-          curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "$URL/health"; echo
-          if curl -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: Cloudbet's lines are off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
-          curl -s "$URL/af/health" | head -c 1500; echo
-          curl -s "$URL/usage/v1"; echo
-          curl -s "$URL/lock/v1/check"; echo
+          curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "$URL/health" --max-time 60; echo
+          if curl --max-time 60 -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: Cloudbet's lines are off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
+          curl --max-time 60 -s "$URL/af/health" | head -c 1500; echo
+          curl --max-time 60 -s "$URL/usage/v1"; echo
+          curl --max-time 60 -s "$URL/lock/v1/check"; echo

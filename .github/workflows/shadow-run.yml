@@ -41,7 +41,7 @@ jobs:
         run: |
           P="$(printf '%s' "$PIN" | tr -d '[:space:]')"
           if [ -z "$P" ]; then echo "::warning::no PIN secret: the locked worker will refuse the run"; exit 0; fi
-          J="$(printf '{"pin":"%s"}' "$P" | curl -s -X POST -H 'Content-Type: text/plain' --data-binary @- "$URL/lock/v1/unlock")"
+          J="$(printf '{"pin":"%s"}' "$P" | curl --max-time 60 -s -X POST -H 'Content-Type: text/plain' --data-binary @- "$URL/lock/v1/unlock")"
           T="$(printf '%s' "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true)"
           if [ -n "$T" ]; then echo "::add-mask::$T"; echo "ENGINE_LOCK_TOKEN=$T" >> "$GITHUB_ENV"; echo "unlocked for this run"; else echo "::warning::could not unlock the worker: $(printf '%s' "$J" | head -c 160)"; fi
       - name: Check today's Cloudflare usage
@@ -49,7 +49,7 @@ jobs:
         env:
           URL: https://thebetceo-tabletennis.dianatiaseca06.workers.dev
         run: |
-          J="$(curl -s "$URL/usage/v1?lk=${ENGINE_LOCK_TOKEN:-}" || true)"
+          J="$(curl --max-time 60 -s "$URL/usage/v1?lk=${ENGINE_LOCK_TOKEN:-}" || true)"
           U="$(printf '%s' "$J" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(int(d["used"]) if d.get("ok") else "")' 2>/dev/null || true)"
           if [ -z "$U" ]; then echo "usage unreadable: run allowed"; exit 0; fi
           echo "American football account requests today: $U of 100,000 (background stops at 90,000)"

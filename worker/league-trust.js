@@ -13,7 +13,8 @@ export function wilson(w, n, z) {
 }
 function tally(rows) {
   const n = rows.length, w = rows.filter((x) => x.win).length, m = R.MIN_WIN_RATE;
-  return { n, w, hit: n ? w / n : 0, score: w * (1 - m) / m - (n - w), be: m };
+  /* LOCKED NOTE #339: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return { n, w, hit: n ? w / n : 0, score: Math.round((w * (1 - m) / m - (n - w)) * 1e9) / 1e9 /* 11 of 20 is exactly 55%, not a hair under it */, be: m };
 }
 export function leagueStats(plays) {
   const s = tally(plays), [lo, hi] = wilson(s.w, s.n);

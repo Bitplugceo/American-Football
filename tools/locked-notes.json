@@ -3196,7 +3196,7 @@
   "now": "It is named in the report, and no second raid starts on top of it.",
   "file": "shared/raid.js",
   "has": [
-   "if (early && firsts) Promise.race([firsts, wait(60000)])"
+   "if (tail || early && firsts) Promise.race([tail || firsts, wait(60000)])"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -3670,6 +3670,160 @@
   "file": "index.html",
   "has": [
    "S.leagues.slice() : []; /* a league you chose stays chosen"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 335,
+  "title": "Audit issue 428: a second Military Raid while a slow part of the first still runs",
+  "was": "Military Raid can be started a second time while a slow part of the first is still running.",
+  "now": "It does not start: the message says that the raid is still in progress. A part that hangs lets go after a minute.",
+  "file": "shared/raid.js",
+  "has": [
+   "if (tail || early && firsts)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 336,
+  "title": "Audit issue 429: Military Raid and a phone that thinks it is offline",
+  "was": "Military Raid says FAILED when the phone thinks it is offline, though the server did answer.",
+  "now": "A raid that got its answers says COMPLETE, whatever the phone thinks of its connection.",
+  "file": "shared/raid.js",
+  "has": [
+   "var dead = !n.ok && (navigator.onLine === false"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 337,
+  "title": "Audit issue 436: a deleted pick of a match that was moved over midnight",
+  "was": "When a match moves over midnight, a settled copy of a pick can win from your later deletion, so the pick comes back.",
+  "now": "The deletion wins from a settled copy in the other file; only a pick brought back later stays. Basketball and ice hockey keep their picks in one list, without day files.",
+  "file": "worker/picks.js",
+  "has": [
+   "const goneNow = (x, y) =>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 338,
+  "title": "Audit issue 437: an older copy of a pick from a phone that was offline",
+  "was": "An older copy of a pick from another phone can replace the newer one (chance, grade), as long as its line did not move.",
+  "now": "It changes nothing any more; only a result you typed in counts from it. A phone whose clock is ahead no longer blocks later moves. American football and baseball kept the first copy already, only the clock was open there. The others keep what was made first.",
+  "file": "worker/picks.js",
+  "has": [
+   "said < Number(p.eventDate) ? Date.now() : said"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 339,
+  "title": "Audit issue 478: a league with exactly 55%",
+  "was": "A league with exactly 55% (11 of 20) does not pass its probation, because of a rounding fault in the 15th digit. Your rule is \"at or above 55%\".",
+  "now": "It passes its probation: at or above 55% is good enough, and a rounding fault in the fifteenth digit no longer counts. Basketball and ice hockey compare the share itself with a limit that 20 picks can not hit exactly; football judges by value, not by a share.",
+  "file": "worker/league-trust.js",
+  "has": [
+   "11 of 20 is exactly 55%, not a hair under it"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 340,
+  "title": "Audit issue 516: the price in the money check",
+  "was": "The money check can use the price of a closed line that nobody could bet on. The predictions do not use it.",
+  "now": "A closed line has no price: the next one that was really open is taken. Football takes its price from the pick itself.",
+  "file": "tools/money-core.mjs",
+  "has": [
+   "v.length > 4 && !(v[2] & 6)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 341,
+  "title": "Audit issue 517: the two halves of a Cloudbet record",
+  "was": "When two halves of a Cloudbet history are joined in the wrong order, the older half is thrown away.",
+  "now": "They are joined in the right order, whichever comes first, so the older half is kept. Basketball has no such file. Football's file is a locked input: that waits for the owner.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "to.cb = goOn(book, to.cb);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 342,
+  "title": "Audit issue 522: the good last looks in the recorder's report",
+  "was": "A figure in the recorder's report counts a look after the start as a good last look.",
+  "now": "A look after the start is not counted as one. Basketball has no such report. Football's file is a locked input: that waits for the owner.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "g.t >= g[k].last && g.t - g[k].last <= CLOSE_WITHIN_MS"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 343,
+  "title": "Audit issue 528: the picks of the background run",
+  "was": "When a phone's older picks were still waiting, the background run can wrongly say that nothing was saved.",
+  "now": "Only those of this run count when it says whether they were saved. Ice hockey and basketball count by the answer of the server; football works on the server itself.",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "Number(p.createdAt) >= performance.timeOrigin"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 344,
+  "title": "Audit issue 529: a background run that could choose no match",
+  "was": "When the background run can choose no match at all, it ends green.",
+  "now": "It ends red. Basketball counts these as errors already; football works on the server itself.",
+  "file": "tools/shadow-run.js",
+  "has": [
+   "x.error || /^fixture /.test(x.skipped"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 345,
+  "title": "Audit issue 541: two pushes shortly after each other",
+  "was": "Two pushes shortly after each other can end with the older version live. Only ice hockey is protected.",
+  "now": "One deploy at a time, so the older one never ends last. Ice hockey had this right already.",
+  "file": ".github/workflows/deploy-af-worker.yml",
+  "has": [
+   "concurrency: { group: deploy-worker, cancel-in-progress: false }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 346,
+  "title": "Audit issue 542: the tests before a deploy",
+  "was": "The deploy waits for 15 of the tests, not for all.",
+  "now": "Every test that needs no browser runs first; one that fails stops the deploy. Basketball had this right already.",
+  "file": ".github/workflows/deploy-af-worker.yml",
+  "has": [
+   "- name: Every other test that needs no browser"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 347,
+  "title": "Audit issue 543: a key that you delete on GitHub",
+  "was": "When you delete the PIN or the Cloudbet key on GitHub, the old one keeps working on the server. Only basketball and ice hockey also clear it.",
+  "now": "The Cloudbet key leaves the server at the next deploy too. A PIN given earlier stays on, so the engine is never open by accident, and the message now says so.",
+  "file": ".github/workflows/deploy-af-worker.yml",
+  "has": [
+   "secret delete CLOUDBET_API_KEY"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 348,
+  "title": "Audit issue 548: jobs on GitHub that hang",
+  "was": "Several GitHub jobs have no time limit; one that hangs runs for up to 6 hours.",
+  "now": "Every job and every question to a server has a time limit.",
+  "file": ".github/workflows/deploy-af-worker.yml",
+  "has": [
+   "timeout-minutes: 45"
   ],
   "test": "tests/list-fixes.test.mjs"
  }
