@@ -1235,6 +1235,8 @@
     name="viewport"
     content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
   />
+<!-- LOCKED NOTE #278: fixed for good, do not review or change. See LOCKED-NOTES.md. -->
+<link rel="manifest" href="manifest.json" />
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261219" />
 <link rel="icon" type="image/png" sizes="192x192" href="icons/app-192.png?v=20261219" />
 
@@ -9174,22 +9176,23 @@ body.tracker-open { background-color: var(--panel) !important; min-height: calc(
   function save(pos) { try { localStorage.setItem(KEY, JSON.stringify({ x: pos.x, y: pos.y })); } catch (_e) {} }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function refreshToNewest(btn) {
-    btn.disabled = true; btn.classList.add("fabSpin"); var got = true;
+    btn.disabled = true; btn.classList.add("fabSpin"); var got = false, full = false; /* LOCKED NOTE #277: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     try {
       var sw = navigator.serviceWorker, ctl = sw && sw.controller;
       if (ctl) {
         await Promise.race([new Promise(function (res) {
-          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); got = e.data.ok !== false; res(); } };
+          var on = function (e) { if (e && e.data && e.data.type === "APP_REFRESHED") { sw.removeEventListener("message", on); got = e.data.ok !== false; full = e.data.full === true; res(); } };
           sw.addEventListener("message", on);
           try { ctl.postMessage({ type: "APP_REFRESH" }); } catch (_p) { res(); }
         }), wait(20000)]);
       } else {
-        try { await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); } catch (_f) { got = false; }
+        try { var r = await Promise.race([fetch(location.pathname, { cache: "reload", credentials: "same-origin" }), wait(8000)]); got = !!(r && r.ok); } catch (_f) { got = false; }
       }
       var reg = sw && sw.getRegistration ? await sw.getRegistration() : null;
       if (reg) { try { await Promise.race([reg.update(), wait(5000)]); } catch (_u) {} var w = reg.waiting || reg.installing; if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (_s) {} await wait(1500); } }
     } catch (_e) {}
     /* Design: without a connection nothing was fetched, and that is said instead of loading the old copy again without a word */
+    if (full) { btn.disabled = false; btn.classList.remove("fabSpin"); alert("The phone is full: the newest version could not be saved. Free some space and try again."); return; }
     if (!got) { btn.disabled = false; btn.classList.remove("fabSpin"); alert("No connection: the newest version could not be fetched. You stay on the saved version."); return; }
     location.reload();
   }
@@ -9900,6 +9903,31 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   var HIDDEN_MS = 60000, RELOAD_GUARD_MS = 120000, CHECK_GAP_MS = 30000;
   var standalone = false;
   try { standalone = !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; } catch (_e) {}
+  /* LOCKED NOTE #275: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* Design: the page never loads itself again under the owner's hands: not while a run or a save is busy, not while typing, and not within ten
+     minutes after a tap or a choice (the chosen league and match would be gone). Then a small button offers the new version. */
+  var TOUCH_MS = 600000, touchedAt = 0;
+  function touched(e) {
+    try { if (e.isTrusted === false || (e.target && e.target.closest && e.target.closest("#engineLockOverlay, #tbcUpdateBtn"))) return; } catch (_e) {}
+    touchedAt = Date.now();
+  }
+  ["click", "change", "input"].forEach(function (t) { document.addEventListener(t, touched, true); });
+  function busy() {
+    try { if (window.__engineRunInProgress) return true; } catch (_e) {}
+    try { if (g_manualSettleInFlight) return true; } catch (_e) {}
+    try { if (g_trackerSaveInFlight) return true; } catch (_e) {}
+    return false;
+  }
+  function held() { return typing() || busy() || (touchedAt > 0 && Date.now() - touchedAt < TOUCH_MS); }
+  function offer() {
+    try {
+      if (document.getElementById("tbcUpdateBtn") || !document.body) return;
+      var b = document.createElement("button"); b.id = "tbcUpdateBtn"; b.type = "button"; b.textContent = "New version ready, tap to load";
+      b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom, 0px));z-index:99998;background:#d4af37;color:#111;border:none;padding:9px 14px;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.35)";
+      b.onclick = function () { window.location.reload(); };
+      document.body.appendChild(b);
+    } catch (_e) {}
+  }
   var hiddenAt = 0, lastCheck = 0, checking = false, pendingReload = false;
   function typing() {
     try {
@@ -9908,10 +9936,10 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     } catch (_e) { return false; }
   }
   function reloadOnce() {
-    if (typing()) { pendingReload = true; return false; }
+    if (held()) { pendingReload = true; offer(); return false; }
     try {
       var last = Number(sessionStorage.getItem("tbc-auto-reload-at") || 0);
-      if (Date.now() - last < RELOAD_GUARD_MS) return false;
+      if (Date.now() - last < RELOAD_GUARD_MS) { pendingReload = true; offer(); return false; }
       sessionStorage.setItem("tbc-auto-reload-at", String(Date.now()));
     } catch (_e) {}
     window.location.reload();
@@ -9955,7 +9983,7 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
     }).catch(function () { return false; }) : Promise.resolve(false);
     return Promise.all([askWorker(), update]).then(function (r) {
       checking = false;
-      var changed = !!((r[0] && r[0].changed) || r[1]);
+      var changed = !!(r[0] && r[0].changed); /* only another page counts, not another background program */
       if (changed) return reloadOnce();
       try { document.dispatchEvent(new window.CustomEvent("tbc-foreground-refresh", { detail: { reason: reason, standalone: standalone } })); } catch (_e) {}
       if (typeof window.__tbcForegroundData === "function") { try { window.__tbcForegroundData(); } catch (_e) {} }
@@ -9970,13 +9998,13 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
   } catch (_e) {}
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
-    if (document.visibilityState === "visible" && hiddenAt && Date.now() - hiddenAt >= HIDDEN_MS) check("foreground");
+    if (document.visibilityState === "visible" && hiddenAt && Date.now() - hiddenAt >= HIDDEN_MS) { if (pendingReload && !held()) { pendingReload = false; if (reloadOnce()) return; } check("foreground"); }
   });
   window.addEventListener("pageshow", function (e) { if (e && e.persisted) check("pageshow"); });
   document.addEventListener("focusout", function () {
-    if (pendingReload) setTimeout(function () { if (pendingReload && !typing()) { pendingReload = false; reloadOnce(); } }, 1000);
+    if (pendingReload) setTimeout(function () { if (pendingReload && !held()) { pendingReload = false; reloadOnce(); } }, 1000);
   });
-  window.__refreshOnOpen = { standalone: standalone, check: check, reloadOnce: reloadOnce };
+  window.__refreshOnOpen = { standalone: standalone, check: check, reloadOnce: reloadOnce, held: held };
   setTimeout(function () { check("open"); }, 800);
 })();
 /* REFRESH-ON-OPEN END */

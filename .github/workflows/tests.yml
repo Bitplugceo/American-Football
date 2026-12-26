@@ -112,5 +112,6 @@ jobs:
           node tests/league-hold-page.test.mjs
           node tests/proven-fixes-page.test.mjs
           node tests/league-close-page.test.mjs
+          node tests/refresh-open-page.test.mjs
       - name: A full phone storage costs nothing (and the page tests once more on a full phone)
         run: node tests/full-phone-page.test.mjs

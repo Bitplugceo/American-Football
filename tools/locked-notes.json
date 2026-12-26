@@ -2948,7 +2948,7 @@
   "now": "Owner order 26 Dec 2026: a complete PIN unlocks by itself every time. Known length sends the moment it is complete; unknown length sends once typing pauses (or at once at 8 digits), one send per entry, wrong PIN clears for retype, button and Enter still work. TheBetCeo-Football is only a price recorder with no PIN, so it gets nothing.",
   "file": "tools/engine-lock.client.js",
   "has": [
-   "if (v.length === 8) send(); else autoTimer = setTimeout(send, 900);"
+   "if (v.length === 8) send(); else autoTimer = setTimeout(send, 400);"
   ],
   "test": "tests/pin-own-page.test.mjs"
  },
@@ -3009,5 +3009,52 @@
    "max-width:300px"
   ],
   "test": "tests/pin-own-page.test.mjs"
+ },
+ {
+  "n": 275,
+  "title": "Opening the app loads it once, and a chosen match stays",
+  "was": "About a second after opening, the page could load itself again (always in ice hockey) and the chosen league and match were gone. The app file called the very same page a new version, and the page asked nobody before loading again.",
+  "now": "A version is new only when its text really differs from the saved copy. The page never loads itself again while a run or a save is busy, while typing, or within ten minutes after a tap or a choice; then a small button \"New version ready\" offers it. With nothing chosen the new version still comes by itself. The same in all six engines.",
+  "file": "sw-app.js",
+  "has": [
+   "changed: !!saved && !(await sameBytes(saved, body))"
+  ],
+  "test": "tests/refresh-open-page.test.mjs"
+ },
+ {
+  "n": 276,
+  "title": "The app file: empty pages, a full phone, two checks at once, missing pictures",
+  "was": "An empty answer could take the place of the good saved page; \"refresh\" said it worked when the phone was too full to save; on a full phone the saved page could be lost; two checks at the same time could leave the older page; a missing picture got the page \"Could not load\"; an empty notification showed nothing; a tap on a notification could open another tab.",
+  "now": "Each of these is handled in the app file of all six engines and tested with a made-up phone.",
+  "file": "sw-app.js",
+  "has": [
+   "if (!body.size || (isHome(u) && body.size < MIN_PAGE)) throw new Error(\"empty page\");",
+   "if (!had || room == null || room + size >= body.size) {",
+   "const key = keyOf(u); if (atWork.has(key))"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 277,
+  "title": "The refresh button says it when the newest version did not come",
+  "was": "When the answer took too long, or was an error page, the button loaded the old copy again without a word.",
+  "now": "It loads again only when the newest version is really there; else it says \"No connection\" or \"The phone is full\". The same in all six engines.",
+  "file": "index.html",
+  "has": [
+   "var got = false, full = false;",
+   "got = !!(r && r.ok);"
+  ],
+  "test": "tests/refresh-on-open.test.mjs"
+ },
+ {
+  "n": 278,
+  "title": "The app file for installing is linked",
+  "was": "The page never pointed to manifest.json, so a phone did not offer to install the engine, and that file named another colour. Basketball, ice hockey, tennis and football had the link already.",
+  "now": "The page links it and both name the same red.",
+  "file": "index.html",
+  "has": [
+   "<link rel=\"manifest\" href=\"manifest.json\" />"
+  ],
+  "test": "tests/app-light-open.test.mjs"
  }
 ]

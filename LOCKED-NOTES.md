@@ -1373,3 +1373,23 @@ Where: `index.html`
 Before: The PIN page could zoom on tap and a first-time PIN waited before sending itself.  
 Now: Owner order 26 Dec 2026: the lock card stays small (300px, like the engine screenshot), the PIN box always opens the numeric keyboard (inputmode numeric), the page never zooms on tap (maximum-scale=1, user-scalable=no from the first paint), and a complete PIN opens the engine by itself at once — known length on the last digit, first time after a short 400ms typing pause. Changed in all five engines and the VCF admin lock (which also has a visible close ✕).  
 Where: `index.html`
+
+**#275 Opening the app loads it once, and a chosen match stays**  
+Before: About a second after opening, the page could load itself again (always in ice hockey) and the chosen league and match were gone. The app file called the very same page a new version, and the page asked nobody before loading again.  
+Now: A version is new only when its text really differs from the saved copy. The page never loads itself again while a run or a save is busy, while typing, or within ten minutes after a tap or a choice; then a small button "New version ready" offers it. With nothing chosen the new version still comes by itself. The same in all six engines.  
+Where: `sw-app.js`
+
+**#276 The app file: empty pages, a full phone, two checks at once, missing pictures**  
+Before: An empty answer could take the place of the good saved page; "refresh" said it worked when the phone was too full to save; on a full phone the saved page could be lost; two checks at the same time could leave the older page; a missing picture got the page "Could not load"; an empty notification showed nothing; a tap on a notification could open another tab.  
+Now: Each of these is handled in the app file of all six engines and tested with a made-up phone.  
+Where: `sw-app.js`
+
+**#277 The refresh button says it when the newest version did not come**  
+Before: When the answer took too long, or was an error page, the button loaded the old copy again without a word.  
+Now: It loads again only when the newest version is really there; else it says "No connection" or "The phone is full". The same in all six engines.  
+Where: `index.html`
+
+**#278 The app file for installing is linked**  
+Before: The page never pointed to manifest.json, so a phone did not offer to install the engine, and that file named another colour. Basketball, ice hockey, tennis and football had the link already.  
+Now: The page links it and both name the same red.  
+Where: `index.html`
