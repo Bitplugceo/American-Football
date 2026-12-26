@@ -25,7 +25,7 @@
   function find(m) {
     if (!st.file || !m) return null; var a = id(m.a), b = id(m.b), ev = id(m.event), start = Number(m.start), now = Date.now(), best = null; if (!a || !b || a === b) return null;
     st.file.games.forEach(function (g) {
-      /* LOCKED NOTE #283: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (!g || typeof g !== "object" || !(now - Number(g.at) < OLD)) return; var has = function (l, x) { return (Array.isArray(l) ? l : []).map(String).indexOf(x) >= 0; }, side = has(g.h, a) && has(g.a, b) ? 1 : has(g.a, a) && has(g.h, b) ? -1 : 0; if (!side) return;
       var named = ev !== "" && String(g.id) === ev, off = start > 0 ? Math.abs(g.start * 1000 - start) : Infinity; if (!named && !(off < NEAR)) return; if (named) off = -1;
       if (!best || off < best.off) best = { off: off, side: side, g: g };

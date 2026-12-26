@@ -2,7 +2,7 @@
    whoever changes one of these files changes it in every engine that has it, and this list in all five. node tests/shared-same.test.mjs --show prints the new list. */
 import fs from "node:fs"; import { createHash } from "node:crypto";
 const SAME = {
-  "absences.js": "be75f8372dfa9c30",
+  "absences.js": "b8fc05876577f616",
   "brain-watch.js": "c2c125272369d34b",
   "data-quality.js": "961e08fc6a452c4d",
   "decided.js": "be8f586c2e0ab7b1",
@@ -11,7 +11,7 @@ const SAME = {
   "match-open.js": "eb9004130b9f1a5f",
   "one-rule.js": "2530751c344bb8cc",
   "phone-room.js": "09d40b5cc04d2981",
-  "raid.js": "968e241f363805ea",
+  "raid.js": "805dfa62ac6f4081",
   "slip-book.js": "00e3a9876c6f1508",
   "table-view.js": "96b2e632630d6cfd",
 };

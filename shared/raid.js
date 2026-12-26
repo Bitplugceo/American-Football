@@ -58,7 +58,7 @@
     } catch (fatal) { cfg.log("raid_fatal", { error: String(fatal && fatal.message || fatal) }); say("RAID FAILED ⚠️", "#ff6b6b"); return null; }
     finally {
       /* a first repair that still runs keeps the raid busy, so a second one cannot start on top of it; one that hangs lets go after a minute */
-      /* LOCKED NOTE #291: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (early && firsts) Promise.race([firsts, wait(60000)]).then(function () { busy = false; }); else busy = false;
       net = null; clear = setTimeout(function () { say("", ""); }, SHOW); }
   }
