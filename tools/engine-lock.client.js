@@ -44,8 +44,10 @@
     /* Design (owner's order of 24 Dec 2026): a complete PIN is sent by itself, the button stays. The server never tells how long the PIN is and wrong tries cost a wait, so this device
        keeps only the LENGTH of the last right PIN: the first unlock on a device is by the button, from then on by itself. Two wrong ones in a row by itself: the PIN may have another length now, so the button is asked for again. */
     if (i) i.addEventListener("input", function () { var v = i.value.trim(), up = v.length > typed; typed = v.length; if (up && v.length === pinLen() && !busy) unlock(true); });
+    /* Owner order (26 Dec 2026): instant unlock every time, no button press. When this device/address does not know the PIN length yet (first time, new mirror address, length forgotten), a complete-looking PIN (4 to 8 digits) is sent by itself once typing pauses, or at once at 8 digits. Known length still sends the moment it is complete. One send per entry; wrong PIN clears and can be retyped; button and Enter still work. */
+    if (i) i.addEventListener("input", function () { var v = i.value.trim(); if (v.length < 4) autoSent = ""; if (pinLen() || busy) return; clearTimeout(autoTimer); if (!/^\d{4,8}$/.test(v)) return; var send = function () { var now = i.value.trim(); if (!busy && /^\d{4,8}$/.test(now) && now !== autoSent) { autoSent = now; unlock(true); } }; if (v.length === 8) send(); else autoTimer = setTimeout(send, 900); });
   }
-  var typed = 0, missed = 0;
+  var typed = 0, missed = 0, autoTimer = null, autoSent = "";
   function pinLen() { try { var n = Number(localStorage.getItem(KEY + "_LEN")); return n >= 4 && n <= 8 ? n : 0; } catch (_e) { return 0; } }
   function keepLen(n) { try { if (n) localStorage.setItem(KEY + "_LEN", String(n)); else localStorage.removeItem(KEY + "_LEN"); } catch (_e) { } }
   var pendingShow = null;

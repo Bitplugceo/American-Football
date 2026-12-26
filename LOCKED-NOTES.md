@@ -1343,3 +1343,8 @@ Where: `worker/espn.js`
 Before: Baseball was the only one of the five engines without the private brain; tools/brain-open.mjs refused the sport baseball.  
 Now: All five engines open the private brain the same way, baseball included. The brain changes no pick the app shows; it only tests itself. TheBetCeo-Football is only a price recorder, so it gets nothing.  
 Where: `tools/brain-open.mjs`
+
+**#269 Instant unlock every time, even first time on an address**  
+Before: Auto-unlock only fired when the typed length matched a PIN length saved on that device/address, so on a new address (the pages.dev mirrors) or after the length was forgotten, the Unlock button had to be pressed.  
+Now: Owner order 26 Dec 2026: a complete PIN unlocks by itself every time. Known length sends the moment it is complete; unknown length sends once typing pauses (or at once at 8 digits), one send per entry, wrong PIN clears for retype, button and Enter still work. TheBetCeo-Football is only a price recorder with no PIN, so it gets nothing.  
+Where: `tools/engine-lock.client.js`
