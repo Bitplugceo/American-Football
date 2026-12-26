@@ -2973,5 +2973,16 @@
    "content=\"TheBetCeo 🏈\""
   ],
   "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 272,
+  "title": "Close in the league list can be read",
+  "was": "The word Close was white on light grey, so the button looked empty.",
+  "now": "It is dark on light grey, in the light and the dark look. Changed in all six engines.",
+  "file": "index.html",
+  "has": [
+   "#afLeagueClose{font-size:16px;padding:8px 12px;border:0;color:#111;background:#eef0f4;border-radius:8px}"
+  ],
+  "test": "tests/league-close-page.test.mjs"
  }
 ]

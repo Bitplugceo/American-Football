@@ -1358,3 +1358,8 @@ Where: `index.html`
 Before: Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.  
 Now: Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly "TheBetCeo 🏈", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.  
 Where: `index.html`
+
+**#272 Close in the league list can be read**  
+Before: The word Close was white on light grey, so the button looked empty.  
+Now: It is dark on light grey, in the light and the dark look. Changed in all six engines.  
+Where: `index.html`
