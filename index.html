@@ -9889,5 +9889,97 @@ if ("serviceWorker" in navigator && /^https:/.test(location.protocol)) { try { n
 })();
 /* === BRAIN-WATCH END === */
 </script>
+<script>
+/* REFRESH-ON-OPEN START */
+/* LOCKED NOTE #273: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: opening the home-screen app, or coming back to it after a minute
+   away, asks for the newest copy by itself. The page reloads once only when
+   a new version really arrived, never while typing, and the unlock and
+   settings stay because they live in storage, not in the page. */
+(function () {
+  var HIDDEN_MS = 60000, RELOAD_GUARD_MS = 120000, CHECK_GAP_MS = 30000;
+  var standalone = false;
+  try { standalone = !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; } catch (_e) {}
+  var hiddenAt = 0, lastCheck = 0, checking = false, pendingReload = false;
+  function typing() {
+    try {
+      var a = document.activeElement;
+      return !!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || a.isContentEditable));
+    } catch (_e) { return false; }
+  }
+  function reloadOnce() {
+    if (typing()) { pendingReload = true; return false; }
+    try {
+      var last = Number(sessionStorage.getItem("tbc-auto-reload-at") || 0);
+      if (Date.now() - last < RELOAD_GUARD_MS) return false;
+      sessionStorage.setItem("tbc-auto-reload-at", String(Date.now()));
+    } catch (_e) {}
+    window.location.reload();
+    return true;
+  }
+  function askWorker() {
+    return new Promise(function (resolve) {
+      var sw = window.navigator && window.navigator.serviceWorker;
+      if (!sw) return resolve(null);
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      setTimeout(function () { finish(null); }, 12000);
+      var send = function (ctl) {
+        if (!ctl) return finish(null);
+        var on = function (e) {
+          if (e && e.data && e.data.type === "APP_REFRESHED") {
+            try { sw.removeEventListener("message", on); } catch (_e) {}
+            finish(e.data);
+          }
+        };
+        try { sw.addEventListener("message", on); } catch (_e) {}
+        try { ctl.postMessage({ type: "APP_REFRESH" }); } catch (_e) { finish(null); }
+      };
+      if (sw.controller) send(sw.controller);
+      else if (sw.ready && sw.ready.then) sw.ready.then(function (reg) { send((reg && (reg.active || reg.waiting)) || sw.controller); }).catch(function () { finish(null); });
+      else finish(null);
+    });
+  }
+  function check(reason) {
+    var now = Date.now();
+    if (checking || (lastCheck && now - lastCheck < CHECK_GAP_MS)) return Promise.resolve(false);
+    checking = true; lastCheck = now;
+    var sw = window.navigator && window.navigator.serviceWorker;
+    var update = (sw && sw.getRegistration) ? sw.getRegistration().then(function (reg) {
+      if (!reg) return false;
+      return reg.update().then(function () {
+        var w = reg.waiting;
+        if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (_e) {} return true; }
+        return false;
+      }).catch(function () { return false; });
+    }).catch(function () { return false; }) : Promise.resolve(false);
+    return Promise.all([askWorker(), update]).then(function (r) {
+      checking = false;
+      var changed = !!((r[0] && r[0].changed) || r[1]);
+      if (changed) return reloadOnce();
+      try { document.dispatchEvent(new window.CustomEvent("tbc-foreground-refresh", { detail: { reason: reason, standalone: standalone } })); } catch (_e) {}
+      if (typeof window.__tbcForegroundData === "function") { try { window.__tbcForegroundData(); } catch (_e) {} }
+      return false;
+    }).catch(function () { checking = false; return false; });
+  }
+  try {
+    var sw2 = window.navigator && window.navigator.serviceWorker;
+    if (sw2 && sw2.addEventListener) sw2.addEventListener("message", function (e) {
+      if (e && e.data && e.data.type === "APP_UPDATED" && e.data.changed) reloadOnce();
+    });
+  } catch (_e) {}
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+    if (document.visibilityState === "visible" && hiddenAt && Date.now() - hiddenAt >= HIDDEN_MS) check("foreground");
+  });
+  window.addEventListener("pageshow", function (e) { if (e && e.persisted) check("pageshow"); });
+  document.addEventListener("focusout", function () {
+    if (pendingReload) setTimeout(function () { if (pendingReload && !typing()) { pendingReload = false; reloadOnce(); } }, 1000);
+  });
+  window.__refreshOnOpen = { standalone: standalone, check: check, reloadOnce: reloadOnce };
+  setTimeout(function () { check("open"); }, 800);
+})();
+/* REFRESH-ON-OPEN END */
+</script>
 </body>
 </html>

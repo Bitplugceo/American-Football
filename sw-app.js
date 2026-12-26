@@ -44,7 +44,12 @@ async function openFile(e, u) {
   const saved = await savedCopy(u);
   if (!saved) return await newest(u, null);
   const job = newest(u, saved); e.waitUntil(job.catch(() => undefined));
-  try { return await timed(job, WAIT_MS) || saved; } catch (_e) { return saved; }
+  try { return await timed(job, WAIT_MS) || saved; } catch (_e) {
+    /* the saved copy opened while the newest downloads behind it: when it
+       lands, tell the open page so it reloads itself once (refresh on open) */
+    job.then((res) => { if (res) self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((all) => all.forEach((c) => { try { c.postMessage({ type: "APP_UPDATED", changed: true }); } catch (_p) {} })).catch(() => undefined); }).catch(() => undefined);
+    return saved;
+  }
 }
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -78,9 +83,9 @@ self.addEventListener("message", (e) => {
   if (d.type === "SKIP_WAITING") self.skipWaiting();
   if (d.type === "APP_REFRESH") {
     e.waitUntil((async () => {
-      let ok = false;
-      try { const u = new URL(SCOPE_PATH, self.location.href); await newest(u, await savedCopy(u)); ok = true; } catch (_e) { ok = false; }
-      try { if (e.source && e.source.postMessage) e.source.postMessage({ type: "APP_REFRESHED", ok: ok }); } catch (_p) {}
+      let ok = false, changed = false;
+      try { const u = new URL(SCOPE_PATH, self.location.href); changed = !!(await newest(u, await savedCopy(u))); ok = true; } catch (_e) { ok = false; }
+      try { if (e.source && e.source.postMessage) e.source.postMessage({ type: "APP_REFRESHED", ok: ok, changed: changed }); } catch (_p) {}
     })());
   }
 });
