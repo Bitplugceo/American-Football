@@ -107,7 +107,8 @@ jobs:
           URL: ${{ steps.deploy.outputs.url }}
         run: |
           sleep 10
-          curl -s "$URL/health" | head -c 600; echo
+          # an answer that is an error makes this red
+          curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "$URL/health"; echo
           if curl -s "$URL/health" | grep -q '"cloudbetKey":true'; then echo "Cloudbet key: loaded"; else echo "::warning::Cloudbet key not loaded in the worker: Cloudbet's lines are off (add the CLOUDBET_API_KEY repo secret and deploy again)"; fi
           curl -s "$URL/af/health" | head -c 1500; echo
           curl -s "$URL/usage/v1"; echo
