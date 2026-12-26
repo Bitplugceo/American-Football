@@ -5,7 +5,10 @@ import { pushItemOf } from "./push.js";
 
 const DAY = 864e5, dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 export const SETTLE_EVERY_MIN = 10, SETTLE_AFTER_MS = 3 * 3600e3, SETTLE_DAYS = 9, VOID_AFTER_MS = 7 * DAY;
-const key = (user, day) => "picks/" + user + "/" + day + ".json";
+/* LOCKED NOTE #383: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const key = (user, day) => "picks/" + user + "/" + day + ".json", goneKey = (user) => "picks-gone/" + user + ".json";
+/* the deletions of the last 30 days, of games of any day: a phone asks for a few days only, and still hears of an old pick that was deleted */
+export const keepGone = (rows, list, now) => { list.forEach((x) => { if (Number(x.at) > (Number(rows[x.sig]) || 0)) rows[x.sig] = Number(x.at); }); Object.keys(rows).forEach((k) => { if (!(rows[k] > now - 30 * DAY)) delete rows[k]; }); return rows; };
 
 export async function userOf(request) {
   const k = String(request.headers.get("X-AF-Key") || request.headers.get("X-TT-Key") || "").trim();
@@ -48,6 +51,7 @@ async function picksDelete(request, env, list) {
   for (const [d, rows] of byDay) { const was = n; await update(env, key(user, d), { rows: {} }, (doc) => { doc.rows = doc.rows || {}; n = was;
     rows.forEach((x) => { const ex = doc.rows[x.sig], at = Number(x.at); if (ex && (Number(ex.del) >= at || !ex.del && Number(ex.p && ex.p.created) > at)) return; doc.rows[x.sig] = { sig: x.sig, status: "deleted", del: at, actual: null, settled: 0, at: now, p: { eventDate: Number(x.eventDate) } }; n++; });
     return n > was ? doc : false; }); }
+  const gone = [...byDay.values()].flat(); if (gone.length) await update(env, goneKey(user), { rows: {} }, (doc) => { doc.rows = keepGone(doc.rows || {}, gone, now); return doc; });
   return { status: 200, body: { ok: true, deleted: n, refused: Math.max(0, list.length - 200) } };
 }
 /* the result typed in by hand goes to the same bet, or is taken off again */
@@ -114,6 +118,7 @@ export async function picksGet(request, url, env) {
     Object.entries(doc && doc.rows || {}).filter(([sig, r]) => newest.get(sig) === r).map((x) => x[1]).forEach((r) => { if (r.status === "deleted") { deleted.push({ sig: r.sig, at: r.del }); return; } if (Number(r.p && r.p.eventDate) >= since - DAY && !(r.p.off === true && Number(r.p.eventDate) <= now)) rows.push(Object.assign({ sig: r.sig, status: r.status, actual: r.actual, score: r.score, settled: r.settled || 0, mk: r.p.marketKey, mid: MARKET_IDS[r.p.marketKey] || "", lk: r.p.lk, espnId: r.p.espnId, hid: r.p.hid, id: r.p.eventId, t: r.p.eventDate, line: r.p.line, side: r.p.side,
       src: r.p.src || "", lg: r.p.league,  h: r.p.home, a: r.p.away, start: r.p.eventDate, created: r.p.created || r.at, pick: r.p.pick || "", grade: r.p.grade || "", proj: r.p.proj == null ? null : r.p.proj, edge: r.p.edge == null ? null : r.p.edge, mv: r.p.mv || "", prob: r.p.prob == null ? null : r.p.prob, midLine: r.p.mid == null ? null : r.p.mid, play: true }, r.p.dq ? { dq: r.p.dq } : {}, r.p.moved ? { moved: r.p.moved, open: r.p.open } : {}, r.p.off === true ? { off: true, offLine: r.p.offLine } : {})); });
   }
+  Object.entries(((await getJson(env, goneKey(user), null)).value || {}).rows || {}).forEach(([sig, at]) => { if (!newest.has(sig)) deleted.push({ sig, at: Number(at) }); });
   return { status: 200, body: { ok: true, n: rows.length, rows, deleted } };
 }
 

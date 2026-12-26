@@ -21,9 +21,12 @@ function solve(S) {
 export function walk(bets, now = Date.now()) {
   const S = { m: {}, l: {}, g: {}, lean: {} }, per = new Map(), list = bets.filter((b) => b.p > 0 && b.p < 1 && b.at < b.t), over = list.filter((b) => b.won !== null && b.won !== undefined && b.t + OVER <= now).sort((x, y) => x.t - y.t || (String(x.g) < String(y.g) ? -1 : 1)), made = list.slice().sort((x, y) => x.at - y.at || (String(x.g) < String(y.g) ? -1 : 1)), out = [];
   for (const b of over) per.set(b.g, (per.get(b.g) || 0) + 1); let i = 0, j = 0, last = null; const put = (o, k, x, y, w) => { const s = o[k] || (o[k] = [0, 0, 0]); s[0] += w * x * y; s[1] += w * x * x * 0.25; s[2] += w; };
+  /* a game that is learnt from late, after a pause, counts for what it is worth by now */
+  /* LOCKED NOTE #377: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const age = (t, d) => 0.5 ** (Math.max(0, d - Math.floor(t / DAY)) / RULE.half);
   const until = (ms) => { const d = Math.floor(ms / DAY); if (last !== null && d > last) { const f = 0.5 ** ((d - last) / RULE.half); for (const o of Object.values(S)) for (const s of Object.values(o)) s.forEach((_x, n) => { s[n] *= f; }); } last = last === null ? d : Math.max(last, d);
-    for (; j < made.length && made[j].at <= ms; j++) { const e = S.lean[made[j].k] || (S.lean[made[j].k] = [0, 0]); e[0]++; e[1] += lg(made[j].p); }
-    for (; i < over.length && over[i].t + OVER <= ms; i++) { const b = over[i], e = S.lean[b.k], x = lg(b.p) - (e ? e[1] / (e[0] + RULE.leanGames) : 0), y = b.won - 0.5; put(S.m, b.k, x, y, 1); put(S.l, b.k + "|" + b.lg, x, y, 1); put(S.g, b.k, x, y, 1 / per.get(b.g)); }
+    for (; j < made.length && made[j].at <= ms; j++) { const e = S.lean[made[j].k] || (S.lean[made[j].k] = [0, 0]), w = age(made[j].at, d); e[0] += w; e[1] += w * lg(made[j].p); }
+    for (; i < over.length && over[i].t + OVER <= ms; i++) { const b = over[i], e = S.lean[b.k], x = lg(b.p) - (e ? e[1] / (e[0] + RULE.leanGames) : 0), y = b.won - 0.5, w = age(b.t + OVER, d); put(S.m, b.k, x, y, w); put(S.l, b.k + "|" + b.lg, x, y, w); put(S.g, b.k, x, y, w / per.get(b.g)); }
     return solve(S); };
   for (let n = 0; n < made.length; ) { const d = Math.floor(made[n].at / DAY), par = until(d * DAY); for (; n < made.length && Math.floor(made[n].at / DAY) === d; n++) { const b = made[n]; if (b.won === null || b.won === undefined || b.t + OVER > now) continue; const h = honestAt(par, b.k, b.lg, b.p); out.push({ b, h }); } }
   return { judged: out, par: until(now), games: per.size };

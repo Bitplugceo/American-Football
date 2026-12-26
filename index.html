@@ -688,7 +688,7 @@
   var C = window.ENGINE_LOCK_CFG || {}, base = String(C.base || "").replace(/\/+$/, ""), KEY = C.key || "ENGINE_LOCK_TOKEN_V3";
   if (!base || typeof window.fetch !== "function" || window.__engineLock) return;
   var nf = window.fetch, mode = "checking", mem = null, memLost = false, busy = false, retries = 0, HOLD_MS = 6e5;
-  function load() { if (memLost) return mem; if (mem && Number(mem.exp) > Date.now() + 30000) return mem; try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return null; } }
+  function load() { if (memLost) return mem; /* the stored one counts: locked in another tab is locked here too */ try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) { return mem; } }
   function tok() { var t = load(); return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : ""; }
   function save(t) { mem = t; try { localStorage.setItem(KEY, JSON.stringify(t)); memLost = false; } catch (_e) { memLost = true; } }
   function clearTok() { mem = null; try { localStorage.removeItem(KEY); memLost = false; } catch (_e) { memLost = true; } }
@@ -785,10 +785,17 @@
   function ended() { if (mode === "checking" || open()) return; var o = document.getElementById("engineLockOverlay"); if (!o || o.classList.contains("hidden")) show("Your unlock expired — enter your PIN"); }
   setInterval(ended, 15000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) ended(); });
+  /* [status, answer] of the lock server, or a fault after 15 seconds without one */
+  function ask(path, init) {
+    return new Promise(function (res, rej) {
+      var c = typeof AbortController === "function" ? new AbortController() : null, t = setTimeout(function () { rej(new Error("no answer in time")); try { if (c) c.abort(); } catch (_e) { } }, 15000); if (c) init.signal = c.signal;
+      nf(base + path, init).then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { clearTimeout(t); res([r.status, j]); }); }).catch(function (e) { clearTimeout(t); rej(e); });
+    });
+  }
   function check() {
     var t = load(), asked = String(t && t.token || "");
     /* LOCKED NOTE #18: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    nf(base + "/lock/v1/check?token=" + encodeURIComponent(asked), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+    ask("/lock/v1/check?token=" + encodeURIComponent(asked), { cache: "no-store" }).then(function (a) { var j = a[1];
       if (j && j.configured === true) { mode = "worker"; retries = 0; if (j.valid === true ? tok() : newer(asked)) hide(); else show(""); return; }
       if (j && (j.configured === false || j.locked === false)) { mode = "legacy"; retries = 0; hide(); return; }
       throw new Error("lock check: unexpected answer");
@@ -806,8 +813,7 @@
     /* LOCKED NOTE #20: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!/^\d{4,8}$/.test(pin)) { if (er) er.textContent = "Enter your PIN first (4 to 8 digits)"; return; }
     busy = true; if (er) er.textContent = "Checking…";
-    nf(base + "/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) })
-      .then(function (r) { return r.json().catch(function () { return null; }).then(function (j) { return [r.status, j]; }); })
+    ask("/lock/v1/unlock", { method: "POST", cache: "no-store", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ pin: pin }) })
       .then(function (a) {
         var s = a[0], j = a[1];
         if (j && j.ok && j.token) { save({ token: String(j.token), exp: Number(j.exp) }); keepLen(pin.length); missed = typed = 0; mode = "worker"; if (er) er.textContent = ""; if (inp) inp.value = ""; hide(); return; }
@@ -954,6 +960,9 @@
   /* a pick stands in the table until ten hours after the start of its game, open or settled; the report, the archive and the counts keep it */
   var STAY = 10 * 36e5;
   function onPage(start, now) { return !(Number(start) > 0) || (now || Date.now()) - Number(start) < STAY; }
+  /* no result eight hours after the start: the row says so while it still stands in the table, so it can be settled by hand */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function stale(start, now) { return Number(start) > 0 && (now || Date.now()) - Number(start) > 8 * 36e5; }
   function empty(saved, kind) { return !saved ? "No tracked picks saved yet." : kind && kind !== "all" ? "No picks of this kind. Tap All to see the others." : "No live/recent picks in this window. Older picks are still saved: tap 📊 to see them."; }
   /* the lines of the "why" box. x = { lockWhy, grade, noPlay (why it is no play), chance (0 to 1), h2h, form, games, projection, line, edge, unit, required, more } */
   function why(x) {
@@ -974,7 +983,7 @@
     var go = function (e) { e.stopPropagation(); box.open = !box.open; el.setAttribute("aria-expanded", box.open ? "true" : "false"); };
     el.addEventListener("click", go); el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
   }
-  return { num: num, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, empty: empty, why: why, toggle: toggle };
+  return { num: num, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
 });
 /* === TABLE-VIEW END === */
 /* === MATCH-OPEN BEGIN === */
@@ -5982,7 +5991,7 @@ function renderTracker() {
     const cls = st === "win" ? "track-win" : st === "loss" ? "track-loss" : st === "push" || st === "void" ? "track-push" : isLive ? "pred-noplay" : "track-pending";
     let sh;
     if (st === "pending") {
-      const zombie = Date.now() - p.eventDate > 36 * 3600000, pId = "settle-" + i;
+      const zombie = TableView.stale(p.eventDate), pId = "settle-" + i;
       sh = `<div class="tracker-disp-toggle" data-pid="${pId}" style="font-weight:900; font-size:10px; cursor:pointer; text-decoration:underline dotted #ccc; ${zombie ? "color:#ff9800;" : ""}" title="${zombie ? "Match stale - manual check needed" : isLive ? "Live match — click to settle" : "Click to settle"}">${isLive ? afLiveBlockHtml(p) : zombie ? "STALE" : "PENDING"}</div>
         <div id="act-${pId}" style="display:none; flex-direction:column; align-items:center; gap:2px; margin-top:-2px;"><div style="font-size:8px; font-weight:900; opacity:0.6; margin-bottom:1px; color:var(--text);">SETTLE</div>${["win", "loss", "push"].map((k) => `<button class="tracker-manual-btn tracker-settle-btn" data-manual-settle="${k}" data-idx="${i}" style="padding:0 !important; width:28px !important; min-width:28px !important; height:16px !important; min-height:16px !important; font-size:9px !important; line-height:16px !important;">${k[0].toUpperCase()}</button>`).join("")}<div class="tracker-custom-settle-btn" data-idx="${i}" style="font-size:8px; text-decoration:underline; cursor:pointer; margin-top:8px; padding:8px 6px; font-weight:800; opacity:0.7;">CUSTOM</div></div>`;
     } else {
@@ -6012,6 +6021,9 @@ function openManualSettle(p) {
   const close = () => { o.classList.remove("open"); o.setAttribute("aria-hidden", "true"); o.style.display = ""; };
   document.getElementById("manualSettleCancelBtn").onclick = close;
   document.getElementById("manualSettleOkBtn").onclick = () => {
+    /* the list may have changed while this window stood open: the result goes to the pick as it is now, never to an old copy */
+    /* LOCKED NOTE #381: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    { const now = g_tracker.picks.find((x) => x.signature === p.signature); if (!now) { addIssue("Manual settle: this pick is no longer in your list. Nothing was saved."); alert("This pick is no longer in your list (deleted, perhaps on another phone). Nothing was saved."); close(); return; } p = now; }
     const aRaw = String(document.getElementById("manualSettleInputA").value).trim(), bRaw = String(document.getElementById("manualSettleInputB").value).trim(), single = String(document.getElementById("manualSettleInput").value).trim().toUpperCase();
     let actual = NaNv; const both = /^\d+$/.test(aRaw) && /^\d+$/.test(bRaw), mkS = p.marketKey;
     if (both) actual = mkS === "tth" ? Number(aRaw) : mkS === "tta" ? Number(bRaw) : mkS === "hcp" ? Number(aRaw) - Number(bRaw) : Number(aRaw) + Number(bRaw); else if (aRaw === "" && bRaw === "" && /^\d+$/.test(single) && mkS !== "hcp") actual = Number(single);
@@ -6032,6 +6044,9 @@ function openManualSettle(p) {
     p.synced = false; trackerSave(); renderTracker(); close(); syncPicksToWorker();
   };
 }
+/* the report page as it stands on the screen, for the copy; nothing on another page */
+/* LOCKED NOTE #382: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function reportText() { const el = isTrackerReportView() ? document.getElementById("trackerAnalyticsPanel") : null, said = el ? String(el.innerText || el.textContent || "").trim() : ""; return said ? "REPORT, " + new Date().toLocaleString() + "\n\n" + said + "\n\nPICKS\n" : ""; }
 function trackerText() {
   if (archiveOldTrackedPicks(Date.now())) trackerSave();
   const picks = g_tracker && Array.isArray(g_tracker.picks) ? g_tracker.picks : [];
@@ -6040,7 +6055,7 @@ function trackerText() {
   const archived = sorted.filter((p) => !!p.archived || (isFiniteVal(afEventTimeMs(p.eventDate)) && Date.now() - afEventTimeMs(p.eventDate) >= AF_TRACKER_ARCHIVE_AGE_MS)).length;
   const lines = ["AMERICAN FOOTBALL ENGINE — COMPLETE TRACKED PICKS EXPORT", "Exported at: " + new Date().toISOString(), "Engine build: " + AF_BUILD, "Total picks: " + sorted.length, "Active (<10 hours after start): " + (sorted.length - archived), "Archived (>=10 hours after start): " + archived, "Status counts: " + Object.keys(counts).sort().map(k => k + "=" + counts[k]).join(", "), "", "Each pick is a JSON object so no fields are lost during export. Archived records are retained in this full export.", ""];
   sorted.forEach((p, i) => { lines.push("===== PICK " + (i + 1) + " / " + sorted.length + " ====="); try { lines.push(JSON.stringify(p, (k, v) => typeof v === "number" && !Number.isFinite(v) ? String(v) : v, 2)); } catch (_e) { lines.push(String(p)); } lines.push(""); });
-  return lines.join("\n");
+  return reportText() + lines.join("\n");
 }
 function copyText(t) {
   const fallback = () => { const ta = document.createElement("textarea"); ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0"; ta.style.left = "-9999px"; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, ta.value.length); let ok = false; try { ok = document.execCommand("copy"); } catch (_e) {} ta.remove(); return ok; };

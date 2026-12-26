@@ -32,9 +32,10 @@ export function walk(comp, parts, each, need = CFG.map((_, i) => i)) {
   const played = G.slice().sort((x, y) => x.t - y.t), place = new Map(played.map((g, i) => [g, i]));
   const count = (g, k) => { lev.n += k; for (let p = 0; p < P; p++) lev.T[p] += k * g.y[p][0]; if (!g.neutral) { lev.home += k; for (let p = 0; p < P; p++) lev.D[p] += k * g.y[p][1]; } }, mean = (l, n, f) => { let s = 0; for (let i = 0; i < n; i++) s += f(l[i]); return s / n; };
   const learn = (g) => {
-    const A = get(teams, g.a), B = get(teams, g.b), half = g.y.map((y) => [(y[0] + y[1]) / 2, (y[0] - y[1]) / 2]), L = Array.from(lev.T, (x) => (lev.n ? x / lev.n / 2 : 0)), usual = (l, k, p) => { const n = Math.min(10, l.length); return n < 3 ? 0 : (mean(l, n, (x) => x[k][p]) - L[p]) * n / (n + 4); };
+    /* LOCKED NOTE #374: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const A = get(teams, g.a), B = get(teams, g.b), half = g.y.map((y) => [(y[0] + y[1]) / 2, (y[0] - y[1]) / 2]), L = Array.from(lev.T, (x) => (lev.n ? x / lev.n / 2 : 0)), before = (l) => (l.length && l[0].t >= g.t ? l.filter((x) => x.t < g.t) : l), usual = (l, k, p) => { const n = Math.min(10, l.length); return n < 3 ? 0 : (mean(l, n, (x) => x[k][p]) - L[p]) * n / (n + 4); };
     /* what a team usually scores and lets in, before this game: the score is also kept as measured against that */
-    const one = (o, i, home) => ({ t: g.t, home, s: half.map((h) => h[i]), c: half.map((h) => h[1 - i]), S: half.map((h, p) => h[i] - usual(o, "c", p)), C: half.map((h, p) => h[1 - i] - usual(o, "s", p)) }), a = one(B, 0, !g.neutral), b = one(A, 1, false); if (g.neutral) a.home = b.home = null;
+    const one = (o, i, home) => ({ t: g.t, home, s: half.map((h) => h[i]), c: half.map((h) => h[1 - i]), S: half.map((h, p) => h[i] - usual(o, "c", p)), C: half.map((h, p) => h[1 - i] - usual(o, "s", p)) }), a = one(before(B), 0, !g.neutral), b = one(before(A), 1, false); if (g.neutral) a.home = b.home = null;
     for (const [l, x] of [[A, a], [B, b]]) { l.unshift(x); for (let i = 1; i < l.length && l[i - 1].t < l[i].t; i++) [l[i - 1], l[i]] = [l[i], l[i - 1]]; if (l.length > 60) l.pop(); }
     /* LOCKED NOTE #350: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const m = get(pairs, pair(g.a, g.b)); m.unshift({ t: g.t, a: g.a, y: g.y }); for (let i = 1; i < m.length && m[i - 1].t < m[i].t; i++) [m[i - 1], m[i]] = [m[i], m[i - 1]]; /* an old one learnt late takes its own place */ if (m.length > 10) m.pop();
@@ -65,31 +66,34 @@ export function row(x, p, stat, c, out) {
 }
 const phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / 2.5066282746, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
 const blockOf = (t, T) => (t < T.valid ? 0 : t < T.later ? 1 : 2), at = (p, stat, c, b) => (((p * 2 + stat) * CFG.length + c) * 3 + b) * CELL;
+/* the sums stand twice: over all games, and behind them over the games that had a rating. The sets with the ratings learn from those alone; a game without a rating is no game of average teams */
+/* LOCKED NOTE #375: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const HALF = (parts) => at(parts - 1, 1, CFG.length - 1, 2) + CELL, seat = (C, p, s, c, b, kind) => at(p, s, c, b) + (kind === "rated" && [0, 1].every((x) => C[C.length / 2 + at(p, s, 0, x) + CELL - 1] > 0) ? C.length / 2 : 0);
 /* first round: the sums of one competition */
 export function sums(comp, parts, T) {
-  const C = new Float64Array(at(parts.length - 1, 1, CFG.length - 1, 2) + CELL), f = new Float64Array(NF); let n = 0, seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, old = [[], [], []];
+  const H = HALF(parts.length), C = new Float64Array(2 * H), f = new Float64Array(NF); let n = 0, seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, old = [[], [], []];
   walk(comp, parts, (x) => {
     const b = blockOf(x.g.t, T), pool = old[b], mix = pool.length ? pool[Math.floor(rnd() * pool.length)] : null; n++; const Y = parts.map((_, p) => [x.g.y[p][0] - x.L[p][0], x.g.y[p][1] - x.L[p][1]]); pool.push(Y); if (pool.length > 400) pool.shift();
-    for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) { const y = Y[p][s], z = mix ? mix[p][s] : 0; if (!Number.isFinite(y)) continue; for (let c = 0; c < CFG.length; c++) { row(x, p, s, c, f); const o = at(p, s, c, b); let k = o; for (let j = 0; j < NF; j++) { const v = f[j]; for (let i = 0; i <= j; i++) C[k++] += f[i] * v; } for (let i = 0; i < NF; i++) { C[k++] += f[i] * y; } for (let i = 0; i < NF; i++) C[k++] += f[i] * z; C[k++] += y * y; C[k]++; } }
+    for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) { const y = Y[p][s], z = mix ? mix[p][s] : 0; if (!Number.isFinite(y)) continue; const R = x.g.rate && x.g.rate[p], to = R && Number.isFinite(R[s]) ? H : 0; for (let c = 0; c < CFG.length; c++) { row(x, p, s, c, f); const o = to + at(p, s, c, b); let k = o; for (let j = 0; j < NF; j++) { const v = f[j]; for (let i = 0; i <= j; i++) C[k++] += f[i] * v; } for (let i = 0; i < NF; i++) { C[k++] += f[i] * y; } for (let i = 0; i < NF; i++) C[k++] += f[i] * z; C[k++] += y * y; C[k]++; } }
   });
-  return n ? C : null;
+  for (let i = 0; i < H; i++) C[i] += C[H + i]; return n ? C : null;
 }
-const both = (C, p, s, c) => { const o = at(p, s, c, 0), out = new Float64Array(CELL); for (let i = 0; i < CELL; i++) out[i] = C[o + i] + C[o + CELL + i]; return out; };
+const both = (C, o) => { const out = new Float64Array(CELL); for (let i = 0; i < CELL; i++) out[i] = C[o + i] + C[o + CELL + i]; return out; };
 /* the choice of all leagues together: for every number the way and the set that were nearest on the second piece, with weights of the first */
 export function choose(C, parts, mixed) {
   const out = []; for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) for (const [kind, sets] of [["form", FORM], ["rated", RATED]]) {
-    let best = null; const all = []; for (const name of sets) for (let c = 0; c < CFG.length; c++) { if (name === "ratings alone" && c) continue; const o = at(p, s, c, 0), set = SETS[name]; if (!C[o + CELL - 1]) continue; const w = fit(C, o, set, null, mixed), m = miss2(C, o + CELL, set, w, mixed) / Math.max(1, C[o + 2 * CELL - 1]); all.push([name, c, m]); if (!best || m < best[2]) best = [name, c, m]; } if (!best) continue;
-    const B = both(C, p, s, best[1]); out.push({ p, s, kind, name: best[0], c: best[1], w0: fit(C, at(p, s, best[1], 0), SETS[best[0]], null, mixed), w: fit(B, 0, SETS[best[0]], null, mixed), all });
+    let best = null; const all = []; for (const name of sets) for (let c = 0; c < CFG.length; c++) { if (name === "ratings alone" && c) continue; const o = seat(C, p, s, c, 0, kind), set = SETS[name]; if (!C[o + CELL - 1]) continue; const w = fit(C, o, set, null, mixed), m = miss2(C, o + CELL, set, w, mixed) / Math.max(1, C[o + 2 * CELL - 1]); all.push([name, c, m]); if (!best || m < best[2]) best = [name, c, m]; } if (!best) continue;
+    const o = seat(C, p, s, best[1], 0, kind), B = both(C, o); out.push({ p, s, kind, name: best[0], c: best[1], w0: fit(C, o, SETS[best[0]], null, mixed), w: fit(B, 0, SETS[best[0]], null, mixed), all });
   } return out;
 }
 /* how strongly a league is held to all leagues: squared miss on the second piece for every hold */
-export function holds(C, glob, picks) { return picks.map((q) => LAMBDA.map((l) => { const o = at(q.p, q.s, q.c, 0); if (!C[o + 2 * CELL - 1]) return 0; return miss2(C, o + CELL, SETS[q.name], fit(C, o, SETS[q.name], { l, c: glob, o, w: q.w0 })); })); }
+export function holds(C, glob, picks) { return picks.map((q) => LAMBDA.map((l) => { const o = seat(glob, q.p, q.s, q.c, 0, q.kind); if (!C[o + 2 * CELL - 1]) return 0; return miss2(C, o + CELL, SETS[q.name], fit(C, o, SETS[q.name], { l, c: glob, o, w: q.w0 })); })); }
 /* a league's own weights, and a league's own way of reading, both held */
 export function own(C, glob, picks, l) {
   return picks.map((q, i) => {
-    const G = both(glob, q.p, q.s, q.c), w = fit(both(C, q.p, q.s, q.c), 0, SETS[q.name], { l: l[i], c: G, o: 0, w: q.w }); let best = null;
-    for (const [name, c] of q.all) { const o = at(q.p, q.s, c, 0); if (!C[o + 2 * CELL - 1]) continue; const g0 = fit(glob, o, SETS[name]), m = miss2(C, o + CELL, SETS[name], fit(C, o, SETS[name], { l: l[i], c: glob, o, w: g0 })); if (!best || m < best[2]) best = [name, c, m]; }
-    if (!best) return { w, name: q.name, c: q.c, wo: w }; const G2 = both(glob, q.p, q.s, best[1]); return { w, name: best[0], c: best[1], wo: fit(both(C, q.p, q.s, best[1]), 0, SETS[best[0]], { l: l[i], c: G2, o: 0, w: fit(G2, 0, SETS[best[0]]) }) };
+    const of = (c) => seat(glob, q.p, q.s, c, 0, q.kind), G = both(glob, of(q.c)), w = fit(both(C, of(q.c)), 0, SETS[q.name], { l: l[i], c: G, o: 0, w: q.w }); let best = null;
+    for (const [name, c] of q.all) { const o = of(c); if (!C[o + 2 * CELL - 1]) continue; const g0 = fit(glob, o, SETS[name]), m = miss2(C, o + CELL, SETS[name], fit(C, o, SETS[name], { l: l[i], c: glob, o, w: g0 })); if (!best || m < best[2]) best = [name, c, m]; }
+    if (!best) return { w, name: q.name, c: q.c, wo: w }; const G2 = both(glob, of(best[1])); return { w, name: best[0], c: best[1], wo: fit(both(C, of(best[1])), 0, SETS[best[0]], { l: l[i], c: G2, o: 0, w: fit(G2, 0, SETS[best[0]]) }) };
   });
 }
 /* the rule on the games against each other as the apps have it (2 of 2, 2 of 3, 3 of 4, 3 of 5, then 60% of up to 10), and the ones on the last ten games */

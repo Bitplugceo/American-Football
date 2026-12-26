@@ -13,7 +13,7 @@ const SAME = {
   "phone-room.js": "09d40b5cc04d2981",
   "raid.js": "d448db97e354242f",
   "slip-book.js": "50d2b4f099f8ec6a",
-  "table-view.js": "96b2e632630d6cfd",
+  "table-view.js": "c8bd25c89998c1af",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;
 if (process.argv.includes("--show")) { here.forEach((f) => console.log(`  "${f}": "${print(f)}",`)); process.exit(0); }

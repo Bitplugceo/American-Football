@@ -189,7 +189,7 @@
   "now": "The last thing the owner did counts: a late answer of the check changes nothing.",
   "file": "tools/engine-lock.client.js",
   "has": [
-   "nf(base + \"/lock/v1/check?token=\" + encodeURIComponent(asked), { cache: \"no-store\" }).then(function (r) { return r.json(); }).then(function (j) {",
+   "ask(\"/lock/v1/check?token=\" + encodeURIComponent(asked), { cache: \"no-store\" }).then(function (a) { var j = a[1];",
    "if (j && j.configured === true) { mode = \"worker\"; retries = 0; if (j.valid === true ? tok() : newer(asked)) hide(); else show(\"\"); return; }"
   ]
  },
@@ -4099,6 +4099,116 @@
   "file": "index.html",
   "has": [
    "the server had lost this phone: it is signed up again"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 374,
+  "title": "Audit issue 1176: the strength of an opponent in the settings test",
+  "was": "In the test of settings on past matches, the strength of an opponent can include matches played after the match itself.",
+  "now": "Only games of the opponent played before this game count for it, also when the score came late. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "before = (l) => (l.length && l[0].t >= g.t ? l.filter((x) => x.t < g.t) : l)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 375,
+  "title": "Audit issue 1177: games without a rating in the settings test",
+  "was": "In that same tool, matches without a rating are used as \"average\" when it learns.",
+  "now": "The sets with the ratings learn from rated games alone, the others from all games. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "(kind === \"rated\" && [0, 1].every((x) =>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 376,
+  "title": "Audit issue 1214: how sure the big test on past games is",
+  "was": "The big test on past matches takes four pieces of each week as four weeks, so its uncertainty comes out too small.",
+  "now": "A whole week stays with one thread, so it counts as one group. The others give whole leagues to a thread, or use one thread.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "if (Math.floor(p.t / (7 * DAY)) % parts !== part"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 377,
+  "title": "Audit issue 1223: old games after a pause in the honest chance",
+  "was": "After a pause without matches, old results count for the full weight in the honest chance.",
+  "now": "They count for what they are worth by now, not in full. Basketball and football learn the honest chance in another way.",
+  "file": "tools/honest-core.mjs",
+  "has": [
+   "const age = (t, d) => 0.5 **"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 378,
+  "title": "Audit issue 1224: locking the engine in another tab",
+  "was": "When you lock the engine in one tab, another open tab stays open.",
+  "now": "This tab is locked too, within 15 seconds.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "the stored one counts: locked in another tab is locked here too"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 379,
+  "title": "Audit issue 1225: a lock server that does not answer",
+  "was": "If the server hangs while you give the PIN, it stays on \"Checking…\" until you open the app again.",
+  "now": "After 15 seconds it is given up and the PIN can be tried again. Basketball gives up after 8 seconds already.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "rej(new Error(\"no answer in time\"))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 380,
+  "title": "Audit issue 1241: a match without a result",
+  "was": "A match without a result leaves the list after 10 hours, but the row \"please settle by hand\" only comes after 36 hours, so you never see it.",
+  "now": "Its row says STALE eight hours after the start, while it still stands in the table, so it can be settled by hand. Football shows WAITING for it and settles in another way.",
+  "file": "shared/table-view.js",
+  "has": [
+   "return Number(start) > 0 && (now || Date.now()) - Number(start) > 8 * 36e5;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 381,
+  "title": "Audit issue 1242: a pick that changes while your settle window is open",
+  "was": "If the pick changes while your settle window is open, your result is lost without a word.",
+  "now": "The result goes to the pick as it is now; when it is gone, that is said.",
+  "file": "index.html",
+  "has": [
+   "This pick is no longer in your list (deleted, perhaps on another phone). Nothing was saved."
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 382,
+  "title": "Audit issue 1243: Copy tracker report",
+  "was": "\"Copy tracker report\" copies the list of picks, not the report.",
+  "now": "The copy holds the report from the screen, and the picks behind it. Basketball and ice hockey copied the report already. Football has one copy button for the picks.",
+  "file": "index.html",
+  "has": [
+   "return said ? \"REPORT, \" + new Date().toLocaleString()"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 383,
+  "title": "Audit issue 1375: deleting an old pick",
+  "was": "When you delete an older pick (of more than 8 days ago), your other phone keeps it.",
+  "now": "Every phone hears of it, whatever the day of the match. Basketball and ice hockey keep one list of all deletions already.",
+  "file": "worker/picks.js",
+  "has": [
+   "goneKey = (user) =>"
   ],
   "test": "tests/list-fixes.test.mjs"
  }
