@@ -3056,5 +3056,38 @@
    "<link rel=\"manifest\" href=\"manifest.json\" />"
   ],
   "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 279,
+  "title": "Audit issue 12: the big table on a phone",
+  "was": "The bigger text for the God's-Eye table on phones never works; the table stays at the small size.",
+  "now": "The small size written for this table now wins over the common size. The same in all six engines.",
+  "file": "index.html",
+  "has": [
+   ".tracker-analytics-table.tracker-gods-eye-table {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 280,
+  "title": "Audit issue 13: the battery of Engine Health",
+  "was": "The battery in Engine Health always shows empty, nothing ever fills it.",
+  "now": "Ice hockey fills it now (share of won picks, from ten results on); and its bar is a block, so the width shows, in all six engines.",
+  "file": "index.html",
+  "has": [
+   ".engine-battery-fill {\n  display: block;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 281,
+  "title": "Audit issue 1: no zoom on a tap",
+  "was": "On iPhone the page still zooms in when you tap a box; the script that should stop it runs too early.",
+  "now": "The page does not zoom on a tap, in all six engines (done with the PIN work of 26 December 2026).",
+  "file": "index.html",
+  "has": [
+   "maximum-scale=1"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]

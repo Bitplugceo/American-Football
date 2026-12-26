@@ -1524,7 +1524,9 @@ body {
   border-radius: 0 1px 1px 0;
 }
 
+/* LOCKED NOTE #280: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 .engine-battery-fill {
+  display: block;
   height: 100%;
   border-radius: 1px;
   background: #49d45f;
@@ -2909,14 +2911,15 @@ body.dark-mode .tracker-analytics-card-head {
   line-height: 1.25;
 }
 @media (max-width: 560px) {
-  .tracker-gods-eye-table {
+  /* LOCKED NOTE #279: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  .tracker-analytics-table.tracker-gods-eye-table {
     font-size: 8.5px;
   }
-  .tracker-gods-eye-table th,
-  .tracker-gods-eye-table td {
+  .tracker-analytics-table.tracker-gods-eye-table th,
+  .tracker-analytics-table.tracker-gods-eye-table td {
     padding: 5px 4px;
   }
-  .tracker-gods-eye-table .ge-col-matchup {
+  .tracker-analytics-table.tracker-gods-eye-table .ge-col-matchup {
     width: 39%;
   }
   .tracker-gods-eye-table .ge-col-pick {

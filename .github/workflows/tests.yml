@@ -37,6 +37,7 @@ jobs:
         run: |
           node tests/absences.test.mjs
           node tests/app-light-open.test.mjs
+          node tests/list-fixes.test.mjs
           node tests/season-store.test.mjs
           node tests/settings.test.mjs
           node tests/meetings-rule.test.mjs

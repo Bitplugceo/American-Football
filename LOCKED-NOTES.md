@@ -1393,3 +1393,18 @@ Where: `index.html`
 Before: The page never pointed to manifest.json, so a phone did not offer to install the engine, and that file named another colour. Basketball, ice hockey, tennis and football had the link already.  
 Now: The page links it and both name the same red.  
 Where: `index.html`
+
+**#279 Audit issue 12: the big table on a phone**  
+Before: The bigger text for the God's-Eye table on phones never works; the table stays at the small size.  
+Now: The small size written for this table now wins over the common size. The same in all six engines.  
+Where: `index.html`
+
+**#280 Audit issue 13: the battery of Engine Health**  
+Before: The battery in Engine Health always shows empty, nothing ever fills it.  
+Now: Ice hockey fills it now (share of won picks, from ten results on); and its bar is a block, so the width shows, in all six engines.  
+Where: `index.html`
+
+**#281 Audit issue 1: no zoom on a tap**  
+Before: On iPhone the page still zooms in when you tap a box; the script that should stop it runs too early.  
+Now: The page does not zoom on a tap, in all six engines (done with the PIN work of 26 December 2026).  
+Where: `index.html`
