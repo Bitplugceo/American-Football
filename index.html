@@ -5648,7 +5648,7 @@ function configHtml() {
   /* LOCKED NOTE #119: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return `<div class="tracker-analytics-shell"><div class="tracker-analytics-heading"><div class="tracker-analytics-title">League numbers and minimum edges</div><div class="tracker-analytics-subtitle">Averages and spreads come from the stored ESPN finals (of the past 12 months, preseason left out) and load with the first match you open in a league. The edge a game needs is worked out for that game (win chance 52.5%); the values here are its usual size and the page's own until the learner has 120+ settled rows for that league and market.</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table"><tr><th>League</th><th>Games</th><th>Total</th><th>1st half</th><th>One team</th><th>Home edge</th>${AF_ACTIVE_MARKETS.map((mk) => `<th>${E(AF_MARKETS[mk].label)}</th>`).join("")}</tr>${rows}</table></div>
-  ${brainHtml()}${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
+  ${ownGamesHtml()}<div class="tracker-analytics-heading" style="margin-top:12px"><div class="tracker-analytics-title">Which markets play</div><div class="tracker-analytics-subtitle">Decided by the past seasons, played again every day at the bookmakers' own lines. A market plays once at least 52.4% of its picks won, over all seasons and in the newest ones; the others are predicted and learnt from.${afRatings.state.file ? " Ratings of " + E(fmtDT(afRatings.state.file.at)) + "." : ""}</div></div>
   <div class="tracker-report-table-wrap"><table class="tracker-report-table" id="afOpenTable"><tr><th>League</th><th>Market</th><th>Plays</th><th>Won on past games</th><th>Since July 2024</th></tr>${AF_LEAGUE_LIST.flatMap((l) => AF_ACTIVE_MARKETS.map((mk) => { const O = (afRatings.state.file || {}).open, x = O && O[l.key] && O[l.key][mk], pc = (w, n) => (n > 0 ? (100 * w).toFixed(1) + "% of " + n : "–"); return `<tr><td>${E(l.name)}</td><td>${E(AF_MARKETS[mk].label)}</td><td>${AFFormula.opened(O, l.key, mk) ? "yes" : "not yet"}</td><td>${Array.isArray(x) ? pc(x[2], x[1]) : "–"}</td><td>${Array.isArray(x) ? pc(x[4], x[3]) : "–"}</td></tr>`; })).join("")}</table></div></div>`;
 }
 window.openEngineErrorDebug = function () { AFDB.open(); };
@@ -5814,6 +5814,7 @@ function afLearnRefresh(force) {
     g_afLearn = { at: Date.now(), status: st && st.ok ? st : null, err: st && st.ok ? "" : "worker not reachable", busy: false };
     if (isTrackerConfigsView()) renderTracker();
   });
+  try { const _ba = window.engineBrain.state.at; window.engineBrain.pull(false).then(() => { if (window.engineBrain.state.at !== _ba && isTrackerConfigsView()) renderTracker(); }); } catch (_e) {}
 }
 function configPageHtml() {
   afLearnRefresh(false);
@@ -5848,6 +5849,8 @@ function configPageHtml() {
   const pendRows = pend.slice(0, 40).map((p) => row(E((p.homeTeam || "Home") + " vs " + (p.awayTeam || "Away")), E(fmtDT(p.eventDate)) + " · " + E(p.market || ""))).join("");
   const settle = sec("Settlement coverage (waiting games)", pendRows || `<div class="muted">Nothing is waiting for settlement.</div>`);
   const numbers = sec("League numbers and minimum edges", `<div class="af-learn-legacy">${configHtml()}</div>`);
+  /* LOCKED NOTE #270: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const brainSec = sec("The brain on the server", `<div class="af-learn-legacy">${brainHtml()}</div>`);
   const learnLog = sec("Learner change log", `<div class="af-learn-legacy">${changeLogHtml()}</div>`);
   const trustSec = sec("League trust (consistent, inconsistent, paused)", `<div class="af-learn-legacy">${leagueTrustHtml()}</div>`);
   const cfgLab = sec("Config lab (natural experiments)", configLabHtml(g_afTrust && g_afTrust.config));
@@ -5856,7 +5859,7 @@ function configPageHtml() {
   const wins = all.filter((p) => p.resultStatus === "win" || p.resultStatus === "loss"), lab = sec("Edge Lab (line value, records, calibration, data quality)", row("Settled picks", at.settled) + row("With a DQ badge", all.filter((p) => afDqOf(p)).length) + row("With a win chance", wins.filter((p) => isFiniteVal(p.prob)).length) + `<button type="button" class="alt" data-el="open">Open full Edge Lab</button>`);
   const errs = g_issues.length, health = sec("Engine health (live diagnostics)", row("Status", errs ? errs + " error(s) noted" : "nominal") + row("24/7 worker", E(worker)) + row("Save failures in a row", Number(window.__afSaveFailures) || 0) + row("Picks open / settled", pend.length + " / " + at.settled) + `<button type="button" class="alt" onclick="setTrackerModalView('health')">Open full Engine Health view</button>`);
   const safe = sec("Data safety (backup &amp; restore)", row("Picks on this device", all.length) + `<div class="muted">The backup file brings your tracked picks back on any phone. Restoring adds to what is there; it erases nothing.</div><button type="button" class="alt" data-el="backup">Back up now</button><button type="button" class="alt" data-el="restore">Restore backup</button><button type="button" class="alt" data-el="csv">Picks (CSV)</button>`);
-  return `<div class="tracker-analytics-shell af-learn">${glance}<div class="bbom">${hero}${live}${safe}${lab}${health}${store}${trustSec}${cfgLab}${learnLog}${numbers}${settle}</div></div>`;
+  return `<div class="tracker-analytics-shell af-learn">${glance}<div class="bbom">${hero}${brainSec}${live}${safe}${lab}${health}${store}${trustSec}${cfgLab}${learnLog}${numbers}${settle}</div></div>`;
 }
 /* LOCKED NOTE #45: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: the Edge Lab, backup, restore and CSV of basketball, by the owner's order of 24 Dec 2026 (shared/edge-lab.js) */

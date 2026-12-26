@@ -178,7 +178,7 @@
   "file": "tools/engine-lock.client.js",
   "has": [
    "function newer(used)",
-   "mode = \"worker\"; if (newer(used)) return run(); show(\"Your unlock expired — enter your PIN\"); return waitOpen(init).then(run);",
+   "mode = \"worker\"; if (newer(used)) return run(); show(\"Your unlock expired \u2014 enter your PIN\"); return waitOpen(init).then(run);",
    "var o = document.getElementById(\"engineLockOverlay\");"
   ]
  },
@@ -224,7 +224,7 @@
   "now": "The screen says that the server cannot check the PIN, or that it cannot be reached.",
   "file": "tools/engine-lock.client.js",
   "has": [
-   "if (j && j.error) { if (er) er.textContent = \"The lock server can't check your PIN right now — try again in a minute\"; return; }"
+   "if (j && j.error) { if (er) er.textContent = \"The lock server can't check your PIN right now \u2014 try again in a minute\"; return; }"
   ]
  },
  {
@@ -619,7 +619,7 @@
   "now": "Slip, booked codes and tables show the line once, from the side that was picked. Basketball already did.",
   "file": "index.html",
   "has": [
-   "function legLine(g) { return fmtTime(g) + \" · \" + legName(g) + \" — \" + marketLabel(g.best, g) + \" \" + pickLabel(g.best, g); }"
+   "function legLine(g) { return fmtTime(g) + \" \u00b7 \" + legName(g) + \" \u2014 \" + marketLabel(g.best, g) + \" \" + pickLabel(g.best, g); }"
   ]
  },
  {
@@ -650,7 +650,7 @@
   "now": "The label of every meeting box counts to ten, as in basketball.",
   "file": "index.html",
   "has": [
-   "<label id=\"useFTH2HLabel\" for=\"aFTH2H\">H2H Home Points <span class=\"last5-label-note\" data-count-for=\"aFTH2H\" data-required=\"10\">—</span></label>"
+   "<label id=\"useFTH2HLabel\" for=\"aFTH2H\">H2H Home Points <span class=\"last5-label-note\" data-count-for=\"aFTH2H\" data-required=\"10\">\u2014</span></label>"
   ],
   "gone": [
    "data-required=\"5\""
@@ -721,7 +721,7 @@
   "now": "The log stays where you scrolled to, and the button always goes back to Copy Log.",
   "file": "index.html",
   "has": [
-   "const say = (w) => { if (btnEl) { btnEl.textContent = w; setTimeout(() => { btnEl.textContent = \"📋 Copy Log\"; }, 1500); } };",
+   "const say = (w) => { if (btnEl) { btnEl.textContent = w; setTimeout(() => { btnEl.textContent = \"\ud83d\udccb Copy Log\"; }, 1500); } };",
    "const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;"
   ]
  },
@@ -1024,7 +1024,7 @@
   "now": "Both show the same win chance.",
   "file": "index.html",
   "has": [
-   "+ '<td class=\"apWin\">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + '%' : '—') + '</td></tr>';"
+   "+ '<td class=\"apWin\">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + '%' : '\u2014') + '</td></tr>';"
   ]
  },
  {
@@ -1100,7 +1100,7 @@
    "function why(x) {",
    "function toggle(el, box) {",
    "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(void|nan)$/i.test(s)) return \"\";",
-   "var out = [], r = String(x.noPlay || \"\").split(/(?<=[.])\\s+(?=[A-Z])/)[0].trim().replace(/\\.$/, \"\").replace(/^NO PLAY\\s*—\\s*/, \"\"), h = x.h2h;",
+   "var out = [], r = String(x.noPlay || \"\").split(/(?<=[.])\\s+(?=[A-Z])/)[0].trim().replace(/\\.$/, \"\").replace(/^NO PLAY\\s*\u2014\\s*/, \"\"), h = x.h2h;",
    "el.style.cursor = \"pointer\"; el.tabIndex = 0; el.setAttribute(\"role\", \"button\"); el.setAttribute(\"aria-expanded\", \"false\");"
   ],
   "test": "tests/phase5-locked-behaviour.test.mjs"
@@ -1707,7 +1707,7 @@
  {
   "n": 159,
   "title": "Audit issue 6: Deleting a big store, or clearing storage, does not delete everything",
-  "was": "Removing a big store, or clearing the small storage, leaves the store alive and readable. The removeItem and clear overrides mirror deletions of ordinary keys into the durable copy through note(), but note() returns at once for the two BIG keys, neither override clears bigMem, bigPending or the IndexedDB record, and clear() only notes keys currently in the …",
+  "was": "Removing a big store, or clearing the small storage, leaves the store alive and readable. The removeItem and clear overrides mirror deletions of ordinary keys into the durable copy through note(), but note() returns at once for the two BIG keys, neither override clears bigMem, bigPending or the IndexedDB record, and clear() only notes keys currently in the \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 6): removeItem/clear already drop over (phone-room.js:106-113) but IDB orphan resurrected at next start (proof); orphan not in note now deleted instead of restored, phone-room.js:141 (lost-note recovery kept)",
   "file": "shared/phone-room.js",
   "has": [
@@ -1718,7 +1718,7 @@
  {
   "n": 160,
   "title": "Audit issue 9: A second flush says \"saved\" while the first flush is still running",
-  "was": "A caller can be told the durable copy is saved before it is, and even when that save then fails. flushDirty() and flushLedger() clear their queues before the IndexedDB transaction finishes, so a second flush call during that window sees an empty queue and resolves true at once, while the first write is still in flight and may fail and only be re-queued for …",
+  "was": "A caller can be told the durable copy is saved before it is, and even when that save then fails. flushDirty() and flushLedger() clear their queues before the IndexedDB transaction finishes, so a second flush call during that window sees an empty queue and resolves true at once, while the first write is still in flight and may fail and only be re-queued for \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 9): Proof before: second phoneRoom.flush() resolved true while first held, first then false; after: second waits, both false. flushP tracking phone-room.js:73-76.",
   "file": "shared/phone-room.js",
   "has": [
@@ -1808,7 +1808,7 @@
  {
   "n": 168,
   "title": "Audit issue 44: Legacy tracker push loses its retry signal",
-  "was": "Two facets of one defect. (1) When the server answers with an HTTP error (500, or 502/503/504/429 after the inline retries, or 409 which also resets g_bbTk3Mode), the branch sets the sync error but never calls bbScheduleSyncRetry() and never sets g_bbSyncRetryNeeded, unlike the network-error branch which schedules the exponential retry; nothing retries on a …",
+  "was": "Two facets of one defect. (1) When the server answers with an HTTP error (500, or 502/503/504/429 after the inline retries, or 409 which also resets g_bbTk3Mode), the branch sets the sync error but never calls bbScheduleSyncRetry() and never sets g_bbSyncRetryNeeded, unlike the network-error branch which schedules the exponential retry; nothing retries on a \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 44): syncPicksToWorker catch only counted failure, no retry timer; now afSyncRetrySoon() 60s single timer on pick-sync and delete-sync failure, index.html:5267-5277. Unsynced flag already retained.",
   "file": "index.html",
   "has": [
@@ -1853,7 +1853,7 @@
  {
   "n": 172,
   "title": "Audit issue 57: Slower older event fetch overwrites the fresh fetch in the Sporty event cache",
-  "was": "A fresh call bypasses the in-flight request and starts a second one. Whichever request finishes last writes the cache with at Date.now(), regardless of which started last or was fresh, so an older slower request completing after the fresh one re-poisons the cache with the older envelope timestamped as just-fetched, served to non-fresh callers for the 60s …",
+  "was": "A fresh call bypasses the in-flight request and starts a second one. Whichever request finishes last writes the cache with at Date.now(), regardless of which started last or was fresh, so an older slower request completing after the fresh one re-poisons the cache with the older envelope timestamped as just-fetched, served to non-fresh callers for the 60s \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 57): Proof extracted fetchJson: slow OLD then fast NEW, third (cache) call returned OLD before, NEW after; per-URL start sequence refuses older overwrite. index.html:4002-4016.",
   "file": "index.html",
   "has": [
@@ -1909,7 +1909,7 @@
  {
   "n": 177,
   "title": "Audit issue 66: Meetings dropped by summary validation are not flagged incomplete",
-  "was": "bbIncomplete is set only when a schedule or summary request throws a non-definitive error. A candidate meeting whose summary arrives but fails validation (missing team row, missing/invalid period scores, unreconciled gap, not-final status) is silently dropped with the health counters unchanged, and candidates beyond the newest 20 are never even fetched, so …",
+  "was": "bbIncomplete is set only when a schedule or summary request throws a non-definitive error. A candidate meeting whose summary arrives but fails validation (missing team row, missing/invalid period scores, unreconciled gap, not-final status) is silently dropped with the health counters unchanged, and candidates beyond the newest 20 are never even fetched, so \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 66): Proof: final summary with score 99 vs quarters 24 gave meetings 0, errors [] before; now espn_summary_unusable error (cancelled/unfinished/preseason excluded) and page flags GAP. worker/espn.js:194-199.",
   "file": "worker/espn.js",
   "has": [
@@ -1921,7 +1921,7 @@
  {
   "n": 178,
   "title": "Audit issue 67: H2H cache purge leaves primed schedules and cached summaries, so retries reuse the bad data",
-  "was": "The purge deletes only the schedule cache, schedule URLs in the proxy cache and schedule URLs in the in-flight map. It does not delete the primed H2H schedule map, which fetchH2HCore prefers over the schedule cache while unexpired (primed for about 30 seconds, while retry delays are 0.5s and 1s), and it does not delete cached event summaries, which have no …",
+  "was": "The purge deletes only the schedule cache, schedule URLs in the proxy cache and schedule URLs in the in-flight map. It does not delete the primed H2H schedule map, which fetchH2HCore prefers over the schedule cache while unexpired (primed for about 30 seconds, while retry delays are 0.5s and 1s), and it does not delete cached event summaries, which have no \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 67): No purge/retry, but bad answers were cached: cachedJson put any 200 body away (summary 30d). Now schedule/summary answers are validated before caching and unusable cached copies are ignored; proof with stubbed caches: bad summary then good summary refetched and returned. worker/espn.js cachedJson/headToHead.",
   "file": "worker/espn.js",
   "has": [
@@ -1954,7 +1954,7 @@
  {
   "n": 181,
   "title": "Audit issue 86: Stale KBL fetch overwrites the newer fetch's selected team IDs",
-  "was": "The still-valid check is not made after loading games/teams and before writing the shared selected team IDs and loading status. If an older fetch resumes after a newer fetch has written its IDs, the older fetch overwrites them before discovering its generation is stale, and the newer fetch's later validity check then fails because the selected IDs no longer …",
+  "was": "The still-valid check is not made after loading games/teams and before writing the shared selected team IDs and loading status. If an older fetch resumes after a newer fetch has written its IDs, the older fetch overwrites them before discovering its generation is stale, and the newer fetch's later validity check then fails because the selected IDs no longer \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 86): KBL fetch absent, but stale-fetch overwrite present in fetchStats catch: proof older failure after match change cleared newer hist/lastFetch before, leaves them after; loadFixtures already had reqId guard. index.html:4625.",
   "file": "index.html",
   "has": [
@@ -1987,7 +1987,7 @@
  {
   "n": 184,
   "title": "Audit issue 92: Sportradar linescores shift when a middle quarter is missing",
-  "was": "Regulation linescores are built by pushing whichever of p1-p4 exist, with no placeholder for a missing middle period. If p2 is absent but p3/p4 are present, the third quarter becomes the second linescore, so every downstream derivation that reads linescores by position (first half as linescore 1+2, quarter markets) uses the wrong quarters while the game …",
+  "was": "Regulation linescores are built by pushing whichever of p1-p4 exist, with no placeholder for a missing middle period. If p2 is absent but p3/p4 are present, the third quarter becomes the second linescore, so every downstream derivation that reads linescores by position (first half as linescore 1+2, quarter markets) uses the wrong quarters while the game \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 92): Sportradar p1-p4 converter absent, but afLiveRow filtered missing quarters and shifted: proof Q2 missing gave live [[7,3],[7,0]] before, [[7,3],[null,null],[7,0]] after; block labels keep position. index.html:5427.",
   "file": "index.html",
   "has": [
@@ -2032,7 +2032,7 @@
   "n": 188,
   "title": "Audit issue 103: Display-line resolver coerces non-numeric candidates into fabricated lines",
   "was": "Candidates are passed through bare Number() with only null/\"\" skipped, so true becomes line 1, [220] becomes 220, and a blank-string handicap candidate becomes 0 and beats the real line. Elsewhere the same fields are gated with bbStrictFinite.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 103): Proof before: 'LineWatch.judge({first:true})' → first=1, '[44.5]'→44.5, '\" \"'→0; EdgeLab 'clv({line:true})' → -43.5. Strict numeric check (number or non-blank numeric string) in line-watch, edge-lab, table-view, one-rule, decided grade line, page 'fin' ×2, worker learner 'num'. After: judge returns null, clv null.",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 103): Proof before: 'LineWatch.judge({first:true})' \u2192 first=1, '[44.5]'\u219244.5, '\" \"'\u21920; EdgeLab 'clv({line:true})' \u2192 -43.5. Strict numeric check (number or non-blank numeric string) in line-watch, edge-lab, table-view, one-rule, decided grade line, page 'fin' \u00d72, worker learner 'num'. After: judge returns null, clv null.",
   "file": "shared/line-watch.js",
   "has": [
    "var num = function (v) { return typeof v === \"number\" && isFinite(v) ? v : typeof v === \"string\" && v.trim() !== \"\" && isFinite(Number(v)) ? Number(v) : null; }, EPS = 1e-6;"
@@ -2065,7 +2065,7 @@
   "n": 191,
   "title": "Audit issue 108: Auto-lines verify accepts missing/invalid start time",
   "was": "The start timestamp defaults to 0 and both guards (already started, and within two hours of the fixture) run only when it is positive, so a missing, zero, negative or non-numeric estimateStartTime skips every date check and the event is accepted on team names alone. The apply step has no start-time check either.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 108): Present but inside LOCKED INPUTs: proof extracting 'afSportyPrematchStatus' (4095) — missing event time and event 30 days away both return '{ok:true}'; verify in locked 'afFetchVerifiedPrematchEvent' (4199) has no ±2h check; callers 'fetchLines'/'getLines' also locked.",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 108): Present but inside LOCKED INPUTs: proof extracting 'afSportyPrematchStatus' (4095) \u2014 missing event time and event 30 days away both return '{ok:true}'; verify in locked 'afFetchVerifiedPrematchEvent' (4199) has no \u00b12h check; callers 'fetchLines'/'getLines' also locked.",
   "file": "index.html",
   "has": [
    "if (!Number.isFinite(evStart)) return { ok: false, started: false, reason: \"SportyBet event has no readable start time",
@@ -2088,7 +2088,7 @@
   "n": 193,
   "title": "Audit issue 113: Switching Hard/Normal during run finishes under old mode",
   "was": "The design at line 60617 says what the table shows always belongs to the mode on the button. But apForMode only resets games already filled and immediately stamps the new mode tag; a game being predicted right now is still pending and untouched, and closing the panel does not pause the run, so the mode button is reachable mid-run.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 113): Mode listener reset only filled games; in-flight 'predictOne' could stand under new tag. 'predictOne' wrapper captures 'engineRule.tag()', retries up to 3× via 'apWaitAgain' on tag change (started/gone games exempt).",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 113): Mode listener reset only filled games; in-flight 'predictOne' could stand under new tag. 'predictOne' wrapper captures 'engineRule.tag()', retries up to 3\u00d7 via 'apWaitAgain' on tag change (started/gone games exempt).",
   "file": "index.html",
   "has": [
    "var tag = engineRule.tag(), done = await predictOneOnce(g, ready);",
@@ -2099,7 +2099,7 @@
  {
   "n": 194,
   "title": "Audit issue 114: Mode reset leaves shadow identity, saving drops game",
-  "was": "The reset clears status/err/best/alts/projections but leaves src:\"shadow\", light, shadowBatchId and related fields. saveNow deliberately does not save a shadow game with no best, so the just-reset pending game is omitted from saved state; after reload it is gone and cannot refill from the ready file because apRowUsable rejects ready rows made in the other …",
+  "was": "The reset clears status/err/best/alts/projections but leaves src:\"shadow\", light, shadowBatchId and related fields. saveNow deliberately does not save a shadow game with no best, so the just-reset pending game is omitted from saved state; after reload it is gone and cannot refill from the ready file because apRowUsable rejects ready rows made in the other \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 114): Damage half absent (AF 'save()' serializes whole 'S', no shadow omission), but identity ('src/pub/svAt/nPlays/sig/marketResults') was left behind. 'apWaitAgain' now clears it; mode listener applies it to filled and identity-carrying pending games.",
   "file": "index.html",
   "has": [
@@ -2111,7 +2111,7 @@
   "n": 195,
   "title": "Audit issue 115: Failed IndexedDB save never retried / hide flush won't retry",
   "was": "idbFlush keeps the latest state but, when the put fails, schedules nothing and records no dirty flag. flushSaveNow only calls idbFlush when a timer is pending, and the failed flush already cleared that timer, so hiding/closing the app after a failed write makes no second attempt.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 115): 'idbFlush()' had no dirty flag/retry; hide handlers flushed only if timer pending. Added '_idbDirty'/'_idbTries', capped exponential retry (≤6), dirty cleared only if flushed json is still latest, hide flushes when timer **or** dirty.",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 115): 'idbFlush()' had no dirty flag/retry; hide handlers flushed only if timer pending. Added '_idbDirty'/'_idbTries', capped exponential retry (\u22646), dirty cleared only if flushed json is still latest, hide flushes when timer **or** dirty.",
   "file": "index.html",
   "has": [
    "idbPut(json).then(function () { _idbTries = 0; if (_idbLatest === json) _idbDirty = false;"
@@ -2210,7 +2210,7 @@
   "n": 204,
   "title": "Audit issue 141: Experiment fingerprint ignores line/edge/projection",
   "was": "The fingerprint is built only from event key, market and actual value. The line, edge, side, projection and decision that the threshold and projection experiments actually judge are not in it, yet the fingerprint is stamped as the data identity and built into experimentId.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 141): No experiments, but Edge Lab sync fingerprint hashed only 'signature:status' while claiming \"exactly the same picks and results\" (proof: line 44.5→99 + side flip, same code 'EC951186'). 'print()' now hashes signature, market, side, line, pick, status, actual.",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 141): No experiments, but Edge Lab sync fingerprint hashed only 'signature:status' while claiming \"exactly the same picks and results\" (proof: line 44.5\u219299 + side flip, same code 'EC951186'). 'print()' now hashes signature, market, side, line, pick, status, actual.",
   "file": "shared/edge-lab.js",
   "has": [
    "p.side, p.pick, p.line, p.openLine, p.nowLine"
@@ -2275,7 +2275,7 @@
  {
   "n": 210,
   "title": "Audit issue 165: A postponed match gets an immediate NOT PLAYED push and can never get its settled push",
-  "was": "\"postpon\" in the status name returns the terminal \"off\" verdict immediately, before any ended check. The tick then deletes the watch and records it in 'done' for 4 days, and the watch route refuses to re-add a done key — so if the match is played within the engine's own 48-hour postponement window, no settled notification is ever sent, and the owner was …",
+  "was": "\"postpon\" in the status name returns the terminal \"off\" verdict immediately, before any ended check. The tick then deletes the watch and records it in 'done' for 4 days, and the watch route refuses to re-add a done key \u2014 so if the match is played within the engine's own 48-hour postponement window, no settled notification is ever sent, and the owner was \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 165): Proved verdict(void) immediate void; now void waits 96h after eventDate (row does not distinguish postponed/cancelled, so cancelled also delayed - honest tradeoff), final in window settles; picks+learn pass now.",
   "file": "worker/picks.js",
   "has": [
@@ -2297,7 +2297,7 @@
  {
   "n": 212,
   "title": "Audit issue 167: Sportradar proxy caches empty, HTML or truncated 200 responses for the full cache TTL",
-  "was": "A 200 response is written to the R2 cache as long as it does not contain '\"event\":\"exception\"' — empty bodies, HTML challenge/error pages and truncated JSON all pass.",
+  "was": "A 200 response is written to the R2 cache as long as it does not contain '\"event\":\"exception\"' \u2014 empty bodies, HTML challenge/error pages and truncated JSON all pass.",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 167): srDay cached srCompactDay([]) for 3h; now only caches when gismo shape (doc[0].data.sport.realcategories array) is real, bad 200 returns stale/[] uncached, real empty day still cached; locked hash re-accepted.",
   "file": "worker/cb-fallback.js",
   "has": [
@@ -2363,7 +2363,7 @@
  {
   "n": 218,
   "title": "Audit issue 178: tk3 delta size limit counts characters, not bytes, so multibyte bodies exceed it",
-  "was": "The pre-read check uses the Content-Length header, but the post-read check compares text.length (UTF-16 code units) against TK3_MAX_BODY, which is named and reported as a byte limit (maxBytes). A body sent without Content-Length (chunked) whose text is multibyte UTF-8 passes at up to ~3× the byte limit.",
+  "was": "The pre-read check uses the Content-Length header, but the post-read check compares text.length (UTF-16 code units) against TK3_MAX_BODY, which is named and reported as a byte limit (maxBytes). A body sent without Content-Length (chunked) whose text is multibyte UTF-8 passes at up to ~3\u00d7 the byte limit.",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 178): Proved push body 70008 chars/210008 bytes accepted under 200000 char cap; now TextEncoder byte length.",
   "file": "worker/push.js",
   "has": [
@@ -2444,7 +2444,7 @@
  {
   "n": 225,
   "title": "Audit issue 208: Military Raid first step waited past 6s",
-  "was": "The note claims no step is waited for longer than 6 seconds and the raid never says complete without a network. The first steps are awaited one after another with no timeout, and completion is only blocked when navigator.onLine is false or a fetch actually failed — a raid whose steps short-circuit without fetching anything reports COMPLETE with zero network …",
+  "was": "The note claims no step is waited for longer than 6 seconds and the raid never says complete without a network. The first steps are awaited one after another with no timeout, and completion is only blocked when navigator.onLine is false or a fetch actually failed \u2014 a raid whose steps short-circuit without fetching anything reports COMPLETE with zero network \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 208): Executed shared/raid.js fake DOM: 6.5s first step waited 6527ms, net {ok:0,bad:0}. Basketball fix applied: first steps raced against LIMIT (shared/raid.js:48, synced index.html:9611); zero-network COMPLETE left as basketball fix decided. Test: 9s first step cut ~6s.",
   "file": "shared/raid.js",
   "has": [
@@ -2455,7 +2455,7 @@
  {
   "n": 226,
   "title": "Audit issue 212: Single-slip and split/random booking run together",
-  "was": "The two booking routes guard against themselves with two different flags. bookSlip() only checks ctx.bookBusy and multiBegin() only checks ctx.multiBusy, so while a single-slip booking is still validating, Split & book or Shuffle & book starts as well (and the other way round), even though bookSlip()'s own message says a booking that is still running must …",
+  "was": "The two booking routes guard against themselves with two different flags. bookSlip() only checks ctx.bookBusy and multiBegin() only checks ctx.multiBusy, so while a single-slip booking is still validating, Split & book or Shuffle & book starts as well (and the other way round), even though bookSlip()'s own message says a booking that is still running must \u2026",
   "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 212): bookSlip checked only bookBusy, multiBegin only multiBusy (index.html:8043,8186 pre-fix). Now each checks both (index.html:8047-8048,8191); locked-note #72 text 'if (ctx.bookBusy)' preserved.",
   "file": "index.html",
   "has": [
@@ -2574,7 +2574,7 @@
   "n": 236,
   "title": "Audit issue 250: The note \"Continued automatically after the app was closed\" stays on every later run",
   "was": "After one automatic restart, Auto Parlay also says \"Continued automatically after the app was closed\" under runs that you started yourself. Classification: wrong words. Line 62762 puts the note in ctx.chkNote. Only \"Delete all saved predictions\" (64393) takes it out again. A tap on Predict does not.",
-  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 250): Proved executing extracted apStart handler: chkNote 'Continued automatically…' survived a manual Predict. Handler now clears ctx.chkNote (same as basketball). Re-proved ''.",
+  "now": "Fixed in American football too (Phase 5 cross-engine fix of basketball audit issue 250): Proved executing extracted apStart handler: chkNote 'Continued automatically\u2026' survived a manual Predict. Handler now clears ctx.chkNote (same as basketball). Re-proved ''.",
   "file": "index.html",
   "has": [
    "apAskNotifyOnce(); ctx.chkNote = \"\";"
@@ -2848,7 +2848,7 @@
   "now": "The words stand there only when at least one code was made. The same in all five engines.",
   "file": "index.html",
   "has": [
-   "(okCodes ? \" · codes are in Booked codes below\" : \"\")"
+   "(okCodes ? \" \u00b7 codes are in Booked codes below\" : \"\")"
   ],
   "test": "tests/verified-fixes.test.mjs"
  },
@@ -2951,5 +2951,16 @@
    "if (v.length === 8) send(); else autoTimer = setTimeout(send, 900);"
   ],
   "test": "tests/pin-own-page.test.mjs"
+ },
+ {
+  "n": 270,
+  "title": "The brain has its own box on the Learning page",
+  "was": "The brain status was buried inside the closed League numbers box, so opening the Learning page showed no brain/TESTING section.",
+  "now": "The brain on the server is its own box near the top of the Learning page, and opening the page re-reads its status and redraws when it arrives, so TESTING with its game count shows without reopening. It changes no pick.",
+  "file": "index.html",
+  "has": [
+   "sec(\"The brain on the server\""
+  ],
+  "test": "tests/brain-watch.test.mjs"
  }
 ]
