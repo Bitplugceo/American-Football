@@ -1706,12 +1706,12 @@ Where: `tools/money-core.mjs`
 
 **#341 Audit issue 517: the two halves of a Cloudbet record**  
 Before: When two halves of a Cloudbet history are joined in the wrong order, the older half is thrown away.  
-Now: They are joined in the right order, whichever comes first, so the older half is kept. Basketball has no such file. Football's file is a locked input: that waits for the owner.  
+Now: They are joined in the right order, whichever comes first, so the older half is kept. Football's file is a locked input: that waits for the owner.  
 Where: `tools/lines-core.mjs`
 
 **#342 Audit issue 522: the good last looks in the recorder's report**  
 Before: A figure in the recorder's report counts a look after the start as a good last look.  
-Now: A look after the start is not counted as one. Basketball has no such report. Football's file is a locked input: that waits for the owner.  
+Now: A look after the start is not counted as one. Football's file is a locked input: that waits for the owner.  
 Where: `tools/lines-core.mjs`
 
 **#343 Audit issue 528: the picks of the background run**  
@@ -1743,3 +1743,128 @@ Where: `.github/workflows/deploy-af-worker.yml`
 Before: Several GitHub jobs have no time limit; one that hangs runs for up to 6 hours.  
 Now: Every job and every question to a server has a time limit.  
 Where: `.github/workflows/deploy-af-worker.yml`
+
+**#349 Audit issue 557: joining a Cloudbet game whose start time differs a lot**  
+Before: The rule that joins two records of one match up to 14 hours apart can never work, because it only looks 6 hours around.  
+Now: It is looked for on every day the name rule can reach, up to 14 hours away. Basketball joins within three hours only, by its own rule. Football's file is a locked input: that waits for the owner.  
+Where: `tools/lines-core.mjs`
+
+**#350 Audit issue 559: the meetings in the settings test**  
+Before: In a test of settings, "the last 5 meetings" can hold an old one in place of a recent one.  
+Now: They stand in the order of play, also when an old score came in late. Football has no such test.  
+Where: `tools/settings-core.mjs`
+
+**#351 Audit issue 572: a learnt setting that hardly a game passes**  
+Before: When a learnt smallest edge is so high that hardly any match passes it, it is never judged again and stays for ever.  
+Now: The waiting ends with the window of days, and the setting is learnt again. Basketball, ice hockey and football learn in another way, without that waiting.  
+Where: `worker/learn.js`
+
+**#352 Audit issue 581: the share of games with a score in the recorder's report**  
+Before: The recorder's report says "100% of scores" while it left out the matches without lines.  
+Now: It counts every finished game, also one without lines, and the report says how many had lines. Football's file is a locked input: that waits for the owner.  
+Where: `tools/lines-core.mjs`
+
+**#353 Audit issue 582: the league average in the settings test**  
+Before: In a test of settings, very old matches can stay in the league average.  
+Now: The oldest games leave it first, by the day they were played. Football has no such test.  
+Where: `tools/settings-core.mjs`
+
+**#354 Audit issue 583: the control with mixed-up results**  
+Before: The control with mixed-up results picks its setting with the real results, so it is not a clean control.  
+Now: It chooses its setting by the mixed-up results, as the real test does by the real ones. Football has no such test.  
+Where: `tools/settings-core.mjs`
+
+**#355 Audit issue 602: the clock that starts a missed hourly run**  
+Before: A clock run that was stopped or failed still counts as "ran this hour", so the next one is skipped.  
+Now: A run that failed, was stopped, or ran on another branch no longer counts as "this hour ran".  
+Where: `.github/workflows/clock.yml`
+
+**#356 Audit issue 743: a question to a server that never answers**  
+Before: Sending the learning rows has no time limit. If it hangs once, nothing is sent any more until the app is opened again.  
+Now: It is given up after 45 seconds, so a sync that hangs never blocks the next one. While the PIN screen stands the time does not count.  
+Where: `shared/raid.js`
+
+**#357 Audit issue 752: the Pause button of Auto Parlay**  
+Before: After you tap Pause in Auto Parlay nothing changes on the screen until the running match is done.  
+Now: It says "Pausing…" at once, until the match in work is done. In tennis it also stops before the next question to a server. Football has no Auto Parlay run.  
+Where: `index.html`
+
+**#358 Audit issue 753: old messages in Auto Parlay**  
+Before: In Auto Parlay an old error about saving keeps standing after it went well again, and a note of yesterday stands on today.  
+Now: The message of one day no longer stands under another day, and "could not save" goes away after a good save. Football has no Auto Parlay run.  
+Where: `index.html`
+
+**#359 Audit issue 848: a pick that another phone moved**  
+Before: With two phones that picked opposite sides, a move on one phone can put the new line on the other phone but leave the old side, and then it is settled wrongly.  
+Now: Text, line and side change together. A copy that does not name its side changes nothing. Basketball and football keep the whole pick of the newest copy.  
+Where: `index.html`
+
+**#360 Audit issue 849: what may move a pick**  
+Before: A saved prediction made in the other mode (Hard/Normal), or before a league was paused, can still say that a pick stands.  
+Now: Only a saved prediction made under the rules of now: the same mode, pause and minimum edge. Basketball asks its own check for that already; football makes its predictions anew every hour.  
+Where: `index.html`
+
+**#361 Audit issue 861: the word beside a team or player**  
+Before: In the player list, a player with only pushes stands as "Watch", and one win and one push count as "Strong".  
+Now: Strong, Steady or Watch needs two bets that were won or lost. A push decides nothing. Football has no such table.  
+Where: `index.html`
+
+**#362 Audit issue 864: the overall state in the health report**  
+Before: The health page can say "STABLE" in green while there are errors. The same in American football and baseball.  
+Now: Errors are named before "stable". It is green only without errors. Football has no such report.  
+Where: `index.html`
+
+**#363 Audit issue 876: the numbers of teams and players after one failed try**  
+Before: After the rating file failed to load once, predictions in the next minute do not wait for it and use the simpler numbers.  
+Now: They are asked for again five seconds later, eight seconds at most in all. After three failures in a row the longer pause counts again. Football predicts on the server.  
+Where: `index.html`
+
+**#364 Audit issue 970: the copy buttons**  
+Before: "Copy Inputs" and "Copy tracker data" do not say that it worked.  
+Now: They show for a moment whether the copy worked. The others had this right already.  
+Where: `index.html`
+
+**#365 Audit issue 981: a line that SportyBet refuses while booking**  
+Before: When SportyBet refuses a line, only 3 other lines are tried, and then it says "does not take this selection", though a further line could be open.  
+Now: Every other line that is open is tried, as far as twenty questions reach. "Refused" is said only when all were refused.  
+Where: `shared/slip-book.js`
+
+**#366 Audit issue 988: the boxes in the list of leagues**  
+Before: The tick boxes in the league list are 12 pixels, not 20 as meant. The same in all five engines (measured).  
+Now: They are 20 pixels, big enough to tap. Football has another list.  
+Where: `index.html`
+
+**#367 Audit issue 995: how far a pick may go after a new prediction**  
+Before: A pick that moves to a new line in Hard can keep the old limit for how far the line may go, when the new answer has none.  
+Now: When the new one has no such limit, the old one goes away. Basketball and football take the whole new answer.  
+Where: `index.html`
+
+**#368 Audit issue 1004: a match that the server calls void after the bet was decided**  
+Before: A pick that was settled early stays "waiting for the end" when the server says the match is void.  
+Now: The decided bet stands and nothing waits any longer. Baseball gives the totals of a stopped game back, by its own rule; the others settle in another way.  
+Where: `index.html`
+
+**#369 Audit issue 1018: a match in Auto Parlay whose line moved since**  
+Before: A match that Auto Parlay predicted itself is not refreshed when the line moves, until you tap Predict.  
+Now: It says "The line moved, tap Predict". Nothing is predicted again by itself: that is the owner's rule. Basketball looks at the lines when it books. Football has no Auto Parlay run.  
+Where: `index.html`
+
+**#370 Audit issue 1020: a result typed in on a phone that has an older line**  
+Before: A result you type on one phone is lost when that pick was moved on another phone, and your phone says it is saved.  
+Now: It reaches the stored pick: the score that was typed decides it on the line it has now. Basketball and ice hockey keep what was done last by hand already.  
+Where: `worker/picks.js`
+
+**#371 Audit issue 1059: games that could not be loaded in Auto Parlay**  
+Before: When the lines can not be loaded, Auto Parlay says "no ready matches" instead of the real reason.  
+Now: It says so. It said "no ready matches". Basketball fills from its own file and says so already. Football has no Auto Parlay run.  
+Where: `index.html`
+
+**#372 Audit issue 1061: clearing the codes while a booking runs**  
+Before: If you tap Clear while a booking is running, the code comes back.  
+Now: It asks you to wait until the booking is done, so a code never comes back. Football keeps no list of codes on the phone.  
+Where: `index.html`
+
+**#373 Audit issue 1084: messages after the server lost your phone**  
+Before: If the server lost your phone for messages, the app does not notice for up to 12 hours, and you get no message.  
+Now: The app asks the server at every start, and a failed test signs the phone up again.  
+Where: `index.html`

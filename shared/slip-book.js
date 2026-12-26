@@ -7,7 +7,7 @@
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
+  var MAX = 20, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
     LIMIT = 50, FULL = "one code holds at most " + LIMIT + " games. Use Split into codes; nothing was sent";
   /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
   function refused(js, status) {
@@ -84,7 +84,7 @@
   async function run(list, o) {
     var now = Date.now(), out = [], tries = 0, best = null, first = null, leave = function (v, why) { out.push(o.name(v) + " (" + why + ")"); };
     bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
-    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
+    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }); };
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!legs.length) { var none = new Error("SportyBet does not take any of these selections now"); none.out = out; throw none; }
@@ -110,7 +110,8 @@
           var one = part[0], next = others(one), to = null; bad.set(keyOf(one), Date.now() + KEEP_MS);
           /* the line has moved: the same game on another line of now */
           for (var i = 0; i < next.length && !to && tries < MAX; i++) { if (bad.has(keyOf(next[i]))) continue; if (await ask(good.concat([next[i]]))) to = next[i]; else bad.set(keyOf(next[i]), Date.now() + KEEP_MS); }
-          found.push(one); if (!to) leave(one, WHY);
+          /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          found.push(one); if (!to) leave(one, next.every(function (x) { return bad.has(keyOf(x)); }) ? WHY : LATE); /* every open line was asked for, or the questions were used up */
           rest = rest.filter(not(found)); if (to) { good = good.concat([to]); rest = good.concat(rest.filter(not(good))); legs = legs.filter(not(found)).concat([to]); }
           if (!rest.length || rest.length === good.length) break;
           if (tries >= MAX) { late = true; break; }

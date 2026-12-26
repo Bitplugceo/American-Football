@@ -20,6 +20,16 @@
       return p;
     };
   }
+  /* no question to a server lasts for ever: one without its own limit is given up after 45 seconds, so that a sync that hangs never blocks the next one. While the PIN screen stands the time does not count */
+  (function () {
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (window.__fetchLimit || typeof window.fetch !== "function" || typeof AbortController !== "function") return; window.__fetchLimit = 45000; var open = window.fetch;
+    window.fetch = function (url, init) {
+      if (init && init.signal || url && typeof url === "object" && url.signal) return open.apply(this, arguments);
+      var stop = new AbortController(), timer = setTimeout(function end() { var pin = document.getElementById("engineLockOverlay"); if (pin && pin.classList && !pin.classList.contains("hidden")) timer = setTimeout(end, 5000); else stop.abort(); }, window.__fetchLimit), over = function () { clearTimeout(timer); };
+      var p = open.call(this, url, Object.assign({}, init, { signal: stop.signal })); if (p && typeof p.then === "function") p.then(function (r) { if (!r || !r.body) over(); }, over); return p;
+    };
+  })();
   function say(text, color) {
     var el = document.getElementById("trackerStatusLabel"), title = document.getElementById("trackerHeadTitle"); if (!el) return; clearTimeout(clear);
     el.textContent = text; el.style.color = color || ""; el.style.left = "50%"; if (title) title.style.visibility = "";

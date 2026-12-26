@@ -11,8 +11,8 @@ const SAME = {
   "match-open.js": "7376bca256a65fca",
   "one-rule.js": "2530751c344bb8cc",
   "phone-room.js": "09d40b5cc04d2981",
-  "raid.js": "645599757177eed3",
-  "slip-book.js": "34f75e8419d71e04",
+  "raid.js": "d448db97e354242f",
+  "slip-book.js": "50d2b4f099f8ec6a",
   "table-view.js": "96b2e632630d6cfd",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;

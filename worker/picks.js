@@ -52,7 +52,13 @@ async function picksDelete(request, env, list) {
 }
 /* the result typed in by hand goes to the same bet, or is taken off again */
 function byHand(row, c) {
-  if (!row || row.status === "deleted" || !sameBet(row.p, c.p)) return false;
+  if (!row || row.status === "deleted") return false;
+  if (!sameBet(row.p, c.p)) {
+    /* LOCKED NOTE #370: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* the stored pick has moved to another line since: the score that was typed decides it again */
+    const h = c.hand; if (!h || row.p.marketKey !== c.p.marketKey || row.by === "manual" && !(h.at > Number(row.settled)) || h.status !== "void" && h.actual === null) return false; const line = Number(row.p.line);
+    Object.assign(row, { status: h.status === "void" ? "void" : h.actual === line ? "push" : (h.actual > line) === (row.p.side === "OVER") ? "win" : "loss", actual: h.actual, settled: h.at, at: Date.now(), by: "manual" }); delete row.score; return true;
+  }
   if (c.hand) { if (row.by === "manual" && row.status === c.hand.status && row.actual === c.hand.actual) return false; Object.assign(row, { status: c.hand.status, actual: c.hand.actual, settled: c.hand.at, at: Date.now(), by: "manual" }); delete row.score; return true; }
   if (row.by === "manual" && c.open) { Object.assign(row, { status: "pending", actual: null, settled: 0, at: Date.now() }); delete row.by; delete row.score; return true; }
   return false;

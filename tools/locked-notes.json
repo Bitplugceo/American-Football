@@ -754,7 +754,7 @@
   "file": "worker/picks.js",
   "has": [
    "function byHand(row, c)",
-   "if (!row || row.status === \"deleted\" || !sameBet(row.p, c.p)) return false;"
+   "if (!sameBet(row.p, c.p)) {"
   ]
  },
  {
@@ -3743,7 +3743,7 @@
   "n": 341,
   "title": "Audit issue 517: the two halves of a Cloudbet record",
   "was": "When two halves of a Cloudbet history are joined in the wrong order, the older half is thrown away.",
-  "now": "They are joined in the right order, whichever comes first, so the older half is kept. Basketball has no such file. Football's file is a locked input: that waits for the owner.",
+  "now": "They are joined in the right order, whichever comes first, so the older half is kept. Football's file is a locked input: that waits for the owner.",
   "file": "tools/lines-core.mjs",
   "has": [
    "to.cb = goOn(book, to.cb);"
@@ -3754,7 +3754,7 @@
   "n": 342,
   "title": "Audit issue 522: the good last looks in the recorder's report",
   "was": "A figure in the recorder's report counts a look after the start as a good last look.",
-  "now": "A look after the start is not counted as one. Basketball has no such report. Football's file is a locked input: that waits for the owner.",
+  "now": "A look after the start is not counted as one. Football's file is a locked input: that waits for the owner.",
   "file": "tools/lines-core.mjs",
   "has": [
    "g.t >= g[k].last && g.t - g[k].last <= CLOSE_WITHIN_MS"
@@ -3824,6 +3824,281 @@
   "file": ".github/workflows/deploy-af-worker.yml",
   "has": [
    "timeout-minutes: 45"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 349,
+  "title": "Audit issue 557: joining a Cloudbet game whose start time differs a lot",
+  "was": "The rule that joins two records of one match up to 14 hours apart can never work, because it only looks 6 hours around.",
+  "now": "It is looked for on every day the name rule can reach, up to 14 hours away. Basketball joins within three hours only, by its own rule. Football's file is a locked input: that waits for the owner.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "dayOf(g.t - JOIN_WITHIN)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 350,
+  "title": "Audit issue 559: the meetings in the settings test",
+  "was": "In a test of settings, \"the last 5 meetings\" can hold an old one in place of a recent one.",
+  "now": "They stand in the order of play, also when an old score came in late. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "for (let i = 1; i < m.length && m[i - 1].t < m[i].t; i++)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 351,
+  "title": "Audit issue 572: a learnt setting that hardly a game passes",
+  "was": "When a learnt smallest edge is so high that hardly any match passes it, it is never judged again and stays for ever.",
+  "now": "The waiting ends with the window of days, and the setting is learnt again. Basketball, ice hockey and football learn in another way, without that waiting.",
+  "file": "worker/learn.js",
+  "has": [
+   "hardly a game passes it: the waiting ends with the window"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 352,
+  "title": "Audit issue 581: the share of games with a score in the recorder's report",
+  "was": "The recorder's report says \"100% of scores\" while it left out the matches without lines.",
+  "now": "It counts every finished game, also one without lines, and the report says how many had lines. Football's file is a locked input: that waits for the owner.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "of every finished game, with lines or not"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 353,
+  "title": "Audit issue 582: the league average in the settings test",
+  "was": "In a test of settings, very old matches can stay in the league average.",
+  "now": "The oldest games leave it first, by the day they were played. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "place = new Map(played.map((g, i) => [g, i]));"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 354,
+  "title": "Audit issue 583: the control with mixed-up results",
+  "was": "The control with mixed-up results picks its setting with the real results, so it is not a clean control.",
+  "now": "It chooses its setting by the mixed-up results, as the real test does by the real ones. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "measured against the mixed-up results, without their own squares"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 355,
+  "title": "Audit issue 602: the clock that starts a missed hourly run",
+  "was": "A clock run that was stopped or failed still counts as \"ran this hour\", so the next one is skipped.",
+  "now": "A run that failed, was stopped, or ran on another branch no longer counts as \"this hour ran\".",
+  "file": ".github/workflows/clock.yml",
+  "has": [
+   "conclusion == \"success\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 356,
+  "title": "Audit issue 743: a question to a server that never answers",
+  "was": "Sending the learning rows has no time limit. If it hangs once, nothing is sent any more until the app is opened again.",
+  "now": "It is given up after 45 seconds, so a sync that hangs never blocks the next one. While the PIN screen stands the time does not count.",
+  "file": "shared/raid.js",
+  "has": [
+   "window.__fetchLimit = 45000;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 357,
+  "title": "Audit issue 752: the Pause button of Auto Parlay",
+  "was": "After you tap Pause in Auto Parlay nothing changes on the screen until the running match is done.",
+  "now": "It says \"Pausing…\" at once, until the match in work is done. In tennis it also stops before the next question to a server. Football has no Auto Parlay run.",
+  "file": "index.html",
+  "has": [
+   "running ? ctx.want ? \"Running…\" : \"Pausing…\" :"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 358,
+  "title": "Audit issue 753: old messages in Auto Parlay",
+  "was": "In Auto Parlay an old error about saving keeps standing after it went well again, and a note of yesterday stands on today.",
+  "now": "The message of one day no longer stands under another day, and \"could not save\" goes away after a good save. Football has no Auto Parlay run.",
+  "file": "index.html",
+  "has": [
+   "(ctx.chkNote && ctx.chkDay === dayKeyOf(S.cfg.day) ? "
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 359,
+  "title": "Audit issue 848: a pick that another phone moved",
+  "was": "With two phones that picked opposite sides, a move on one phone can put the new line on the other phone but leave the old side, and then it is settled wrongly.",
+  "now": "Text, line and side change together. A copy that does not name its side changes nothing. Basketball and football keep the whole pick of the newest copy.",
+  "file": "index.html",
+  "has": [
+   "const take = (p, o) => { if (!o || !o.side || !("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 360,
+  "title": "Audit issue 849: what may move a pick",
+  "was": "A saved prediction made in the other mode (Hard/Normal), or before a league was paused, can still say that a pick stands.",
+  "now": "Only a saved prediction made under the rules of now: the same mode, pause and minimum edge. Basketball asks its own check for that already; football makes its predictions anew every hour.",
+  "file": "index.html",
+  "has": [
+   "only an answer of the rules of now counts"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 361,
+  "title": "Audit issue 861: the word beside a team or player",
+  "was": "In the player list, a player with only pushes stands as \"Watch\", and one win and one push count as \"Strong\".",
+  "now": "Strong, Steady or Watch needs two bets that were won or lost. A push decides nothing. Football has no such table.",
+  "file": "index.html",
+  "has": [
+   "const _teamStatus = (r) => (r.wins + r.losses < 2 ?"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 362,
+  "title": "Audit issue 864: the overall state in the health report",
+  "was": "The health page can say \"STABLE\" in green while there are errors. The same in American football and baseball.",
+  "now": "Errors are named before \"stable\". It is green only without errors. Football has no such report.",
+  "file": "index.html",
+  "has": [
+   "mh && mh.status === \"degrading\" ? mh.status : errs ? \"errors detected\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 363,
+  "title": "Audit issue 876: the numbers of teams and players after one failed try",
+  "was": "After the rating file failed to load once, predictions in the next minute do not wait for it and use the simpler numbers.",
+  "now": "They are asked for again five seconds later, eight seconds at most in all. After three failures in a row the longer pause counts again. Football predicts on the server.",
+  "file": "index.html",
+  "has": [
+   "return Promise.race([have || busy || st.fails >= 3 ? pull(false)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 364,
+  "title": "Audit issue 970: the copy buttons",
+  "was": "\"Copy Inputs\" and \"Copy tracker data\" do not say that it worked.",
+  "now": "They show for a moment whether the copy worked. The others had this right already.",
+  "file": "index.html",
+  "has": [
+   "const b = document.getElementById(\"inputsCopyBtn\"), said = (ok) =>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 365,
+  "title": "Audit issue 981: a line that SportyBet refuses while booking",
+  "was": "When SportyBet refuses a line, only 3 other lines are tried, and then it says \"does not take this selection\", though a further line could be open.",
+  "now": "Every other line that is open is tried, as far as twenty questions reach. \"Refused\" is said only when all were refused.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "next.every(function (x) { return bad.has(keyOf(x)); }) ? WHY : LATE"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 366,
+  "title": "Audit issue 988: the boxes in the list of leagues",
+  "was": "The tick boxes in the league list are 12 pixels, not 20 as meant. The same in all five engines (measured).",
+  "now": "They are 20 pixels, big enough to tap. Football has another list.",
+  "file": "index.html",
+  "has": [
+   "#apLeagueList input{width:20px!important;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 367,
+  "title": "Audit issue 995: how far a pick may go after a new prediction",
+  "was": "A pick that moves to a new line in Hard can keep the old limit for how far the line may go, when the new answer has none.",
+  "now": "When the new one has no such limit, the old one goes away. Basketball and football take the whole new answer.",
+  "file": "index.html",
+  "has": [
+   "if (x.m && x.m.reach !== undefined)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 368,
+  "title": "Audit issue 1004: a match that the server calls void after the bet was decided",
+  "was": "A pick that was settled early stays \"waiting for the end\" when the server says the match is void.",
+  "now": "The decided bet stands and nothing waits any longer. Baseball gives the totals of a stopped game back, by its own rule; the others settle in another way.",
+  "file": "index.html",
+  "has": [
+   "p.settledBy = \"live (decided before the game was stopped)\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 369,
+  "title": "Audit issue 1018: a match in Auto Parlay whose line moved since",
+  "was": "A match that Auto Parlay predicted itself is not refreshed when the line moves, until you tap Predict.",
+  "now": "It says \"The line moved, tap Predict\". Nothing is predicted again by itself: that is the owner's rule. Basketball looks at the lines when it books. Football has no Auto Parlay run.",
+  "file": "index.html",
+  "has": [
+   "nothing is predicted again by itself, it is only said"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 370,
+  "title": "Audit issue 1020: a result typed in on a phone that has an older line",
+  "was": "A result you type on one phone is lost when that pick was moved on another phone, and your phone says it is saved.",
+  "now": "It reaches the stored pick: the score that was typed decides it on the line it has now. Basketball and ice hockey keep what was done last by hand already.",
+  "file": "worker/picks.js",
+  "has": [
+   "the stored pick has moved to another line since: the score that was typed decides it again"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 371,
+  "title": "Audit issue 1059: games that could not be loaded in Auto Parlay",
+  "was": "When the lines can not be loaded, Auto Parlay says \"no ready matches\" instead of the real reason.",
+  "now": "It says so. It said \"no ready matches\". Basketball fills from its own file and says so already. Football has no Auto Parlay run.",
+  "file": "index.html",
+  "has": [
+   "if (String(ctx.lastErr).indexOf(_say) < 0)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 372,
+  "title": "Audit issue 1061: clearing the codes while a booking runs",
+  "was": "If you tap Clear while a booking is running, the code comes back.",
+  "now": "It asks you to wait until the booking is done, so a code never comes back. Football keeps no list of codes on the phone.",
+  "file": "index.html",
+  "has": [
+   "root.alert(\"A booking is running. Clear the list when it is done.\");"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 373,
+  "title": "Audit issue 1084: messages after the server lost your phone",
+  "was": "If the server lost your phone for messages, the app does not notice for up to 12 hours, and you get no message.",
+  "now": "The app asks the server at every start, and a failed test signs the phone up again.",
+  "file": "index.html",
+  "has": [
+   "the server had lost this phone: it is signed up again"
   ],
   "test": "tests/list-fixes.test.mjs"
  }
