@@ -31,7 +31,7 @@ ok("105 history inputs invalidate shown picks", /addEventListener\("input", afHi
 ok("106 deletion queue flushes on exit with keepalive", /pagehide", \(\) => \{ if \(afDelOut\(\)\.length\) afSendDeleted/.test(html) && /keepalive: true/.test(html));
 ok("110 wipe relabels H2H placeholders", /function clearInputs\(\) \{[\s\S]{0,1400}relabel\(\);/.test(html));
 ok("115 failed IDB save is dirty and retried; hide flushes dirty", /_idbDirty = true; if \(_lsFailed\)/.test(html) && /_idbT \|\| _idbDirty/.test(html));
-ok("118 wake lock has generation + in-flight promise", /_wakeGen\+\+/.test(html) && /if \(_wakeP\) return _wakeP;/.test(html));
+ok("118 wake lock has generation + in-flight promise", /_wakeGen\+\+/.test(html) && /if \(_wakeP && _wakeP\.gen === _wakeGen\) return _wakeP;/.test(html));
 
 /* 113/114: mode switch clears identity and in-flight games retry under the new tag */
 ok("113 predictOne retries when the mode tag changes mid-run", /async function predictOne\(g, ready\) \{[\s\S]{0,300}engineRule\.tag\(\) === tag/.test(html));
