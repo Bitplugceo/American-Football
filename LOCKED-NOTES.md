@@ -1353,3 +1353,8 @@ Where: `tools/engine-lock.client.js`
 Before: The brain status was buried inside the closed League numbers box, so opening the Learning page showed no brain/TESTING section.  
 Now: The brain on the server is its own box near the top of the Learning page, and opening the page re-reads its status and redraws when it arrives, so TESTING with its game count shows without reopening. It changes no pick.  
 Where: `index.html`
+
+**#271 Home-screen name is TheBetCeo 🏈**  
+Before: Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.  
+Now: Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly "TheBetCeo 🏈", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.  
+Where: `index.html`

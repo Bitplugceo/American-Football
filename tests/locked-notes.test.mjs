@@ -12,3 +12,4 @@ const weak = weakNotes(notes); if (JSON.stringify(weak) !== JSON.stringify(WEAK)
 bad.forEach((b) => console.error("FAIL " + b));
 console.log(`locked notes: ${notes.length} checked, ${bad.length} failed`);
 process.exit(bad.length ? 1 : 0);
+/* LOCKED NOTE #271 (LOCKED #271): home-screen name is TheBetCeo 🏈 (manifest, apple title and page title). */
