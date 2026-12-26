@@ -63,6 +63,7 @@ jobs:
           node tests/cross-151-200.test.mjs
           node tests/af-cross-e.test.mjs
           node tests/phase5-f.test.mjs
+          node tests/refresh-on-open.test.mjs
           node tests/phase5-locked-behaviour.test.mjs
   page:
     runs-on: ubuntu-latest
