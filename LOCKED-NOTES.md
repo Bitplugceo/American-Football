@@ -1368,3 +1368,8 @@ Where: `index.html`
 Before: Opening the home-screen app could show the saved old copy until the owner refreshed by hand.  
 Now: On open, and on coming back after a minute away, the app asks for the newest copy and reloads once only if a new version arrived, never while typing. The unlock and settings stay. Changed in all six engines and the VCF page.  
 Where: `index.html`
+
+**#274 PIN lock is small, numeric, no zoom, instant**  
+Before: The PIN page could zoom on tap and a first-time PIN waited before sending itself.  
+Now: Owner order 26 Dec 2026: the lock card stays small (300px, like the engine screenshot), the PIN box always opens the numeric keyboard (inputmode numeric), the page never zooms on tap (maximum-scale=1, user-scalable=no from the first paint), and a complete PIN opens the engine by itself at once — known length on the last digit, first time after a short 400ms typing pause. Changed in all five engines and the VCF admin lock (which also has a visible close ✕).  
+Where: `index.html`

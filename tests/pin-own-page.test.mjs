@@ -1,4 +1,5 @@
 /* LOCKED NOTE #269 (LOCKED #269): instant unlock every time, even first time on an address (owner order 26 Dec 2026). A complete and right PIN opens the engine by itself; the Unlock button stays. The real page, a made-up server. The same test in all five engines. */
+/* LOCKED NOTE #274 (LOCKED #274): PIN lock small, numeric keyboard, no zoom, instant unlock. */
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright"), html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), "utf8");
 const KEY = (/LOCK_TOKEN_KEY = "([^"]+)"/.exec(html) || /ENGINE_LOCK_CFG = \{[^}]*key: "([^"]+)"/.exec(html))[1]; let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
